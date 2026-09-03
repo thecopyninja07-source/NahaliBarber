@@ -638,6 +638,13 @@ const en: Record<string, string> = {
   'barber.dashboard.statusLabel': 'Status: {status}',
   'barber.dashboard.priceLabel': 'Price: {price}€',
   'barber.dashboard.credibilityLabel': 'Credibility: {value}%',
+  'barber.dashboard.client': 'Client',
+  'barber.dashboard.service': 'Service',
+  'barber.dashboard.date': 'Date',
+  'barber.dashboard.time': 'Time',
+  'barber.dashboard.price': 'Price',
+  'barber.dashboard.credibility': 'Credibility',
+  'barber.dashboard.phone': 'Phone',
   'barber.dashboard.unknown': 'Unknown',
 
   // ========== OWNER ==========

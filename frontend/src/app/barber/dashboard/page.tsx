@@ -17,6 +17,10 @@ import {
   IconClock,
   IconScissors,
   IconAward,
+  IconUser,
+  IconX,
+  IconShield,
+  IconPhone,
 } from '@/components/icons';
 import { localTodayStr } from '@/lib/dates';
 import { fetchWithRetry } from '@/lib/fetchWithRetry';
@@ -396,6 +400,7 @@ const RevenueChart = ({ data, totalRevenue, labels, title, subtitle, timeRange, 
   const { t } = useI18n();
   const { resolvedTheme } = useTheme();
   const T = resolvedTheme === 'dark' ? dark : light;
+  const [hoveredDay, setHoveredDay] = useState<number | null>(null);
   if (!data || data.length === 0) return null;
 
   const W = 500;
@@ -560,8 +565,6 @@ const RevenueChart = ({ data, totalRevenue, labels, title, subtitle, timeRange, 
               if (ratio < 0.8) return { bottom: '#2563eb', top: '#3b82f6' };
               return { bottom: '#9333ea', top: '#a855f7' };
             };
-
-            const [hoveredDay, setHoveredDay] = useState<number | null>(null);
 
             return (
               <div>
@@ -792,6 +795,276 @@ const RevenueChart = ({ data, totalRevenue, labels, title, subtitle, timeRange, 
     </Card>
   );
 };
+// ============================================
+// APPOINTMENT DETAILS MODAL
+// ============================================
+const AppointmentDetailsModal = ({
+  appointment, onClose, onComplete, onCancel, onReschedule, t,
+}: {
+  appointment: any;
+  onClose: () => void;
+  onComplete: (appt: any) => void;
+  onCancel: (appt: any) => void;
+  onReschedule: (appt: any, date: string, time: string) => void;
+  t: any;
+}) => {
+  const { resolvedTheme } = useTheme();
+  const T = resolvedTheme === 'dark' ? dark : light;
+  const [imageError, setImageError] = useState(false);
+  const [showReschedule, setShowReschedule] = useState(false);
+  const [rescheduleDate, setRescheduleDate] = useState(appointment?.date || localTodayStr());
+  const [rescheduleTime, setRescheduleTime] = useState(appointment?.time || '');
+  const [acting, setActing] = useState(false);
+
+  if (!appointment) return null;
+
+  const isCompleted = appointment.status === 'completed';
+  const isCancelled = appointment.status === 'cancelled' || appointment.status === 'no_show';
+  const canAct = !isCompleted && !isCancelled;
+
+  const getStatusColor = () => {
+    switch (appointment.status) {
+      case 'completed': return '#10B981';
+      case 'confirmed': return '#3B82F6';
+      case 'pending': return '#F59E0B';
+      case 'cancelled': return '#EF4444';
+      case 'no_show': return '#EF4444';
+      default: return '#6B7280';
+    }
+  };
+
+  const getStatusLabel = (status: string) => {
+    const labels: Record<string, string> = {
+      'pending': t('status.pending'),
+      'confirmed': t('status.confirmed'),
+      'completed': t('status.completed'),
+      'cancelled': t('status.cancelled'),
+      'no_show': t('status.no_show'),
+    };
+    return labels[status] || status;
+  };
+
+  const getClientAvatarUrl = () => {
+    if (!appointment.client_avatar_url) return null;
+    if (appointment.client_avatar_url.startsWith('http://') || appointment.client_avatar_url.startsWith('https://')) {
+      return appointment.client_avatar_url;
+    }
+    return `${API_URL}${appointment.client_avatar_url}`;
+  };
+
+  const clientAvatarUrl = getClientAvatarUrl();
+  const showClientImage = clientAvatarUrl && !imageError;
+  const statusColor = getStatusColor();
+  const credibility = appointment.client_credibility || 50;
+  const credibilityColor = credibility >= 80 ? '#10B981' : credibility >= 50 ? '#F59E0B' : '#EF4444';
+
+  const details = [
+    { icon: <IconUser width={16} height={16} />, label: t('barber.dashboard.client'), value: appointment.client_name || t('barber.dashboard.unknown') },
+    { icon: <IconScissors width={16} height={16} />, label: t('barber.dashboard.service'), value: appointment.service_name },
+    { icon: <IconCalendar width={16} height={16} />, label: t('barber.dashboard.date'), value: appointment.date },
+    { icon: <IconClock width={16} height={16} />, label: t('barber.dashboard.time'), value: appointment.time },
+    { icon: <IconWallet width={16} height={16} />, label: t('barber.dashboard.price'), value: `${Number(appointment.service_price) || 0}€` },
+  ];
+
+  const handleComplete = async () => {
+    setActing(true);
+    await onComplete(appointment);
+    setActing(false);
+  };
+
+  const handleCancel = async () => {
+    setActing(true);
+    await onCancel(appointment);
+    setActing(false);
+  };
+
+  const handleReschedule = async () => {
+    if (!rescheduleDate || !rescheduleTime) return;
+    setActing(true);
+    await onReschedule(appointment, rescheduleDate, rescheduleTime);
+    setActing(false);
+  };
+
+  return (
+    <div className="modal-overlay" onClick={onClose}>
+      <div
+        className="modal-panel !max-w-md"
+        style={{ background: T.card, border: `1px solid ${T.cardBorder}`, borderRadius: '20px', boxShadow: '0 24px 64px rgba(0,0,0,0.4)' }}
+        onClick={(e) => e.stopPropagation()}
+      >
+        {/* Close button */}
+        <div className="flex items-center justify-between mb-5">
+          <h3 className="text-lg font-bold" style={{ color: T.text, letterSpacing: '-0.02em' }}>
+            {t('barber.allAppointments')}
+          </h3>
+          <button onClick={onClose} className="w-9 h-9 flex items-center justify-center rounded-xl transition-colors" style={{ background: T.surface, border: `1px solid ${T.cardBorder}` }}>
+            <IconX width={16} height={16} style={{ color: T.textSecondary }} />
+          </button>
+        </div>
+
+        {/* Client header */}
+        <div className="flex items-center gap-4 mb-5">
+          <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-emerald-400 to-emerald-600 text-white flex items-center justify-center font-bold text-lg overflow-hidden flex-shrink-0" style={{ boxShadow: '0 4px 16px rgba(16,185,129,0.3)' }}>
+            {showClientImage ? (
+              <img
+                src={clientAvatarUrl!}
+                alt={appointment.client_name || 'Client'}
+                className="w-full h-full object-cover"
+                onError={() => setImageError(true)}
+              />
+            ) : (
+              <span>{appointment.client_name?.charAt(0)?.toUpperCase() || 'U'}</span>
+            )}
+          </div>
+          <div className="flex-1 min-w-0">
+            <p className="text-base font-bold truncate" style={{ color: T.text }}>{appointment.client_name || t('barber.dashboard.unknown')}</p>
+            <p className="text-sm truncate" style={{ color: T.textSecondary }}>{appointment.service_name}</p>
+          </div>
+          <span className="badge" style={{ backgroundColor: statusColor + '15', color: statusColor, border: `1px solid ${statusColor}25` }}>
+            {getStatusLabel(appointment.status)}
+          </span>
+        </div>
+
+        {/* Detail rows */}
+        <div className="space-y-0 rounded-2xl overflow-hidden" style={{ background: T.surface, border: `1px solid ${T.cardBorder}` }}>
+          {details.map((d, i) => (
+            <div key={i} className="flex items-center gap-3 px-4 py-3" style={{ borderBottom: i < details.length - 1 ? `1px solid ${T.cardBorder}` : 'none' }}>
+              <div className="w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0" style={{ background: T.accentSubtle, color: T.accentLight }}>
+                {d.icon}
+              </div>
+              <div className="flex-1 min-w-0">
+                <p className="text-[10px] uppercase tracking-wider font-medium" style={{ color: T.textMuted }}>{d.label}</p>
+                <p className="text-sm font-semibold truncate" style={{ color: T.text }}>{d.value}</p>
+              </div>
+            </div>
+          ))}
+        </div>
+
+        {/* Credibility bar */}
+        <div className="mt-4 rounded-2xl px-4 py-3" style={{ background: T.surface, border: `1px solid ${T.cardBorder}` }}>
+          <div className="flex items-center justify-between mb-2">
+            <div className="flex items-center gap-2">
+              <div className="w-8 h-8 rounded-lg flex items-center justify-center" style={{ background: T.accentSubtle, color: T.accentLight }}>
+                <IconShield width={16} height={16} />
+              </div>
+              <p className="text-[10px] uppercase tracking-wider font-medium" style={{ color: T.textMuted }}>{t('barber.dashboard.credibility')}</p>
+            </div>
+            <span className="text-sm font-bold" style={{ color: credibilityColor }}>{credibility}%</span>
+          </div>
+          <div className="h-1.5 rounded-full overflow-hidden" style={{ background: T.trackColor }}>
+            <div
+              className="h-full rounded-full transition-all duration-500"
+              style={{ width: `${credibility}%`, background: `linear-gradient(to right, ${credibilityColor}aa, ${credibilityColor})` }}
+            />
+          </div>
+        </div>
+
+        {/* Phone */}
+        {appointment.client_phone && (
+          <div className="mt-3 flex items-center gap-3 px-4 py-3 rounded-2xl" style={{ background: T.surface, border: `1px solid ${T.cardBorder}` }}>
+            <div className="w-8 h-8 rounded-lg flex items-center justify-center" style={{ background: T.accentSubtle, color: T.accentLight }}>
+              <IconPhone width={16} height={16} />
+            </div>
+            <div>
+              <p className="text-[10px] uppercase tracking-wider font-medium" style={{ color: T.textMuted }}>{t('barber.dashboard.phone')}</p>
+              <p className="text-sm font-semibold" style={{ color: T.text }}>{appointment.client_phone}</p>
+            </div>
+          </div>
+        )}
+
+        {/* ── Action Buttons ── */}
+        {canAct && !showReschedule && (
+          <div className="mt-5 grid grid-cols-3 gap-2">
+            <button
+              onClick={handleComplete}
+              disabled={acting}
+              className="py-2.5 rounded-xl text-xs font-semibold transition-all disabled:opacity-50"
+              style={{ background: '#10B98115', color: '#10B981', border: '1px solid #10B98125' }}
+            >
+              {acting ? '...' : t('status.completed')}
+            </button>
+            <button
+              onClick={handleCancel}
+              disabled={acting}
+              className="py-2.5 rounded-xl text-xs font-semibold transition-all disabled:opacity-50"
+              style={{ background: '#EF444415', color: '#EF4444', border: '1px solid #EF444425' }}
+            >
+              {acting ? '...' : t('status.cancelled')}
+            </button>
+            <button
+              onClick={() => setShowReschedule(true)}
+              disabled={acting}
+              className="py-2.5 rounded-xl text-xs font-semibold transition-all disabled:opacity-50"
+              style={{ background: '#3B82F615', color: '#3B82F6', border: '1px solid #3B82F625' }}
+            >
+              {t('client.reschedule')}
+            </button>
+          </div>
+        )}
+
+        {/* ── Inline Reschedule ── */}
+        {showReschedule && (
+          <div className="mt-5 rounded-2xl p-4" style={{ background: T.surface, border: `1px solid ${T.cardBorder}` }}>
+            <div className="flex items-center justify-between mb-3">
+              <p className="text-xs font-semibold" style={{ color: T.text }}>{t('client.appointments.pickDateTime')}</p>
+              <button onClick={() => setShowReschedule(false)} className="text-xs" style={{ color: T.textMuted }}>
+                {t('common.close')}
+              </button>
+            </div>
+            <div className="flex gap-2">
+              <div className="flex-1">
+                <p className="text-[10px] uppercase tracking-wider mb-1" style={{ color: T.textMuted }}>{t('barber.dashboard.date')}</p>
+                <input
+                  type="date"
+                  value={rescheduleDate}
+                  onChange={(e) => setRescheduleDate(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl text-sm font-medium outline-none"
+                  style={{
+                    background: T.card,
+                    border: `1px solid ${T.cardBorder}`,
+                    color: T.text,
+                  }}
+                />
+              </div>
+              <div className="flex-1">
+                <p className="text-[10px] uppercase tracking-wider mb-1" style={{ color: T.textMuted }}>{t('barber.dashboard.time')}</p>
+                <input
+                  type="time"
+                  value={rescheduleTime}
+                  onChange={(e) => setRescheduleTime(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl text-sm font-medium outline-none"
+                  style={{
+                    background: T.card,
+                    border: `1px solid ${T.cardBorder}`,
+                    color: T.text,
+                  }}
+                />
+              </div>
+            </div>
+            <button
+              onClick={handleReschedule}
+              disabled={acting || !rescheduleDate || !rescheduleTime}
+              className="w-full mt-3 py-2.5 rounded-xl text-xs font-semibold transition-all disabled:opacity-50"
+              style={{ background: '#3B82F615', color: '#3B82F6', border: '1px solid #3B82F625' }}
+            >
+              {acting ? '...' : t('client.appointments.confirmReschedule')}
+            </button>
+          </div>
+        )}
+
+        {/* Close button */}
+        <button
+          onClick={onClose}
+          className="w-full mt-3 py-3 rounded-xl text-sm font-semibold transition-colors"
+          style={{ background: T.accent, color: '#fff' }}
+        >
+          {t('common.close')}
+        </button>
+      </div>
+    </div>
+  );
+};
+
 // ============================================
 // APPOINTMENT CARD (FIXED WITH PROPER AVATAR DISPLAY)
 // ============================================
@@ -1026,6 +1299,119 @@ const PullToRefresh = ({ onRefresh, children, isRefreshing }: {
 };
 
 // ============================================
+// SWIPEABLE CARD (mobile swipe-to-action)
+// ============================================
+const SwipeableCard = ({
+  children,
+  onSwipeRight,
+  onSwipeLeft,
+  rightLabel,
+  leftLabel,
+  disabled,
+  T,
+}: {
+  children: React.ReactNode;
+  onSwipeRight: () => void;
+  onSwipeLeft: () => void;
+  rightLabel?: string;
+  leftLabel?: string;
+  disabled?: boolean;
+  T: typeof dark;
+}) => {
+  const SWIPE_THRESHOLD = 80;
+  const MAX_SWIPE = 140;
+  const [offsetX, setOffsetX] = useState(0);
+  const [startX, setStartX] = useState(0);
+  const [isDragging, setIsDragging] = useState(false);
+  const [triggered, setTriggered] = useState<'left' | 'right' | null>(null);
+  const containerRef = useRef<HTMLDivElement>(null);
+
+  const handleTouchStart = (e: React.TouchEvent) => {
+    if (disabled) return;
+    setStartX(e.touches[0].clientX);
+    setIsDragging(true);
+    setTriggered(null);
+  };
+
+  const handleTouchMove = (e: React.TouchEvent) => {
+    if (!isDragging || disabled) return;
+    const dx = e.touches[0].clientX - startX;
+    const clamped = Math.max(-MAX_SWIPE, Math.min(MAX_SWIPE, dx));
+    setOffsetX(clamped);
+  };
+
+  const handleTouchEnd = () => {
+    if (!isDragging || disabled) return;
+    setIsDragging(false);
+    if (offsetX > SWIPE_THRESHOLD) {
+      setTriggered('right');
+      setTimeout(() => {
+        setOffsetX(0);
+        setTriggered(null);
+      }, 400);
+      onSwipeRight();
+    } else if (offsetX < -SWIPE_THRESHOLD) {
+      setTriggered('left');
+      setTimeout(() => {
+        setOffsetX(0);
+        setTriggered(null);
+      }, 400);
+      onSwipeLeft();
+    } else {
+      setOffsetX(0);
+    }
+  };
+
+  const rightProgress = Math.min(offsetX / SWIPE_THRESHOLD, 1);
+  const leftProgress = Math.min(-offsetX / SWIPE_THRESHOLD, 1);
+
+  return (
+    <div ref={containerRef} className="relative overflow-hidden rounded-2xl">
+      {/* Background action indicators */}
+      <div className="absolute inset-0 flex">
+        {/* Left action (cancel) */}
+        <div
+          className="flex items-center justify-center gap-2 w-full"
+          style={{
+            background: `linear-gradient(90deg, #ef4444, #dc2626)`,
+            opacity: leftProgress,
+            transition: isDragging ? 'none' : 'opacity 0.3s, background 0.3s',
+          }}>
+          <span className="text-white text-sm font-bold">✕</span>
+          <span className="text-white/90 text-xs font-semibold">{leftLabel || 'Cancel'}</span>
+        </div>
+        {/* Right action (complete) */}
+        <div
+          className="absolute inset-0 flex items-center justify-center gap-2"
+          style={{
+            background: `linear-gradient(270deg, #10b981, #059669)`,
+            opacity: rightProgress,
+            transition: isDragging ? 'none' : 'opacity 0.3s, background 0.3s',
+          }}>
+          <span className="text-white text-sm font-bold">✓</span>
+          <span className="text-white/90 text-xs font-semibold">{rightLabel || 'Complete'}</span>
+        </div>
+      </div>
+
+      {/* Swipeable content */}
+      <div
+        className="relative z-10"
+        style={{
+          transform: `translateX(${offsetX}px)`,
+          transition: isDragging ? 'none' : 'transform 0.35s cubic-bezier(0.25, 0.46, 0.45, 0.94)',
+          willChange: 'transform',
+        }}
+        onTouchStart={handleTouchStart}
+        onTouchMove={handleTouchMove}
+        onTouchEnd={handleTouchEnd}
+      >
+        {children}
+      </div>
+    </div>
+  );
+};
+
+// ============================================
 // MAIN DASHBOARD
 // ============================================
 export default function BarberDashboardPage() {
@@ -1044,6 +1430,7 @@ export default function BarberDashboardPage() {
   const [allReviews, setAllReviews] = useState<any[]>([]);
   const [reviewModalVisible, setReviewModalVisible] = useState(false);
   const [reviewLoading, setReviewLoading] = useState(false);
+  const [selectedAppointment, setSelectedAppointment] = useState<any>(null);
   const [barberId, setBarberId] = useState<string | null>(null);
   const [stats, setStats] = useState({
     totalAppointments: 0,
@@ -1195,27 +1582,69 @@ export default function BarberDashboardPage() {
     return active.length > 0 ? active[0] : null;
   };
 
-  const handleAppointmentPress = (appointment: any) => {
-    const getStatusLabel = (status: string) => {
-      const labels: Record<string, string> = {
-        'pending': t('status.pending'),
-        'confirmed': t('status.confirmed'),
-        'completed': t('status.completed'),
-        'cancelled': t('status.cancelled'),
-        'no_show': t('status.no_show'),
-      };
-      return labels[status] || status;
+  const getStatusLabel = (status: string) => {
+    const labels: Record<string, string> = {
+      'pending': t('status.pending'),
+      'confirmed': t('status.confirmed'),
+      'completed': t('status.completed'),
+      'cancelled': t('status.cancelled'),
+      'no_show': t('status.no_show'),
     };
+    return labels[status] || status;
+  };
 
-    alert(
-      `${t('barber.dashboard.clientLabel', { name: appointment.client_name || t('barber.dashboard.unknown') })}\n` +
-      `${t('barber.dashboard.serviceLabel', { name: appointment.service_name })}\n` +
-      `${t('barber.dashboard.dateLabel', { date: appointment.date })}\n` +
-      `${t('barber.dashboard.timeLabel', { time: appointment.time })}\n` +
-      `${t('barber.dashboard.statusLabel', { status: getStatusLabel(appointment.status) })}\n` +
-      `${t('barber.dashboard.priceLabel', { price: Number(appointment.service_price) || 0 })}\n` +
-      `${t('barber.dashboard.credibilityLabel', { value: appointment.client_credibility || 50 })}`
-    );
+  const handleUpdateStatus = async (appointment: any, newStatus: string) => {
+    const token = localStorage.getItem('token');
+    if (!token) return;
+    try {
+      const res = await fetch(`${API_URL}/api/v1/appointments/${appointment.id}/status`, {
+        method: 'PUT',
+        headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status: newStatus }),
+      });
+      const data = await res.json();
+      if (data.success && isMounted.current) {
+        // Optimistic update
+        setAppointments((prev) =>
+          prev.map((a) => (a.id === appointment.id ? { ...a, status: newStatus } : a))
+        );
+        // Recalc stats
+        setAppointments((prev) => {
+          const completed = prev.filter((a) => a.status === 'completed').length;
+          const revenue = prev.filter((a) => a.status === 'completed').reduce((s, a) => s + (Number(a.service_price) || 0), 0);
+          const bookedSlots = prev.filter((a) => a.status !== 'cancelled').length;
+          setStats({ totalAppointments: prev.length, completed, revenue, availableSlots: Math.max(0, 20 - bookedSlots) });
+          return prev;
+        });
+      }
+    } catch (e) {
+      console.error('Failed to update status:', e);
+    }
+  };
+
+  const handleAppointmentPress = (appointment: any) => {
+    setSelectedAppointment(appointment);
+  };
+
+  const handleRescheduleAppointment = async (appointment: any, newDate: string, newTime: string) => {
+    const token = localStorage.getItem('token');
+    if (!token) return;
+    try {
+      const res = await fetch(`${API_URL}/api/v1/appointments/${appointment.id}/reschedule`, {
+        method: 'PUT',
+        headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ date: newDate, time: newTime }),
+      });
+      const data = await res.json();
+      if (data.success && isMounted.current) {
+        setAppointments((prev) =>
+          prev.map((a) => (a.id === appointment.id ? { ...a, date: newDate, time: newTime } : a))
+        );
+        setSelectedAppointment(null);
+      }
+    } catch (e) {
+      console.error('Failed to reschedule:', e);
+    }
   };
 
   const activeRevenueData = timeRange === 'weekly' ? weekRevenue : monthRevenue;
@@ -1320,68 +1749,135 @@ export default function BarberDashboardPage() {
         <ReviewStatsCard stats={reviewStats?.stats} onViewAll={handleViewAllReviews} />
       </div>
 
-      {/* ── Appointments Table ── */}
-      <Card className="p-4 sm:p-5 animate-fade-up" T={T}>
-        <h3 className="section-title mb-4" style={{ color: T.text }}>{t('barber.allAppointments')} <span className="font-normal" style={{ color: T.textMuted }}>({appointments.length})</span></h3>
+      {/* ── Appointments ── */}
+      <div className="animate-fade-up">
+        <Card className="p-4 sm:p-5" T={T}>
         {appointments.length > 0 ? (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left">
-              <thead>
-                <tr style={{ borderBottom: `1px solid ${T.cardBorder}` }}>
-                  {['Name', 'Date', 'Time', 'Profile', 'Status'].map((h) => (
-                    <th key={h} className={`text-[10px] font-semibold uppercase tracking-wider pb-2.5 ${h === 'Profile' ? 'hidden sm:table-cell' : ''}`} style={{ color: T.textMuted }}>{h}</th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {appointments.map((appt: any) => (
-                  <tr key={appt.id} className="transition-colors cursor-pointer" style={{ borderBottom: `1px solid ${T.cardBorder}` }} onClick={() => handleAppointmentPress(appt)}>
-                    <td className="py-3">
-                      <div className="flex items-center gap-2.5">
-                        <div className="w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold flex-shrink-0" style={{ background: `linear-gradient(135deg, ${T.accent}, ${T.accentDark})`, color: '#fff' }}>
-                          {appt.client_name?.charAt(0)?.toUpperCase() || 'U'}
-                        </div>
-                        <div>
-                          <p className="text-sm font-semibold" style={{ color: T.text }}>{appt.client_name || t('barber.dashboard.unknown')}</p>
-                          <p className="text-[10px]" style={{ color: T.textMuted }}>{appt.service_name}</p>
-                        </div>
+          <>
+            {/* Elegant header row */}
+            <div className="flex items-end justify-between mb-8 px-0.5">
+              <div>
+                <h3 className="text-xl font-bold" style={{ color: T.text, letterSpacing: '-0.03em', lineHeight: 1 }}>
+                  {t('barber.allAppointments')}
+                </h3>
+              </div>
+            </div>
+
+            <div>
+              {appointments.map((appt: any, idx: number) => {
+                const isCompleted = appt.status === 'completed';
+                const isCancelled = appt.status === 'cancelled' || appt.status === 'no_show';
+                const isActive = !isCompleted && !isCancelled;
+                const isDone = isCompleted;
+
+                // Group: show thin rule between status transitions
+                const prev = idx > 0 ? appointments[idx - 1] : null;
+                const prevActive = prev && prev.status !== 'completed' && prev.status !== 'cancelled' && prev.status !== 'no_show';
+                const currActive = isActive;
+                const showRule = prev && prevActive !== currActive;
+
+                return (
+                  <div key={appt.id}>
+                    {/* Elegant section rule */}
+                    {showRule && (
+                      <div className="my-4 flex items-center">
+                        <div className="flex-1" style={{ height: 1, background: T.cardBorder }} />
                       </div>
-                    </td>
-                    <td className="py-3 text-sm" style={{ color: T.textSecondary }}>{appt.date}</td>
-                    <td className="py-3 text-sm font-medium" style={{ color: T.text }}>{appt.time}</td>
-                    <td className="py-3 hidden sm:table-cell">
-                      <span className="badge" style={{
-                        backgroundColor: (appt.client_credibility || 50) >= 80 ? '#10B98115' : '#F59E0B15',
-                        color: (appt.client_credibility || 50) >= 80 ? '#10B981' : '#F59E0B',
-                      }}>
-                        {(appt.client_credibility || 50)}%
-                      </span>
-                    </td>
-                    <td className="py-3">
-                      <span className="badge" style={{
-                        backgroundColor: appt.status === 'completed' ? '#10B98115' : appt.status === 'confirmed' ? '#3B82F615' : '#F59E0B15',
-                        color: appt.status === 'completed' ? '#10B981' : appt.status === 'confirmed' ? '#3B82F6' : '#F59E0B',
-                      }}>
-                        {appt.status}
-                      </span>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                    )}
+
+                    <SwipeableCard
+                      onSwipeRight={() => handleUpdateStatus(appt, 'completed')}
+                      onSwipeLeft={() => handleUpdateStatus(appt, 'cancelled')}
+                      rightLabel="Complete"
+                      leftLabel="Cancel"
+                      disabled={isDone || isCancelled}
+                      T={T}
+                    >
+                    <div
+                      onClick={() => handleAppointmentPress(appt)}
+                      className="group flex items-center cursor-pointer transition-all duration-300"
+                      style={{ padding: '10px 0' }}
+                    >
+                      {/* ── Time ── */}
+                      <div className="flex-shrink-0 w-16 text-right pr-4">
+                        <span
+                          className="text-[18px] font-bold tabular-nums leading-none"
+                          style={{
+                            color: isActive ? T.text : T.textMuted,
+                            letterSpacing: '-0.04em',
+                          }}>
+                          {appt.time?.slice(0, 5) || appt.time}
+                        </span>
+                      </div>
+
+                      {/* ── Vertical rule ── */}
+                      <div className="flex-shrink-0 relative">
+                        <div className="w-px h-8" style={{ background: isActive ? T.accent : T.cardBorder }} />
+                        {isActive && (
+                          <div
+                            className="absolute top-1/2 -translate-y-1/2 -translate-x-[2px] w-[4px] h-[4px] rounded-full"
+                            style={{ background: T.accent, boxShadow: `0 0 8px ${T.accent}40` }}
+                          />
+                        )}
+                      </div>
+
+                      {/* ── Client ── */}
+                      <div className="flex-1 min-w-0 px-4">
+                        <p
+                          className="text-sm font-semibold truncate"
+                          style={{
+                            color: isDone || isCancelled ? T.textMuted : T.text,
+                            letterSpacing: '-0.01em',
+                          }}>
+                          {appt.client_name || t('barber.dashboard.unknown')}
+                        </p>
+                        <p className="text-[11px] mt-px truncate" style={{ color: T.textMuted }}>
+                          {appt.service_name}
+                        </p>
+                      </div>
+
+                      {/* ── Price ── */}
+                      <div className="flex-shrink-0">
+                        <span
+                          className="text-base font-bold tabular-nums"
+                          style={{
+                            color: isDone || isCancelled ? T.textMuted : T.text,
+                            letterSpacing: '-0.02em',
+                          }}>
+                          {Number(appt.service_price) || 0}<span className="text-xs font-medium">€</span>
+                        </span>
+                      </div>
+                    </div>
+                    </SwipeableCard>
+                  </div>
+                );
+              })}
+            </div>
+          </>
         ) : (
-          <div className="py-10 text-center">
-            <p style={{ color: T.textMuted }} className="font-medium">{t('barber.noAppointments')}</p>
+          <div className="py-24 text-center">
+            <p className="text-4xl mb-4">✂️</p>
+            <p className="text-base font-semibold" style={{ color: T.text }}>{t('barber.noAppointments')}</p>
+            <p className="text-sm mt-1.5" style={{ color: T.textMuted }}>Your schedule is clear for today</p>
           </div>
         )}
-      </Card>
+        </Card>
+      </div>
 
       <ReviewDetailsModal
         visible={reviewModalVisible}
         onClose={() => setReviewModalVisible(false)}
         reviews={allReviews}
         loading={reviewLoading}
+      />
+
+      <AppointmentDetailsModal
+        appointment={selectedAppointment}
+        onClose={() => setSelectedAppointment(null)}
+        onComplete={(appt) => handleUpdateStatus(appt, 'completed').then(() => setSelectedAppointment(null))}
+        onCancel={(appt) => handleUpdateStatus(appt, 'cancelled').then(() => setSelectedAppointment(null))}
+        onReschedule={handleRescheduleAppointment}
+        t={t}
       />
     </div>
   );

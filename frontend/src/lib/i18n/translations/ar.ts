@@ -637,6 +637,13 @@ const ar: Record<string, string> = {
   'barber.dashboard.statusLabel': 'الحالة: {status}',
   'barber.dashboard.priceLabel': 'السعر: {price}€',
   'barber.dashboard.credibilityLabel': 'المصداقية: {value}%',
+  'barber.dashboard.client': 'العميل',
+  'barber.dashboard.service': 'الخدمة',
+  'barber.dashboard.date': 'التاريخ',
+  'barber.dashboard.time': 'الوقت',
+  'barber.dashboard.price': 'السعر',
+  'barber.dashboard.credibility': 'المصداقية',
+  'barber.dashboard.phone': 'الهاتف',
   'barber.dashboard.unknown': 'غير معروف',
 
   // ========== OWNER ==========
