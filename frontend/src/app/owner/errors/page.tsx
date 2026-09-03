@@ -1,0 +1,503 @@
+// frontend/src/app/owner/errors/page.tsx
+// Owner Error Monitoring — client-side error reports with filtering
+// and recurring-error analysis.
+
+'use client';
+
+import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useRouter } from 'next/navigation';
+import { useI18n } from '@/lib/i18n';
+import { fetchWithRetry } from '@/lib/fetchWithRetry';
+import {
+  IconRefresh,
+  IconAlert,
+  IconSearch,
+} from '@/components/icons';
+
+const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000';
+
+// ── Types ────────────────────────────────────────────────
+interface TopError {
+  message: string;
+  digest: string | null;
+  severity: string;
+  count: number;
+  lastSeen: string;
+  affectedRoles: string[];
+}
+
+interface TimelineBucket {
+  hour: string;
+  severity: string;
+  count: number;
+}
+
+interface ErrorStats {
+  period: string;
+  totalErrors: number;
+  bySeverity: Record<string, number>;
+  topErrors: TopError[];
+  timeline: TimelineBucket[];
+  affectedUsers: number;
+  topUrls: { url: string; count: number }[];
+}
+
+// ── Severity config ──────────────────────────────────────
+const SEVERITY_CONFIG: Record<string, { color: string; bg: string; label: string }> = {
+  fatal:   { color: '#DC2626', bg: 'bg-red-100 text-red-700',    label: 'Fatal' },
+  error:   { color: '#EA580C', bg: 'bg-orange-100 text-orange-700', label: 'Error' },
+  warning: { color: '#CA8A04', bg: 'bg-yellow-100 text-yellow-700', label: 'Warning' },
+};
+
+// ── Summary stat card ────────────────────────────────────
+const StatCard = ({
+  value,
+  label,
+  tone = 'default',
+}: {
+  value: number | string;
+  label: string;
+  tone?: string;
+}) => {
+  const toneMap: Record<string, string> = {
+    default: 'bg-gray-100 text-gray-700',
+    fatal: 'bg-red-100 text-red-700',
+    error: 'bg-orange-100 text-orange-700',
+    warning: 'bg-yellow-100 text-yellow-700',
+    emerald: 'bg-emerald-100 text-emerald-700',
+  };
+  return (
+    <div className="card p-3 sm:p-5 animate-fade-up">
+      <p className={`text-2xl sm:text-3xl font-bold tracking-tight ${toneMap[tone] || toneMap.default}`}>
+        {value}
+      </p>
+      <p className="text-[10px] sm:text-sm text-gray-500 mt-1 font-medium">{label}</p>
+    </div>
+  );
+};
+
+// ── Simple timeline bar chart (last 24h, hourly) ─────────
+const TimelineChart = ({ buckets }: { buckets: TimelineBucket[] }) => {
+  // Aggregate by hour
+  const hourly = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const b of buckets) {
+      const key = b.hour;
+      map.set(key, (map.get(key) || 0) + b.count);
+    }
+    // Fill last 24 hours
+    const result: { hour: string; count: number; label: string }[] = [];
+    const now = new Date();
+    for (let i = 23; i >= 0; i--) {
+      const d = new Date(now.getTime() - i * 3_600_000);
+      const key = d.toISOString().slice(0, 13); // "2026-09-02T10"
+      const label = `${d.getHours().toString().padStart(2, '0')}:00`;
+      result.push({ hour: key, count: map.get(key) || 0, label });
+    }
+    return result;
+  }, [buckets]);
+
+  const maxCount = Math.max(...hourly.map((h) => h.count), 1);
+
+  return (
+    <div className="flex items-end gap-[2px] h-28 sm:h-36 pt-2">
+      {hourly.map((h, i) => {
+        const height = maxCount > 0 ? (h.count / maxCount) * 100 : 0;
+        return (
+          <div key={i} className="flex flex-col items-center flex-1 min-w-0 group relative">
+            {h.count > 0 && (
+              <div className="absolute -top-6 left-1/2 -translate-x-1/2 hidden group-hover:block z-10">
+                <span className="text-[10px] font-semibold bg-gray-900 text-white px-1.5 py-0.5 rounded whitespace-nowrap">
+                  {h.count} errors
+                </span>
+              </div>
+            )}
+            <div
+              className="w-full rounded-t bg-gradient-to-t from-orange-500 to-orange-300 transition-all duration-300"
+              style={{ height: `${Math.max(height, h.count > 0 ? 4 : 0)}%` }}
+            />
+            {/* Show label every 4 hours */}
+            {i % 4 === 0 && (
+              <span className="text-[8px] sm:text-[10px] text-gray-400 mt-1 font-medium">
+                {h.label}
+              </span>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+};
+
+// ── Top error row ────────────────────────────────────────
+const ErrorRow = ({
+  error,
+  expanded,
+  onToggle,
+}: {
+  error: TopError;
+  expanded: boolean;
+  onToggle: () => void;
+}) => {
+  const sev = SEVERITY_CONFIG[error.severity] || SEVERITY_CONFIG.error;
+  const timeAgo = getTimeAgo(error.lastSeen);
+
+  return (
+    <div className="border-b border-gray-100 last:border-0">
+      <button
+        onClick={onToggle}
+        className="w-full flex items-start gap-3 px-3 sm:px-4 py-3 hover:bg-gray-50 transition-colors text-left"
+      >
+        {/* Severity dot */}
+        <span
+          className="w-2.5 h-2.5 rounded-full mt-1.5 flex-shrink-0"
+          style={{ backgroundColor: sev.color }}
+        />
+        <div className="flex-1 min-w-0">
+          <p className="text-xs sm:text-sm font-semibold text-gray-900 truncate">
+            {error.message}
+          </p>
+          <div className="flex items-center gap-2 mt-1 flex-wrap">
+            <span className={`text-[10px] sm:text-xs font-semibold px-1.5 py-0.5 rounded ${sev.bg}`}>
+              {sev.label}
+            </span>
+            <span className="text-[10px] sm:text-xs text-gray-400">
+              {error.count}×
+            </span>
+            <span className="text-[10px] sm:text-xs text-gray-400">·</span>
+            <span className="text-[10px] sm:text-xs text-gray-400">{timeAgo}</span>
+            {error.affectedRoles?.length > 0 && (
+              <>
+                <span className="text-[10px] sm:text-xs text-gray-400">·</span>
+                <span className="text-[10px] sm:text-xs text-gray-400">
+                  {error.affectedRoles.filter(Boolean).join(', ')}
+                </span>
+              </>
+            )}
+          </div>
+        </div>
+        <svg
+          xmlns="http://www.w3.org/2000/svg"
+          width={14}
+          height={14}
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth={2}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          className={`text-gray-300 mt-1 flex-shrink-0 transition-transform ${expanded ? 'rotate-180' : ''}`}
+        >
+          <path d="m6 9 6 6 6-6" />
+        </svg>
+      </button>
+      {expanded && (
+        <div className="px-3 sm:px-4 pb-3 sm:pb-4 ml-5 sm:ml-6">
+          {error.digest && (
+            <div className="mb-2 px-2.5 py-1.5 rounded-lg bg-gray-100 text-[10px] sm:text-xs font-mono text-gray-500 break-all">
+              Digest: {error.digest}
+            </div>
+          )}
+          <p className="text-[10px] sm:text-xs text-gray-500">
+            First seen {getTimeAgo(error.lastSeen)} ago · {error.count} occurrences
+          </p>
+        </div>
+      )}
+    </div>
+  );
+};
+
+// ── URL row ──────────────────────────────────────────────
+const UrlRow = ({ url, count, max }: { url: string; count: number; max: number }) => {
+  const pct = max > 0 ? (count / max) * 100 : 0;
+  // Show a readable path
+  const display = url.replace(/^https?:\/\/[^/]+/, '') || '/';
+  return (
+    <div className="flex items-center gap-3 py-2 border-b border-gray-100 last:border-0">
+      <span className="text-[10px] sm:text-xs text-gray-700 font-medium truncate flex-1 min-w-0" title={url}>
+        {display}
+      </span>
+      <div className="hidden sm:block w-20 h-1.5 bg-gray-100 rounded-full overflow-hidden flex-shrink-0">
+        <div
+          className="h-full bg-gradient-to-r from-orange-400 to-orange-500 rounded-full"
+          style={{ width: `${pct}%` }}
+        />
+      </div>
+      <span className="text-[10px] sm:text-xs font-bold text-gray-900 min-w-[20px] text-right flex-shrink-0">
+        {count}
+      </span>
+    </div>
+  );
+};
+
+// ── Helpers ──────────────────────────────────────────────
+function getTimeAgo(iso: string): string {
+  if (!iso) return '';
+  const diff = Date.now() - new Date(iso).getTime();
+  const mins = Math.floor(diff / 60_000);
+  if (mins < 1) return 'just now';
+  if (mins < 60) return `${mins}m`;
+  const hrs = Math.floor(mins / 60);
+  if (hrs < 24) return `${hrs}h`;
+  const days = Math.floor(hrs / 24);
+  return `${days}d`;
+}
+
+// ── Main page ────────────────────────────────────────────
+export default function OwnerErrorsPage() {
+  const { t } = useI18n();
+  const router = useRouter();
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [stats, setStats] = useState<ErrorStats>({
+    period: '7d',
+    totalErrors: 0,
+    bySeverity: {},
+    topErrors: [],
+    timeline: [],
+    affectedUsers: 0,
+    topUrls: [],
+  });
+
+  // Filters
+  const [days, setDays] = useState(7);
+  const [severityFilter, setSeverityFilter] = useState<string | null>(null);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [expandedIndex, setExpandedIndex] = useState<number | null>(null);
+
+  const fetchStats = useCallback(
+    async (silent = false) => {
+      try {
+        const token = localStorage.getItem('token');
+        if (!token) {
+          router.push('/login');
+          return;
+        }
+        if (!silent) setLoading(true);
+
+        const res = await fetchWithRetry(
+          `${API_URL}/api/v1/errors/stats?days=${days}`,
+          {
+            headers: { Authorization: `Bearer ${token}` },
+            cache: 'no-store',
+          }
+        );
+        const data = await res.json();
+        if (data.success) {
+          setStats(data.data);
+        }
+      } catch (err) {
+        console.error('Failed to load error stats:', err);
+      } finally {
+        setLoading(false);
+        setRefreshing(false);
+      }
+    },
+    [days, router]
+  );
+
+  useEffect(() => {
+    fetchStats();
+  }, [fetchStats]);
+
+  const handleRefresh = () => {
+    setRefreshing(true);
+    fetchStats();
+  };
+
+  // Client-side filter on top errors
+  const filteredErrors = useMemo(() => {
+    let list = stats.topErrors;
+    if (severityFilter) {
+      list = list.filter((e) => e.severity === severityFilter);
+    }
+    if (searchQuery.trim()) {
+      const q = searchQuery.toLowerCase();
+      list = list.filter(
+        (e) =>
+          e.message.toLowerCase().includes(q) ||
+          (e.digest && e.digest.toLowerCase().includes(q))
+      );
+    }
+    return list;
+  }, [stats.topErrors, severityFilter, searchQuery]);
+
+  const maxUrlCount = Math.max(...stats.topUrls.map((u) => u.count), 1);
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center h-96">
+        <div className="text-center">
+          <div className="w-12 h-12 border-4 border-gold-200 border-t-gold-600 rounded-full animate-spin mx-auto" />
+          <p className="text-gray-500 mt-4 font-medium text-sm">{t('common.loading')}</p>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-3 sm:space-y-6">
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-4 animate-fade-up">
+        <div>
+          <h2 className="page-title text-lg sm:text-2xl md:text-3xl">{t('nav.errors')}</h2>
+          <p className="page-subtitle text-[10px] sm:text-sm">
+            {t('owner.errors.subtitle')}
+          </p>
+        </div>
+        <div className="flex items-center gap-1.5 sm:gap-3 flex-wrap">
+          {/* Time range */}
+          <div className="flex gap-0.5 bg-white border border-gray-200 rounded-xl p-0.5 shadow-sm">
+            {[7, 30, 90].map((d) => (
+              <button
+                key={d}
+                onClick={() => setDays(d)}
+                className={`px-2 sm:px-3 py-1 rounded-lg text-[10px] sm:text-xs font-medium transition-all ${
+                  days === d
+                    ? 'bg-gradient-to-r from-gold-500 to-gold-600 text-white shadow-sm'
+                    : 'text-gray-600 hover:bg-gray-100'
+                }`}
+              >
+                {d}d
+              </button>
+            ))}
+          </div>
+          <button
+            onClick={handleRefresh}
+            disabled={refreshing}
+            aria-label={t('common.refresh')}
+            className="w-8 h-8 sm:w-9 sm:h-9 flex items-center justify-center text-gray-500 hover:text-gold-700 bg-white rounded-xl border border-gray-200 shadow-sm transition-colors disabled:opacity-50"
+          >
+            <IconRefresh className={refreshing ? 'animate-spin' : ''} width={14} height={14} />
+          </button>
+        </div>
+      </div>
+
+      {/* Summary cards */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-4">
+        <StatCard value={stats.totalErrors} label={t('owner.errors.total')} tone="default" />
+        <StatCard
+          value={stats.bySeverity.fatal || 0}
+          label={t('owner.errors.fatal')}
+          tone="fatal"
+        />
+        <StatCard
+          value={stats.bySeverity.error || 0}
+          label={t('owner.errors.errors')}
+          tone="error"
+        />
+        <StatCard
+          value={stats.affectedUsers}
+          label={t('owner.errors.affectedUsers')}
+          tone="emerald"
+        />
+      </div>
+
+      {/* Timeline */}
+      {stats.timeline.length > 0 && (
+        <div className="card p-3 sm:p-5 animate-fade-up">
+          <h3 className="section-title text-sm sm:text-base mb-2">{t('owner.errors.last24h')}</h3>
+          <TimelineChart buckets={stats.timeline} />
+        </div>
+      )}
+
+      {/* Top errors + Most affected pages */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-3 sm:gap-6 items-start">
+        {/* Top errors list */}
+        <div className="lg:col-span-2 card animate-fade-up">
+          <div className="px-3 sm:px-4 py-3 border-b border-gray-100">
+            <div className="flex items-center justify-between gap-2 mb-2">
+              <h3 className="section-title text-sm sm:text-base">{t('owner.errors.topErrors')}</h3>
+              <span className="badge-gray text-[10px] sm:text-xs px-2 py-0.5">
+                {filteredErrors.length}
+              </span>
+            </div>
+            <div className="flex items-center gap-2">
+              {/* Search */}
+              <div className="flex-1 relative">
+                <IconSearch
+                  width={14}
+                  height={14}
+                  className="absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400"
+                />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder={t('owner.errors.searchErrors')}
+                  className="w-full pl-8 pr-3 py-1.5 text-xs sm:text-sm rounded-lg border border-gray-200 bg-gray-50 focus:bg-white focus:border-gold-400 focus:ring-1 focus:ring-gold-200 outline-none transition-all"
+                />
+              </div>
+              {/* Severity filter */}
+              <div className="flex gap-0.5 bg-gray-100 rounded-lg p-0.5 flex-shrink-0">
+                <button
+                  onClick={() => setSeverityFilter(null)}
+                  className={`px-2 py-1 rounded text-[10px] sm:text-xs font-medium transition-all ${
+                    severityFilter === null
+                      ? 'bg-white text-gray-900 shadow-sm'
+                      : 'text-gray-500 hover:text-gray-700'
+                  }`}
+                >
+                  {t('owner.errors.all')}
+                </button>
+                {['fatal', 'error', 'warning'].map((s) => (
+                  <button
+                    key={s}
+                    onClick={() => setSeverityFilter(severityFilter === s ? null : s)}
+                    className={`px-2 py-1 rounded text-[10px] sm:text-xs font-medium transition-all ${
+                      severityFilter === s
+                        ? 'bg-white text-gray-900 shadow-sm'
+                        : 'text-gray-500 hover:text-gray-700'
+                    }`}
+                  >
+                    <span
+                      className="inline-block w-1.5 h-1.5 rounded-full mr-1"
+                      style={{ backgroundColor: SEVERITY_CONFIG[s]?.color }}
+                    />
+                    {SEVERITY_CONFIG[s]?.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          {filteredErrors.length === 0 ? (
+            <div className="py-10 text-center">
+              <span className="empty-icon w-12 h-12 sm:w-16 sm:h-16 mx-auto">
+                <IconAlert width={20} height={20} />
+              </span>
+              <p className="text-gray-500 font-medium text-xs sm:text-sm mt-2">
+                {stats.totalErrors === 0 ? t('owner.errors.noErrors') : t('owner.errors.noResults')}
+              </p>
+            </div>
+          ) : (
+            <div>
+              {filteredErrors.map((err, i) => (
+                <ErrorRow
+                  key={`${err.digest || err.message}-${i}`}
+                  error={err}
+                  expanded={expandedIndex === i}
+                  onToggle={() => setExpandedIndex(expandedIndex === i ? null : i)}
+                />
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* Most affected pages */}
+        <div className="card p-3 sm:p-5 animate-fade-up">
+          <h3 className="section-title text-sm sm:text-base mb-2">{t('owner.errors.mostAffectedPages')}</h3>
+          {stats.topUrls.length === 0 ? (
+            <p className="text-gray-400 text-xs sm:text-sm py-4 text-center">{t('owner.errors.noData')}</p>
+          ) : (
+            <div>
+              {stats.topUrls.map((u) => (
+                <UrlRow key={u.url} url={u.url} count={u.count} max={maxUrlCount} />
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

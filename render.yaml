@@ -1,0 +1,58 @@
+# =============================================
+# Render Blueprint — Your Shop Name backend
+# Docs: https://render.com/docs/blueprint-spec
+#
+# Deploy: Render Dashboard → New → Blueprint →
+#         connect this repo → Render creates the service.
+#
+# The service sleeps on the free plan after 15 min without inbound traffic.
+# cron-job.org (free) keeps it awake AND runs the scheduled work by calling
+# POST /api/v1/cron/run every minute — see docs/deploy-checklist.md.
+# =============================================
+
+services:
+  - type: web
+    name: your-shop-api
+    runtime: node
+    plan: free
+    region: frankfurt # nearest to EU users; any region works
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: 5000
+      # External cron trigger (cron-job.org) owns the schedule
+      - key: RUN_CRON
+        value: external
+      # --- Set these in the dashboard (never commit secrets) ---
+      - key: DATABASE_URL
+        sync: false
+      - key: DATABASE_SSL
+        sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+      - key: DB_POOL_MAX
+        sync: false
+      - key: JWT_SECRET
+        sync: false
+      - key: OWNER_REGISTRATION_SECRET
+        sync: false
+      - key: VAPID_PUBLIC_KEY
+        sync: false
+      - key: VAPID_PRIVATE_KEY
+        sync: false
+      - key: VAPID_EMAIL
+        sync: false
+      - key: WALKIN_PASSWORD
+        sync: false
+      - key: OFFER_WINDOW_MIN
+        sync: false
+      - key: CRON_SECRET
+        sync: false
+      - key: CORS_ORIGIN
+        sync: false

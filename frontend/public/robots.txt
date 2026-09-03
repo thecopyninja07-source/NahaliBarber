@@ -1,0 +1,9 @@
+# New Barber Shop — robots.txt
+# Allow search engines to index the public pages.
+# (Update the Sitemap URL if you switch to a custom domain.)
+
+User-agent: *
+Allow: /
+Disallow: /api/
+
+Sitemap: https://your-app-name.vercel.app/sitemap.xml

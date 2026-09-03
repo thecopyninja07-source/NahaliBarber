@@ -1,0 +1,15 @@
+node_modules/
+.env
+.env.local
+.next/
+dist/
+build/
+uploads/
+.DS_Store
+Thumbs.db
+*.log
+package-lock.json
+server.err
+.vercel
+.env*
+.freebuff/
