@@ -1,5 +1,15 @@
-// frontend/src/app/(owner)/dashboard/page.tsx
-// Owner Dashboard — Analytics Overview (Premium design)
+// frontend/src/app/owner/dashboard/page.tsx
+// Owner Dashboard — Analytics Overview
+//
+// Layout rhythm (xl+):
+//   [ period bar ]
+//   [ 6 KPI tiles                                     ]
+//   [ revenue trend (8)          | top services (4)   ]
+//   [ barber performance (7)     | recent activity (5)]
+//
+// Colours come from the semantic tokens in globals.css
+// (--surface-*, --hairline, --text-*, --viz-*) so the page reads
+// correctly on both the warm-cream light theme and the navy dark theme.
 
 'use client';
 
@@ -7,6 +17,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import { useI18n } from '@/lib/i18n';
 import { useRealtime } from '@/lib/useRealtime';
+import { useTheme } from '@/lib/theme';
 import { fetchWithRetry } from '@/lib/fetchWithRetry';
 import {
   IconWallet,
@@ -16,216 +27,209 @@ import {
   IconTrendingUp,
   IconCheck,
   IconRefresh,
-  IconUser,
+  IconStar,
+  IconX,
 } from '@/components/icons';
+import {
+  AreaChart,
+  Area,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+  ResponsiveContainer,
+  ReferenceDot,
+} from 'recharts';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000';
 
+// Shared card chrome — hairline border, soft shadow, theme-aware surfaces.
+const SURFACE =
+  'rounded-2xl border border-[var(--hairline)] bg-[var(--surface-card)] shadow-[var(--shadow-card)]';
+
+// One accent per data domain. Values are CSS variables so the whole ramp
+// flips automatically between the light and navy themes. Cool hues only —
+// deliberately no gold, so the accent never competes with the data.
+const ACCENT = {
+  blue: 'var(--viz-blue)',
+  emerald: 'var(--viz-emerald)',
+  amber: 'var(--viz-amber)',
+  violet: 'var(--viz-violet)',
+  sky: 'var(--viz-sky)',
+  slate: 'var(--viz-slate)',
+  rose: 'var(--viz-rose)',
+};
+
 // ============================================
-// STAT CARD
+// SECTION HEADER — shared card title block
 // ============================================
-const StatCard = ({ icon, value, label, sub, tone = 'gold' }: any) => {
+const SectionHeader = ({ title, subtitle, right }: any) => (
+  <div className="flex items-start justify-between gap-3">
+    <div className="min-w-0">
+      <h3 className="text-[15px] font-semibold tracking-tight text-[var(--text-strong)]">{title}</h3>
+      {subtitle && <p className="mt-0.5 truncate text-xs text-[var(--text-muted)]">{subtitle}</p>}
+    </div>
+    {right}
+  </div>
+);
+
+// ============================================
+// HEADLINE METRICS — one divided instrument panel
+//
+// These six figures used to be six separate mini-cards: six borders, six
+// shadows, six tinted icon badges repeating across the page, and a meter on
+// every tile — including the three with no ratio to measure, so half the strip
+// carried an empty grey track that meant nothing. The figure was the same size
+// everywhere, and the caption above it repeated the same period label.
+//
+// One panel divided by hairlines reads as a single instrument instead of six
+// competing cards, and each cell then carries only what it actually knows: a
+// domain glyph, the figure, one derived fact, and a meter when — and only
+// when — a real ratio exists. The unit is set smaller so the number itself
+// carries the weight.
+// ============================================
+const MetricCell = ({ icon, value, unit, label, context, accent, ratio }: any) => {
   const Icon = icon;
-  const toneMap: any = {
-    gold: 'bg-gradient-to-br from-gold-100 to-gold-200 text-gold-700',
-    emerald: 'bg-gradient-to-br from-emerald-100 to-emerald-200 text-emerald-700',
-    blue: 'bg-gradient-to-br from-blue-100 to-blue-200 text-blue-700',
-    amber: 'bg-gradient-to-br from-amber-100 to-amber-200 text-amber-700',
-  };
+  const hasRatio = ratio != null;
+
   return (
-    <div className="card card-hover p-3 sm:p-5 animate-fade-up">
-      <div className="flex items-center justify-between">
-        <div className={`w-8 h-8 sm:w-11 sm:h-11 rounded-xl ${toneMap[tone] || toneMap.gold} flex items-center justify-center`}>
-          <Icon width={14} height={14} className="sm:w-5 sm:h-5" />
-        </div>
-        <IconTrendingUp className="text-emerald-500" width={12} height={12} />
+    <div className="flex min-h-[118px] flex-col bg-[var(--surface-card)] px-4 py-4 transition-colors duration-300 hover:bg-[var(--surface-raised)] sm:px-5">
+      <div className="flex items-center gap-1.5">
+        <Icon width={13} height={13} className="shrink-0" style={{ color: accent }} />
+        <span className="truncate text-[9.5px] font-semibold uppercase tracking-[0.08em] text-[var(--text-faint)] sm:text-[10px] sm:tracking-[0.1em]">
+          {label}
+        </span>
       </div>
-      <p className="mt-2 sm:mt-4 text-lg sm:text-3xl font-bold text-gray-900 tracking-tight">{value}</p>
-      <p className="text-[8px] sm:text-sm text-gray-500 mt-0.5">{label}</p>
-      {sub && <p className="text-[7px] sm:text-xs text-emerald-600 mt-0.5 sm:mt-1 font-medium">{sub}</p>}
+
+      <p className="mt-3 flex items-baseline gap-0.5 text-[27px] font-bold leading-none tracking-tight tabular-nums text-[var(--text-strong)]">
+        {value}
+        {unit && <span className="text-[15px] font-semibold text-[var(--text-muted)]">{unit}</span>}
+      </p>
+
+      <p
+        className="mt-1.5 text-[11px] font-medium leading-snug"
+        style={{ color: hasRatio ? accent : 'var(--text-muted)' }}
+      >
+        {context}
+      </p>
+
+      {/* Sits on the panel floor, and only where it measures something */}
+      {hasRatio && (
+        <div className="mt-auto pt-4">
+          <div className="h-[3px] w-full overflow-hidden rounded-full bg-[var(--surface-sunken)]">
+            <div
+              className="h-full rounded-full transition-all duration-1000 ease-[cubic-bezier(0.22,1,0.36,1)]"
+              style={{ width: `${Math.min(Math.max(ratio, 0), 100)}%`, background: accent }}
+            />
+          </div>
+        </div>
+      )}
     </div>
   );
 };
 
 // ============================================
-// BAR CHART — Owner Dashboard (fixed visibility + monthly UX)
+// REVENUE TREND — area chart
 // ============================================
-const BarChart = ({ data, labels, timeRange }: any) => {
+const SHORT_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+const RevenueChart = ({ data, labels, timeRange, viz }: any) => {
   const { t } = useI18n();
-  const [isMobile, setIsMobile] = useState(false);
-  const [hovered, setHovered] = useState<number | null>(null);
 
-  useEffect(() => {
-    const checkMobile = () => setIsMobile(window.innerWidth < 640);
-    checkMobile();
-    window.addEventListener('resize', checkMobile);
-    return () => window.removeEventListener('resize', checkMobile);
-  }, []);
+  const chartData = (data || []).map((value: number, index: number) => {
+    const raw = labels[index] || '';
+    let name = raw;
+    if (raw) {
+      const d = new Date(raw + 'T00:00:00');
+      name =
+        timeRange === 'monthly'
+          ? SHORT_MONTHS[d.getMonth()]
+          : d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+    }
+    return { name, value };
+  });
 
-  const maxValue = Math.max(...data, 1);
-  const allZero = !data || data.length === 0 || data.every((v: any) => v === 0);
-
-  if (allZero) {
+  const ChartTooltip = ({ active, payload, label }: any) => {
+    if (!active || !payload?.length) return null;
     return (
-      <div className="flex flex-col items-center justify-center py-6 sm:py-14">
-        <div className="w-12 h-12 sm:w-16 sm:h-16 rounded-2xl bg-gold-100 dark:bg-gold-200 flex items-center justify-center mb-3">
-          <IconTrendingUp className="text-gold-600 dark:text-gold-500" width={22} height={22} />
-        </div>
-        <p className="text-gray-600 dark:text-gray-400 text-xs sm:text-sm font-semibold">{t('owner.noRevenue')}</p>
-        <p className="text-gray-400 dark:text-gray-500 text-[10px] sm:text-xs mt-1">{t('owner.noRevenueSub')}</p>
+      <div
+        className="rounded-xl px-3 py-2 shadow-lg backdrop-blur"
+        style={{ background: viz.tipBg, border: `1px solid ${viz.tipBorder}` }}
+      >
+        <p className="text-[10px] font-semibold uppercase tracking-[0.1em]" style={{ color: viz.tipMuted }}>
+          {label}
+        </p>
+        <p className="mt-0.5 text-sm font-bold tabular-nums" style={{ color: viz.tipText }}>
+          {payload[0].value}€
+        </p>
+      </div>
+    );
+  };
+
+  // Highlight the strongest bucket — mirrors the "best day" callout.
+  const peakIndex = chartData.reduce(
+    (best: number, d: any, i: number) => (d.value > (chartData[best]?.value ?? -1) ? i : best),
+    0
+  );
+  const peak = chartData.length > 1 && chartData[peakIndex]?.value > 0 ? chartData[peakIndex] : null;
+
+  if (!chartData.length) {
+    return (
+      <div className="flex h-[260px] flex-col items-center justify-center gap-1">
+        <p className="text-sm font-medium text-[var(--text-muted)]">{t('owner.noRevenue')}</p>
+        <p className="text-xs text-[var(--text-faint)]">{t('owner.noRevenueSub')}</p>
       </div>
     );
   }
 
-  // ── Label helpers ──────────────────────────────────────
-  const SHORT_MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
-  const getMonthLabel = (dateStr: string) => {
-    if (!dateStr) return '';
-    const m = new Date(dateStr + 'T00:00:00').getMonth();
-    const key = `months.short.${m}`;
-    const translated = t(key);
-    return translated !== key ? translated : SHORT_MONTHS[m];
-  };
-  const getDayLabel = (dateStr: string) => {
-    if (!dateStr) return '';
-    return new Date(dateStr + 'T00:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-  };
-
-  // ── Slice for mobile daily/weekly ──────────────────────
-  let displayData = data;
-  let displayLabels = labels;
-  if (timeRange !== 'monthly' && isMobile) {
-    displayData = data.slice(0, 7);
-    displayLabels = labels.slice(0, 7);
-  }
-  if (displayData.length === 0) { displayData = data; displayLabels = labels; }
-
-  const isMonthly = timeRange === 'monthly';
-  const totalRevenue = displayData.reduce((s: number, v: number) => s + v, 0);
-  const avgRevenue = displayData.filter((v: number) => v > 0).length > 0
-    ? Math.round(totalRevenue / displayData.filter((v: number) => v > 0).length)
-    : 0;
-  const bestMonthIdx = displayData.indexOf(Math.max(...displayData));
-
-  // ── Bar sizing (responsive) ────────────────────────────
-  const containerH = isMobile ? 160 : 240; // px – matches chart container
-  const barGap = isMonthly
-    ? (isMobile ? 'gap-[3px]' : 'gap-1.5')
-    : (isMobile ? 'gap-0.5' : 'gap-2');
-  const barW = isMonthly
-    ? (isMobile ? 'w-2.5' : 'w-7')
-    : (isMobile ? 'w-3' : 'w-10');
-  const labelSize = isMonthly
-    ? (isMobile ? 'text-[6px]' : 'text-[10px]')
-    : (isMobile ? 'text-[8px]' : 'text-xs');
-  const valueSize = isMonthly
-    ? (isMobile ? 'text-[6px]' : 'text-[10px]')
-    : (isMobile ? 'text-[8px]' : 'text-xs');
-  const barMinH = isMonthly ? 3 : 4;
-  // Leave room above bars for value labels
-  const barArea = containerH - 32;
-
   return (
-    <div>
-      {/* Summary row for monthly */}
-      {isMonthly && (
-        <div className="flex items-center gap-3 sm:gap-5 mb-3 sm:mb-5 text-[8px] sm:text-xs">
-          <span className="text-gray-500 dark:text-gray-400">
-            <span className="font-semibold text-gray-700 dark:text-gray-300">{totalRevenue}€</span> total
-          </span>
-          <span className="text-gray-500 dark:text-gray-400">
-            <span className="font-semibold text-gray-700 dark:text-gray-300">{avgRevenue}€</span> avg/mo
-          </span>
-          {bestMonthIdx >= 0 && displayData[bestMonthIdx] > 0 && (
-            <span className="text-emerald-600 dark:text-emerald-400 font-medium">
-              ★ {getMonthLabel(displayLabels[bestMonthIdx])} best
-            </span>
+    <div className="mt-4 h-[260px] w-full">
+      <ResponsiveContainer width="100%" height="100%">
+        <AreaChart data={chartData} margin={{ top: 18, right: 12, left: -18, bottom: 0 }}>
+          <defs>
+            <linearGradient id="ownerRevenueFill" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor={viz.blue} stopOpacity={0.32} />
+              <stop offset="100%" stopColor={viz.blue} stopOpacity={0} />
+            </linearGradient>
+          </defs>
+
+          <CartesianGrid strokeDasharray="4 4" vertical={false} stroke={viz.grid} />
+          <XAxis
+            dataKey="name"
+            axisLine={false}
+            tickLine={false}
+            tick={{ fontSize: 11, fill: viz.axis }}
+            dy={8}
+            interval="preserveStartEnd"
+          />
+          <YAxis
+            axisLine={false}
+            tickLine={false}
+            tick={{ fontSize: 11, fill: viz.axis }}
+            tickFormatter={(v) => `${v}€`}
+            width={52}
+          />
+          <Tooltip content={<ChartTooltip />} cursor={{ stroke: viz.grid, strokeWidth: 1 }} />
+          <Area
+            type="monotone"
+            dataKey="value"
+            stroke={viz.blue}
+            strokeWidth={2.5}
+            fill="url(#ownerRevenueFill)"
+            activeDot={{ r: 5, strokeWidth: 2, stroke: viz.dotRing, fill: viz.blue }}
+          />
+          {peak && (
+            <ReferenceDot
+              x={peak.name}
+              y={peak.value}
+              r={4}
+              fill={viz.blue}
+              stroke={viz.dotRing}
+              strokeWidth={2}
+            />
           )}
-        </div>
-      )}
-
-      {/* Chart area */}
-      <div className={`relative flex items-end ${barGap}`} style={{ height: containerH, paddingBottom: isMonthly ? (isMobile ? 22 : 28) : (isMobile ? 28 : 36) }}>
-        {/* Subtle horizontal gridlines */}
-        {[0.25, 0.5, 0.75].map((f) => (
-          <div key={f} className="absolute left-0 right-0 border-t border-dashed border-gray-200 dark:border-gray-700/40" style={{ bottom: (isMonthly ? (isMobile ? 22 : 28) : (isMobile ? 28 : 36)) + barArea * f, opacity: 0.5 }} />
-        ))}
-        {displayData.map((value: number, index: number) => {
-          const barH = maxValue > 0 ? (value / maxValue) * barArea : barMinH;
-          const isBest = index === bestMonthIdx && value > 0;
-          const isHovered = hovered === index;
-          const label = isMonthly ? getMonthLabel(displayLabels[index]) : getDayLabel(displayLabels[index]);
-
-          // ── Determine bar color intensity ──────────
-          const ratio = maxValue > 0 ? value / maxValue : 0;
-          let barBg: string;
-          if (isBest || isHovered) {
-            barBg = 'linear-gradient(to top, #a67c33, #d4b85e)'; // strong gold
-          } else if (ratio > 0.5) {
-            barBg = 'linear-gradient(to top, #b8924e, #cbaa63)'; // medium gold
-          } else if (ratio > 0.15) {
-            barBg = 'linear-gradient(to top, #cbaa63, #ddc18a)'; // light gold
-          } else if (value > 0) {
-            barBg = 'linear-gradient(to top, #ddc18a, #ead9b4)'; // faint gold
-          } else {
-            barBg = '#f0efeb'; // near-zero: gray tint
-          }
-          // Dark mode overrides via inline style
-          if (typeof document !== 'undefined' && document.documentElement.classList.contains('dark')) {
-            if (isBest || isHovered) {
-              barBg = 'linear-gradient(to top, #d4b85e, #f0e0a0)';
-            } else if (ratio > 0.5) {
-              barBg = 'linear-gradient(to top, #b8924e, #d4b85e)';
-            } else if (ratio > 0.15) {
-              barBg = 'linear-gradient(to top, #d4b85e, #e0c86e)';
-            } else if (value > 0) {
-              barBg = 'linear-gradient(to top, #e0c86e, #ecd87e)';
-            } else {
-              barBg = '#262422';
-            }
-          }
-
-          return (
-            <div
-              key={index}
-              className="flex flex-col items-center flex-1 min-w-0 cursor-default"
-              onMouseEnter={() => setHovered(index)}
-              onMouseLeave={() => setHovered(null)}
-            >
-              <div className="flex flex-col items-center">
-                {/* Value label */}
-                {(value > 0 || isHovered) && (
-                  <p className={`${valueSize} font-bold mb-0.5 transition-all ${
-                    isBest ? 'text-gold-700 dark:text-gold-400'
-                    : isHovered ? 'text-gold-600 dark:text-gold-500'
-                    : 'text-gray-500 dark:text-gray-400'
-                  }`}>
-                    {value}€
-                  </p>
-                )}
-                {/* Bar */}
-                <div
-                  className={`${barW} rounded-t-lg transition-all duration-300 ${
-                    isHovered ? 'ring-2 ring-gold-400/40 dark:ring-gold-500/30' : ''
-                  }`}
-                  style={{
-                    height: `${Math.max(barH, barMinH)}px`,
-                    minHeight: `${barMinH}px`,
-                    background: barBg,
-                  }}
-                />
-                {/* Label */}
-                <p className={`${labelSize} mt-1 sm:mt-2 font-medium text-center truncate max-w-[40px] sm:max-w-none ${
-                  isBest ? 'text-gold-700 dark:text-gold-400 font-bold'
-                  : 'text-gray-400 dark:text-gray-500'
-                }`}>
-                  {label}
-                </p>
-              </div>
-            </div>
-          );
-        })}
-      </div>
+        </AreaChart>
+      </ResponsiveContainer>
     </div>
   );
 };
@@ -233,156 +237,242 @@ const BarChart = ({ data, labels, timeRange }: any) => {
 // ============================================
 // BARBER PERFORMANCE CARD
 // ============================================
-const BarberCard = ({ barber }: any) => {
+const BarberCard = ({ barber, index = 0 }: any) => {
   const { t } = useI18n();
   const [imageError, setImageError] = useState(false);
-  const rate = barber.appointments > 0 ? Math.round((barber.completed / barber.appointments) * 100) : 0;
+
+  const appointments = barber.appointments || 0;
+  const completed = barber.completed || 0;
+  const rate = appointments > 0 ? Math.round((completed / appointments) * 100) : 0;
+  const rating = Number(barber.rating || 0);
 
   const getAvatarUrl = () => {
     if (!barber.avatar_url) return null;
-    if (barber.avatar_url.startsWith('http://') || barber.avatar_url.startsWith('https://')) {
-      return barber.avatar_url;
-    }
+    if (barber.avatar_url.startsWith('http://') || barber.avatar_url.startsWith('https://')) return barber.avatar_url;
     return `${API_URL}${barber.avatar_url}`;
   };
-
   const avatarUrl = getAvatarUrl();
   const showImage = avatarUrl && !imageError;
 
-  const getStatus = () => {
-    if (rate >= 80) return { color: '#10B981', label: t('barber.reviews'), icon: '✓' };
-    if (rate >= 50) return { color: '#F59E0B', label: t('barber.needsWork'), icon: '↑' };
-    return { color: '#EF4444', label: t('owner.needsImprovement'), icon: '!' };
-  };
+  // Performance tier — drives the accent used everywhere on the card.
+  const tier =
+    rate >= 80
+      ? { accent: ACCENT.emerald, label: 'Top Performer' }
+      : rate >= 50
+        ? { accent: ACCENT.blue, label: 'On Track' }
+        : { accent: ACCENT.amber, label: 'Needs Attention' };
 
-  const status = getStatus();
+  const stats = [
+    { label: t('owner.appointments'), value: String(appointments) },
+    { label: t('owner.done'), value: String(completed) },
+    { label: t('owner.revenue'), value: `${barber.revenue || 0}€` },
+  ];
 
   return (
-    <div className="card card-hover p-3 sm:p-5 animate-fade-up">
-      <div className="flex items-center justify-between mb-2 sm:mb-4">
-        <div className="flex items-center gap-2 sm:gap-3">
-          <div className="w-8 h-8 sm:w-11 sm:h-11 rounded-full bg-gradient-to-br from-gold-400 to-gold-600 text-white flex items-center justify-center font-bold text-xs sm:text-base overflow-hidden flex-shrink-0 border-2 border-white shadow" style={{ borderColor: status.color }}>
-            {showImage ? (
-              <img 
-                src={avatarUrl} 
-                alt={barber.name} 
-                className="w-full h-full object-cover"
-                style={{ 
-                  objectFit: 'cover',
-                  width: '100%',
-                  height: '100%',
-                  display: 'block'
-                }}
-                onError={() => setImageError(true)} 
-              />
-            ) : (
-              <IconUser width={14} height={14} />
-            )}
+    <div className={`${SURFACE} relative overflow-hidden px-4 py-4 transition-colors duration-300`}>
+      {/* Tier accent rail */}
+      <span
+        className="absolute inset-y-3 start-0 w-[3px] rounded-full"
+        style={{ background: tier.accent, opacity: 0.85 }}
+      />
+
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-3 ps-3">
+        {/* Rank + identity */}
+        <div className="flex min-w-0 flex-1 items-center gap-3">
+          <span
+            className="hidden w-4 shrink-0 text-center font-[var(--font-display)] text-base font-bold tabular-nums sm:block"
+            style={{ color: index === 0 ? tier.accent : 'var(--text-faint)' }}
+          >
+            {index + 1}
+          </span>
+
+          <div className="relative shrink-0">
+            <div
+              className="h-11 w-11 overflow-hidden rounded-full"
+              style={{ boxShadow: `0 0 0 2px ${tier.accent}66` }}
+            >
+              {showImage ? (
+                <img
+                  src={avatarUrl}
+                  alt={barber.name}
+                  className="h-full w-full object-cover"
+                  onError={() => setImageError(true)}
+                />
+              ) : (
+                <span className="flex h-full w-full items-center justify-center bg-[var(--surface-raised)] text-sm font-bold text-[var(--text-body)]">
+                  {barber.name?.charAt(0)?.toUpperCase() || '?'}
+                </span>
+              )}
+            </div>
+            <span
+              className="absolute -end-0.5 -bottom-0.5 h-3 w-3 rounded-full bg-emerald-500"
+              style={{ boxShadow: '0 0 0 2px var(--surface-card)' }}
+            />
           </div>
-          <div>
-            <p className="font-semibold text-gray-900 text-xs sm:text-base truncate max-w-[80px] sm:max-w-none">{barber.name}</p>
-            <div className="flex items-center gap-1 text-[10px] sm:text-sm">
-              <span className="text-gold-500">★</span>
-              <span className="text-gray-500">{barber.rating || 0}</span>
+
+          <div className="min-w-0">
+            <p className="truncate text-sm font-semibold text-[var(--text-strong)]">{barber.name}</p>
+            <div className="mt-0.5 flex items-center gap-1.5">
+              <span className="flex items-center gap-0.5">
+                {[1, 2, 3, 4, 5].map((s) => (
+                  <IconStar
+                    key={s}
+                    width={11}
+                    height={11}
+                    style={{
+                      color: s <= Math.round(rating) ? tier.accent : 'var(--text-faint)',
+                      opacity: s <= Math.round(rating) ? 1 : 0.45,
+                    }}
+                  />
+                ))}
+              </span>
+              <span className="text-[11px] font-medium tabular-nums text-[var(--text-muted)]">
+                {rating.toFixed(1)}
+              </span>
             </div>
           </div>
         </div>
-        <span className="badge text-[7px] sm:text-xs px-1.5 sm:px-2.5 py-0.5" style={{ backgroundColor: status.color + '15', color: status.color }}>
-          {status.label}
+
+        {/* Data columns */}
+        <div className="flex shrink-0 items-center">
+          {stats.map((s, i) => (
+            <div
+              key={s.label}
+              className={`px-3 text-center sm:px-4 ${i > 0 ? 'border-s border-[var(--hairline)]' : ''}`}
+            >
+              <p className="text-[9px] font-semibold uppercase tracking-[0.1em] text-[var(--text-faint)]">
+                {s.label}
+              </p>
+              <p className="mt-1 text-lg font-bold leading-none tabular-nums text-[var(--text-strong)]">
+                {s.value}
+              </p>
+            </div>
+          ))}
+        </div>
+
+        {/* Tier badge */}
+        <span
+          className="hidden shrink-0 rounded-full px-2.5 py-1 text-[9px] font-bold uppercase tracking-[0.12em] lg:inline-block"
+          style={{
+            color: tier.accent,
+            border: `1px solid ${tier.accent}`,
+            opacity: 0.9,
+          }}
+        >
+          {tier.label}
         </span>
       </div>
 
-      <div className="grid grid-cols-3 gap-1 sm:gap-3 pt-2 sm:pt-4 border-t border-gray-100">
-        <div className="text-center">
-          <p className="text-base sm:text-xl font-bold text-gray-900">{barber.appointments}</p>
-          <p className="text-[7px] sm:text-[10px] text-gray-400 font-medium uppercase tracking-wider mt-0.5">{t('owner.appointments')}</p>
+      {/* Completion rate */}
+      <div className="mt-4 flex items-center gap-3 ps-3">
+        <span className="shrink-0 text-[10px] font-semibold uppercase tracking-[0.1em] text-[var(--text-faint)]">
+          {t('owner.completionRate')}
+        </span>
+        <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-[var(--surface-sunken)]">
+          <div
+            className="h-full rounded-full transition-all duration-1000 ease-[cubic-bezier(0.22,1,0.36,1)]"
+            style={{ width: `${rate}%`, background: tier.accent }}
+          />
         </div>
-        <div className="text-center border-x border-gray-100">
-          <p className="text-base sm:text-xl font-bold text-emerald-600">{barber.completed}</p>
-          <p className="text-[7px] sm:text-[10px] text-gray-400 font-medium uppercase tracking-wider mt-0.5">{t('owner.done')}</p>
-        </div>
-        <div className="text-center">
-          <p className="text-base sm:text-xl font-bold text-amber-600">{barber.revenue}€</p>
-          <p className="text-[7px] sm:text-[10px] text-gray-400 font-medium uppercase tracking-wider mt-0.5">{t('owner.revenue')}</p>
-        </div>
+        <span className="shrink-0 text-xs font-bold tabular-nums" style={{ color: tier.accent }}>
+          {rate}%
+        </span>
+      </div>
+    </div>
+  );
+};
+
+// ============================================
+// RECENT ACTIVITY ROW
+// ============================================
+const STATUS_ACCENT: Record<string, string> = {
+  completed: ACCENT.emerald,
+  confirmed: ACCENT.blue,
+  pending: ACCENT.amber,
+  cancelled: ACCENT.rose,
+};
+
+const ActivityRow = ({ activity }: any) => {
+  const { t } = useI18n();
+  const accent = STATUS_ACCENT[activity.status] || ACCENT.sky;
+  const statusLabel = t(`owner.${activity.status}`);
+
+  const when = (() => {
+    // `date` arrives either as "YYYY-MM-DD" or as a full ISO string (pg maps
+    // DATE columns to a JS Date), and `time` may carry seconds — normalise both.
+    const rawDate = activity.date ? String(activity.date) : '';
+    const hhmm = (activity.time || '').slice(0, 5);
+    if (!rawDate) return hhmm;
+
+    const parsed = new Date(/^\d{4}-\d{2}-\d{2}$/.test(rawDate) ? `${rawDate}T00:00:00` : rawDate);
+    if (Number.isNaN(parsed.getTime())) return hhmm || rawDate.slice(0, 10);
+
+    const day = parsed.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+    return hhmm ? `${day} · ${hhmm}` : day;
+  })();
+
+  return (
+    <div className="flex items-center gap-3 border-b border-[var(--hairline)] py-3 last:border-b-0">
+      <span
+        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-xs font-bold"
+        style={{ background: accent, color: 'var(--on-accent)' }}
+      >
+        {activity.client_name?.charAt(0)?.toUpperCase() || '?'}
+      </span>
+
+      <div className="min-w-0 flex-1">
+        <p className="truncate text-sm font-semibold text-[var(--text-strong)]">
+          {activity.client_name || t('barber.dashboard.unknown')}
+        </p>
+        <p className="truncate text-xs text-[var(--text-muted)]">
+          {activity.service_name}
+          {activity.barber_name ? ` · ${activity.barber_name}` : ''}
+        </p>
       </div>
 
-      <div className="mt-2 sm:mt-4">
-        <div className="flex justify-between text-[8px] sm:text-xs text-gray-500 mb-0.5 sm:mb-1">
-          <span className="font-medium">{t('owner.completionRate')}</span>
-          <span className="font-bold" style={{ color: status.color }}>{rate}%</span>
+      <div className="shrink-0 text-end">
+        <span
+          className="inline-block rounded-full px-2 py-0.5 text-[10px] font-semibold capitalize"
+          style={{ color: accent, border: `1px solid ${accent}`, opacity: 0.95 }}
+        >
+          {statusLabel}
+        </span>
+        <p className="mt-1 text-[10px] tabular-nums text-[var(--text-faint)]">{when}</p>
+      </div>
+    </div>
+  );
+};
+
+// ============================================
+// TOP SERVICE ROW
+// ============================================
+const TopServiceRow = ({ service, index, total }: any) => {
+  const pct = total > 0 ? (service.count / total) * 100 : 0;
+
+  return (
+    <div className="flex items-center gap-3">
+      <span className="w-4 shrink-0 text-center font-[var(--font-display)] text-sm font-bold tabular-nums text-[var(--text-faint)]">
+        {index + 1}
+      </span>
+      <div className="min-w-0 flex-1">
+        <div className="flex items-baseline justify-between gap-3">
+          <span className="truncate text-[13px] font-medium text-[var(--text-strong)]">
+            {service.service_name}
+          </span>
+          <span className="shrink-0 text-[13px] font-bold tabular-nums text-[var(--text-strong)]">
+            {service.count}
+          </span>
         </div>
-        <div className="h-1 sm:h-2 bg-gray-100 rounded-full overflow-hidden">
+        <div className="mt-1.5 h-1 w-full overflow-hidden rounded-full bg-[var(--surface-sunken)]">
           <div
             className="h-full rounded-full transition-all duration-700"
-            style={{ width: `${rate}%`, backgroundColor: status.color }}
+            style={{ width: `${Math.min(pct, 100)}%`, background: ACCENT.blue }}
           />
         </div>
       </div>
-    </div>
-  );
-};
-
-// ============================================
-// ACTIVITY ITEM
-// ============================================
-const ActivityItem = ({ activity }: any) => {
-  const { t } = useI18n();
-  
-  const getStatus = () => {
-    switch (activity.status) {
-      case 'completed': return { color: '#10B981', label: t('owner.completed') };
-      case 'confirmed': return { color: '#3B82F6', label: t('owner.confirmed') };
-      case 'pending': return { color: '#F59E0B', label: t('owner.pending') };
-      case 'cancelled': return { color: '#EF4444', label: t('owner.cancelled') };
-      default: return { color: '#6B7280', label: activity.status };
-    }
-  };
-
-  const status = getStatus();
-
-  return (
-    <div className="flex items-center justify-between py-2 sm:py-3.5 border-b border-gray-100 last:border-0 group">
-      <div className="flex items-center gap-2 sm:gap-3 min-w-0">
-        <div className="w-6 h-6 sm:w-9 sm:h-9 rounded-full flex items-center justify-center font-bold text-[8px] sm:text-sm flex-shrink-0" style={{ backgroundColor: status.color + '12', color: status.color }}>
-          {activity.client_name?.charAt(0)?.toUpperCase() || '?'}
-        </div>
-        <div className="min-w-0">
-          <p className="text-[10px] sm:text-sm font-semibold text-gray-900 truncate max-w-[80px] sm:max-w-none">{activity.client_name || t('barber.dashboard.unknown')}</p>
-          <p className="text-[8px] sm:text-xs text-gray-500 truncate max-w-[80px] sm:max-w-none">{activity.barber_name || t('barber.dashboard.unknown')} • {activity.service_name || t('barber.dashboard.serviceLabel', { name: '' })}</p>
-        </div>
-      </div>
-      <div className="text-right flex-shrink-0 ml-1 sm:ml-2">
-        <span className="badge text-[6px] sm:text-xs px-1 sm:px-2.5 py-0.5" style={{ backgroundColor: status.color + '12', color: status.color }}>
-          {status.label}
-        </span>
-        <p className="text-[6px] sm:text-xs text-gray-400 mt-0.5">{activity.date || ''} {activity.time || ''}</p>
-      </div>
-    </div>
-  );
-};
-
-// ============================================
-// TOP SERVICE ITEM
-// ============================================
-const TopServiceItem = ({ service, index, total }: any) => {
-  const percentage = total > 0 ? (service.count / total) * 100 : 0;
-
-  return (
-    <div className="flex items-center gap-2 sm:gap-4 py-1.5 sm:py-3 border-b border-gray-100 last:border-0">
-      <span className={`w-4 h-4 sm:w-7 sm:h-7 rounded-lg flex items-center justify-center text-[7px] sm:text-xs font-bold flex-shrink-0 ${
-        index === 0 ? 'bg-gradient-to-br from-gold-500 to-gold-700 text-white'
-        : index === 1 ? 'bg-gold-100 text-gold-700'
-        : index === 2 ? 'bg-amber-100 text-amber-700'
-        : 'bg-gray-100 text-gray-500'
-      }`}>
-        {index + 1}
+      <span className="w-16 shrink-0 text-end text-[11px] font-medium tabular-nums text-[var(--text-muted)]">
+        {service.revenue || 0}€
       </span>
-      <span className="text-[9px] sm:text-sm font-medium text-gray-700 flex-1 truncate">{service.service_name}</span>
-      <div className="hidden sm:block w-12 md:w-24 h-1 bg-gray-100 rounded-full overflow-hidden flex-shrink-0">
-        <div className="h-full bg-gradient-to-r from-gold-500 to-gold-400 rounded-full transition-all duration-700" style={{ width: `${Math.min(percentage, 100)}%` }} />
-      </div>
-      <span className="text-[9px] sm:text-sm font-bold text-gray-900 min-w-[16px] sm:min-w-[25px] text-right">{service.count}</span>
     </div>
   );
 };
@@ -393,6 +483,7 @@ const TopServiceItem = ({ service, index, total }: any) => {
 export default function OwnerDashboardPage() {
   const { t } = useI18n();
   const router = useRouter();
+  const { resolvedTheme } = useTheme();
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [timeRange, setTimeRange] = useState<'daily' | 'weekly' | 'monthly'>('daily');
@@ -406,38 +497,37 @@ export default function OwnerDashboardPage() {
     recentActivity: [],
   });
 
-  const fetchAnalytics = useCallback(async (period: string, silent = false) => {
-    try {
-      const token = localStorage.getItem('token');
-      if (!token) {
-        router.push('/login');
-        return;
+  const fetchAnalytics = useCallback(
+    async (period: string, silent = false) => {
+      try {
+        const token = localStorage.getItem('token');
+        if (!token) {
+          router.push('/login');
+          return;
+        }
+
+        if (!silent) setLoading(true);
+
+        const response = await fetchWithRetry(`${API_URL}/api/v1/owner/analytics?period=${period}`, {
+          headers: { Authorization: `Bearer ${token}` },
+          cache: 'no-store',
+        });
+
+        const data = await response.json();
+        if (data.success) {
+          setAnalytics(data.data);
+        } else {
+          console.error('❌ Analytics error:', data.error);
+        }
+      } catch (error) {
+        console.error('❌ Error fetching analytics:', error);
+      } finally {
+        setLoading(false);
+        setRefreshing(false);
       }
-
-      if (!silent) setLoading(true);
-
-      const response = await fetchWithRetry(`${API_URL}/api/v1/owner/analytics?period=${period}`, {
-        headers: {
-          'Authorization': `Bearer ${token}`,
-        },
-        cache: 'no-store',
-      });
-
-      const data = await response.json();
-
-      if (data.success) {
-        console.log('✅ Analytics data for period:', period, data.data);
-        setAnalytics(data.data);
-      } else {
-        console.error('❌ Analytics error:', data.error);
-      }
-    } catch (error) {
-      console.error('❌ Error fetching analytics:', error);
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  }, [router]);
+    },
+    [router]
+  );
 
   useEffect(() => {
     fetchAnalytics(timeRange);
@@ -452,163 +542,323 @@ export default function OwnerDashboardPage() {
     fetchAnalytics(timeRange);
   };
 
-  const handleTimeRangeChange = (range: 'daily' | 'weekly' | 'monthly') => {
-    setTimeRange(range);
-  };
-
-  const getChartData = () => {
-    const chart = analytics.revenue?.chart || [];
-    return chart.map((item: any) => item.revenue || 0);
-  };
-
-  const getChartLabels = () => {
-    const chart = analytics.revenue?.chart || [];
-    return chart.map((item: any) => {
-      if (!item.date) return '';
-      return item.date;
-    });
-  };
-
-  const chartData = getChartData();
-  const chartLabels = getChartLabels();
-
+  // ── Derived data ────────────────────────────────────────────────
   const stats = analytics;
+  const chartData = (stats.revenue?.chart || []).map((item: any) => item.revenue || 0);
+  const chartLabels = (stats.revenue?.chart || []).map((item: any) => item.date || '');
   const barberPerformance = stats.barbers?.performance || [];
   const topServices = stats.topServices || [];
   const recentActivity = stats.recentActivity || [];
-  const totalServicesCount = topServices.reduce((sum: any, s: any) => sum + (s.count || 0), 0);
+  const totalServicesCount = topServices.reduce((sum: number, s: any) => sum + (s.count || 0), 0);
 
-  const getRangeLabel = () => {
-    if (timeRange === 'daily') return t('owner.last7Days') || 'Last 7 Days';
-    if (timeRange === 'weekly') return t('owner.last4Weeks') || 'Last 4 Weeks';
-    return t('owner.janToDec') || 'January - December';
-  };
+  const appointmentsTotal = stats.appointments?.total || 0;
+  const appointmentsCompleted = stats.appointments?.completed || 0;
+  const completionRate = appointmentsTotal > 0 ? Math.round((appointmentsCompleted / appointmentsTotal) * 100) : 0;
 
-  const getKpiLabel = () => {
-    if (timeRange === 'daily') return t('owner.today') || 'Today';
-    if (timeRange === 'weekly') return t('owner.thisWeek') || 'This Week';
-    return t('owner.thisMonth') || 'This Month';
-  };
+  // Honest, derived chart context instead of a fabricated trend %.
+  const nonZeroBuckets = chartData.filter((v: number) => v > 0);
+  const chartAvg = nonZeroBuckets.length
+    ? Math.round(nonZeroBuckets.reduce((a: number, b: number) => a + b, 0) / nonZeroBuckets.length)
+    : 0;
+  const chartPeak = chartData.length ? Math.max(...chartData) : 0;
 
-  const rangeLabel = getRangeLabel();
-  const kpiLabel = getKpiLabel();
+  const rangeLabel =
+    timeRange === 'daily'
+      ? t('owner.last7Days')
+      : timeRange === 'weekly'
+        ? t('owner.last4Weeks')
+        : t('owner.janToDec');
+  const kpiLabel =
+    timeRange === 'daily' ? t('owner.today') : timeRange === 'weekly' ? t('owner.thisWeek') : t('owner.thisMonth');
+
+  // Chart colours resolved in JS — Recharts needs real values for SVG attrs.
+  const dark = resolvedTheme === 'dark';
+  const viz = dark
+    ? {
+        blue: '#60a5fa',
+        grid: 'rgba(148,163,184,0.12)',
+        axis: '#7d8aad',
+        dotRing: '#111728',
+        tipBg: 'rgba(17,23,40,0.97)',
+        tipBorder: 'rgba(148,163,184,0.22)',
+        tipText: '#f5f7ff',
+        tipMuted: '#8b97b8',
+      }
+    : {
+        blue: '#2563eb',
+        grid: 'rgba(28,26,22,0.08)',
+        axis: '#8a877e',
+        dotRing: '#ffffff',
+        tipBg: '#ffffff',
+        tipBorder: 'rgba(28,26,22,0.1)',
+        tipText: '#1c1a16',
+        tipMuted: '#6b6860',
+      };
+
+  // `context` is a derived fact, never a fabricated trend: a ratio is only
+  // passed where the two figures it compares are both real. The three
+  // count-only metrics deliberately carry no meter at all.
+  const kpis = [
+    {
+      icon: IconWallet,
+      value: (stats.revenue?.total || 0).toLocaleString('en-US'),
+      unit: '€',
+      label: t('owner.revenue'),
+      context: kpiLabel,
+      accent: ACCENT.blue,
+    },
+    {
+      icon: IconCalendar,
+      value: String(appointmentsTotal),
+      label: t('owner.appointments'),
+      context: `${appointmentsCompleted} ${t('owner.done').toLowerCase()}`,
+      accent: ACCENT.violet,
+    },
+    {
+      icon: IconCheck,
+      value: String(appointmentsCompleted),
+      label: t('owner.completed'),
+      context: `${completionRate}% ${t('owner.completionRate').toLowerCase()}`,
+      accent: ACCENT.emerald,
+      ratio: completionRate,
+    },
+    {
+      icon: IconTrendingUp,
+      value: String(stats.occupancy || 0),
+      unit: '%',
+      label: t('owner.occupancy'),
+      context: kpiLabel,
+      accent: ACCENT.amber,
+      ratio: stats.occupancy || 0,
+    },
+    {
+      icon: IconScissors,
+      value: String(stats.barbers?.total || 0),
+      label: t('owner.barbers'),
+      context: t('owner.active'),
+      accent: ACCENT.slate,
+    },
+    {
+      icon: IconUsers,
+      value: String(stats.clients?.total || 0),
+      label: t('owner.clients'),
+      // The route counts every client in the table, not this period's — so the
+      // caption says "Total" rather than repeating the period label.
+      context: t('owner.total'),
+      accent: ACCENT.sky,
+    },
+  ];
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center h-96">
+      <div className="flex h-96 items-center justify-center">
         <div className="text-center">
-          <div className="w-10 h-10 sm:w-12 sm:h-12 border-4 border-gold-200 border-t-gold-600 rounded-full animate-spin mx-auto" />
-          <p className="text-gray-500 mt-4 font-medium text-sm sm:text-base">{t('common.loading')}</p>
+          <div className="mx-auto h-10 w-10 animate-spin rounded-full border-[3px] border-[var(--hairline-strong)] border-t-[var(--viz-blue)]" />
+          <p className="mt-4 text-sm font-medium text-[var(--text-muted)]">{t('common.loading')}</p>
         </div>
       </div>
     );
   }
 
   return (
-    <div className="space-y-3 sm:space-y-6">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-4 animate-fade-up">
-        <div>
-          <h2 className="page-title text-lg sm:text-2xl md:text-3xl">{t('owner.analytics')}</h2>
-          <p className="page-subtitle text-[10px] sm:text-sm">
-            {t('owner.businessOverview')} — {kpiLabel}
+    <div className="space-y-4 sm:space-y-5">
+      {/* ── Period bar ──────────────────────────────────────────── */}
+      <div className="flex flex-wrap items-center justify-between gap-3 animate-fade-up">
+        <div className="flex items-center gap-2.5">
+          <span className="relative flex h-2 w-2">
+            <span
+              className="absolute inline-flex h-full w-full animate-ping rounded-full opacity-60"
+              style={{ background: ACCENT.emerald }}
+            />
+            <span className="relative inline-flex h-2 w-2 rounded-full" style={{ background: ACCENT.emerald }} />
+          </span>
+          <p className="text-sm text-[var(--text-muted)]">
+            {t('owner.businessOverview')} ·{' '}
+            <span className="font-semibold text-[var(--text-body)]">{kpiLabel}</span>
           </p>
         </div>
-        <div className="flex items-center gap-1.5 sm:gap-3 flex-wrap">
-          <div className="flex gap-0.5 sm:gap-1 bg-white border border-gray-200 rounded-xl p-0.5 sm:p-1 shadow-sm">
-            {['daily', 'weekly', 'monthly'].map((range) => (
-              <button
-                key={range}
-                onClick={() => handleTimeRangeChange(range as any)}
-                className={`px-1.5 sm:px-4 py-0.5 sm:py-1.5 rounded-lg text-[8px] sm:text-sm font-medium transition-all ${
-                  timeRange === range
-                    ? 'bg-gradient-to-r from-gold-500 to-gold-600 text-white shadow-sm'
-                    : 'text-gray-600 hover:bg-gray-100'
-                }`}
-              >
-                {range === 'daily' && (t('owner.daily') || 'Daily')}
-                {range === 'weekly' && (t('owner.weekly') || 'Weekly')}
-                {range === 'monthly' && (t('owner.monthly') || 'Monthly')}
-              </button>
-            ))}
+
+        <div className="flex items-center gap-2">
+          <div
+            className="flex items-center gap-0.5 rounded-xl border border-[var(--hairline)] p-0.5"
+            style={{ background: 'var(--surface-sunken)' }}
+          >
+            {(['daily', 'weekly', 'monthly'] as const).map((range) => {
+              const active = timeRange === range;
+              return (
+                <button
+                  key={range}
+                  onClick={() => setTimeRange(range)}
+                  className="rounded-[10px] px-2.5 py-1.5 text-xs font-semibold transition-all duration-200 sm:px-3.5"
+                  style={
+                    active
+                      ? {
+                          background: 'var(--grad-primary)',
+                          color: 'var(--on-accent)',
+                          boxShadow: 'var(--shadow-primary)',
+                        }
+                      : { color: 'var(--text-muted)' }
+                  }
+                >
+                  {range === 'daily' && t('owner.daily')}
+                  {range === 'weekly' && t('owner.weekly')}
+                  {range === 'monthly' && t('owner.monthly')}
+                </button>
+              );
+            })}
           </div>
+
           <button
             onClick={handleRefresh}
             disabled={refreshing}
             aria-label={t('common.refresh')}
-            className="w-7 h-7 sm:w-10 sm:h-10 flex items-center justify-center text-gray-500 hover:text-gold-700 bg-white rounded-xl border border-gray-200 shadow-sm transition-colors disabled:opacity-50"
+            className="flex h-8 w-8 items-center justify-center rounded-xl border border-[var(--hairline)] text-[var(--text-muted)] transition-colors hover:text-[var(--text-strong)] disabled:opacity-50"
+            style={{ background: 'var(--surface-card)' }}
           >
-            <IconRefresh className={refreshing ? 'animate-spin' : ''} width={12} height={12} />
+            <IconRefresh className={refreshing ? 'animate-spin' : ''} width={14} height={14} />
           </button>
         </div>
       </div>
 
-      {/* KPI cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-1.5 sm:gap-4">
-        <StatCard icon={IconWallet} value={`${stats.revenue?.total || 0}€`} label={t('owner.revenue')} sub={kpiLabel} />
-        <StatCard icon={IconCalendar} value={stats.appointments?.total || 0} label={t('owner.appointments')} sub={`${stats.appointments?.completed || 0} ${t('owner.completed')}`} />
-        <StatCard icon={IconCheck} value={stats.appointments?.completed || 0} label={t('owner.completed')} tone="emerald" />
-        <StatCard icon={IconTrendingUp} value={`${stats.occupancy || 0}%`} label={t('owner.occupancy')} tone="emerald" />
-        <StatCard icon={IconScissors} value={stats.barbers?.total || 0} label={t('owner.barbers')} />
-        <StatCard icon={IconUsers} value={stats.clients?.total || 0} label={t('owner.clients')} />
-      </div>
-
-      {/* Revenue trend + Top services */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 sm:gap-6 items-start">
-        <div className="card p-3 sm:p-6 animate-fade-up">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between mb-2 sm:mb-4 gap-1 sm:gap-2">
-            <div>
-              <h3 className="section-title text-sm sm:text-lg">{t('owner.revenueTrend')}</h3>
-              <p className="text-[8px] sm:text-xs text-gray-400 mt-0.5">{rangeLabel}</p>
-            </div>
-            <div className="text-right">
-              <p className="text-lg sm:text-2xl font-bold text-gold-700 tracking-tight">{stats.revenue?.total || 0}€</p>
-              <p className="text-[7px] sm:text-[10px] text-gray-400 font-medium uppercase tracking-wider">{kpiLabel} {t('owner.revenue')}</p>
-            </div>
-          </div>
-          <BarChart data={chartData} labels={chartLabels} timeRange={timeRange} />
+      {/* ── Headline metrics — one divided panel ──────────────────
+          The hairline grid (gap-px over a hairline background) draws every
+          divider with a single background, and 6 divides evenly by 2, 3 and 6
+          so no trailing band can show at any breakpoint. */}
+      <section className={`${SURFACE} animate-fade-up overflow-hidden`}>
+        <div className="grid grid-cols-2 gap-px bg-[var(--hairline)] sm:grid-cols-3 xl:grid-cols-6">
+          {kpis.map((kpi) => (
+            <MetricCell key={kpi.label} {...kpi} />
+          ))}
         </div>
+      </section>
 
-        {topServices.length > 0 && (
-          <div className="card p-3 sm:p-6 animate-fade-up">
-            <h3 className="section-title text-sm sm:text-lg mb-0.5 sm:mb-2">{t('owner.topServices')}</h3>
-            <p className="text-[8px] sm:text-xs text-gray-400 mb-1.5 sm:mb-3">{t('owner.mostBooked')} ({kpiLabel})</p>
-            {topServices.map((service: any, index: number) => (
-              <TopServiceItem key={index} service={service} index={index} total={totalServicesCount || 1} />
-            ))}
-          </div>
-        )}
-      </div>
+      {/* ── Revenue trend + top services ────────────────────────── */}
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">
+        <section className={`${SURFACE} animate-fade-up p-4 sm:p-5 xl:col-span-8`}>
+          <SectionHeader
+            title={t('owner.revenueTrend')}
+            subtitle={rangeLabel}
+            right={
+              <div className="flex items-center gap-5 text-end">
+                <div>
+                  <p className="text-[10px] font-semibold uppercase tracking-[0.1em] text-[var(--text-faint)]">
+                    {t('owner.totalRevenue')}
+                  </p>
+                  <p className="mt-0.5 text-xl font-bold leading-none tabular-nums text-[var(--text-strong)]">
+                    {stats.revenue?.total || 0}€
+                  </p>
+                </div>
+                <div className="hidden sm:block">
+                  <p className="text-[10px] font-semibold uppercase tracking-[0.1em] text-[var(--text-faint)]">
+                    {t('owner.more')}
+                  </p>
+                  <p className="mt-0.5 text-xl font-bold leading-none tabular-nums" style={{ color: ACCENT.blue }}>
+                    {chartPeak}€
+                  </p>
+                </div>
+              </div>
+            }
+          />
 
-      {/* Barber performance + Recent activity */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 sm:gap-6 items-start">
-        <div className="animate-fade-up">
-          <div className="flex items-center justify-between mb-1.5 sm:mb-3">
-            <h3 className="section-title text-sm sm:text-lg">{t('owner.barberPerformance')}</h3>
-            <span className="badge-gray text-[7px] sm:text-xs px-1 sm:px-2.5 py-0.5">{kpiLabel}</span>
+          <RevenueChart data={chartData} labels={chartLabels} timeRange={timeRange} viz={viz} />
+
+          <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1 border-t border-[var(--hairline)] pt-3">
+            <span className="flex items-center gap-1.5 text-[11px] text-[var(--text-muted)]">
+              <span className="h-1.5 w-1.5 rounded-full" style={{ background: ACCENT.blue }} />
+              {rangeLabel}
+            </span>
+            <span className="text-[11px] text-[var(--text-muted)]">
+              {t('owner.done')}:{' '}
+              <span className="font-semibold tabular-nums text-[var(--text-body)]">{chartData.length}</span>
+            </span>
+            <span className="text-[11px] text-[var(--text-muted)]">
+              Ø <span className="font-semibold tabular-nums text-[var(--text-body)]">{chartAvg}€</span>
+            </span>
           </div>
-          {barberPerformance.length > 0 ? (
-            <div className="grid grid-cols-1 gap-2 sm:gap-4">
-              {barberPerformance.map((barber: any) => (
-                <BarberCard key={barber.id} barber={barber} />
+        </section>
+
+        <section className={`${SURFACE} animate-fade-up p-4 sm:p-5 xl:col-span-4`}>
+          <SectionHeader title={t('owner.topServices')} subtitle={t('owner.mostBooked')} />
+
+          {topServices.length > 0 ? (
+            <div className="mt-5 space-y-4">
+              {topServices.map((service: any, index: number) => (
+                <TopServiceRow
+                  key={`${service.service_name}-${index}`}
+                  service={service}
+                  index={index}
+                  total={totalServicesCount || 1}
+                />
               ))}
             </div>
           ) : (
-            <div className="card p-6 sm:p-10 text-center">
-              <p className="text-gray-500 font-medium text-xs sm:text-base">{t('owner.noBarberPerf')}</p>
+            <div className="flex h-[220px] flex-col items-center justify-center gap-1">
+              <span
+                className="mb-1 flex h-10 w-10 items-center justify-center rounded-xl"
+                style={{ background: 'var(--surface-sunken)', color: 'var(--text-faint)' }}
+              >
+                <IconX width={16} height={16} />
+              </span>
+              <p className="text-sm font-medium text-[var(--text-muted)]">{t('owner.noRevenue')}</p>
             </div>
           )}
-        </div>
+        </section>
+      </div>
 
-        {recentActivity.length > 0 && (
-          <div className="card p-3 sm:p-6 animate-fade-up">
-            <h3 className="section-title text-sm sm:text-lg mb-0.5 sm:mb-2">{t('owner.recentActivity')}</h3>
-            <p className="text-[8px] sm:text-xs text-gray-400 mb-1.5 sm:mb-3">{t('owner.latestAppointments')} ({kpiLabel})</p>
-            {recentActivity.map((activity: any, index: number) => (
-              <ActivityItem key={index} activity={activity} />
-            ))}
+      {/* ── Barber performance + recent activity ────────────────── */}
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">
+        <section className="animate-fade-up xl:col-span-7">
+          <div className="mb-3 flex items-center justify-between gap-3">
+            <div>
+              <h3 className="text-[15px] font-semibold tracking-tight text-[var(--text-strong)]">
+                {t('owner.barberPerformance')}
+              </h3>
+              <p className="mt-0.5 text-xs text-[var(--text-muted)]">{kpiLabel}</p>
+            </div>
+            <span className="rounded-full border border-[var(--hairline)] px-2.5 py-1 text-[10px] font-semibold tabular-nums text-[var(--text-muted)]">
+              {barberPerformance.length}
+            </span>
           </div>
-        )}
+
+          {barberPerformance.length > 0 ? (
+            <div className="space-y-3">
+              {barberPerformance.map((barber: any, index: number) => (
+                <BarberCard key={barber.id} barber={barber} index={index} />
+              ))}
+            </div>
+          ) : (
+            <div className={`${SURFACE} p-10 text-center`}>
+              <p className="text-sm font-medium text-[var(--text-muted)]">{t('owner.noBarberPerf')}</p>
+            </div>
+          )}
+        </section>
+
+        <section className={`${SURFACE} animate-fade-up p-4 sm:p-5 xl:col-span-5`}>
+          <SectionHeader
+            title={t('owner.recentActivity')}
+            subtitle={t('owner.latestAppointments')}
+            right={
+              recentActivity.length > 0 ? (
+                <span className="shrink-0 rounded-full border border-[var(--hairline)] px-2.5 py-1 text-[10px] font-semibold tabular-nums text-[var(--text-muted)]">
+                  {recentActivity.length}
+                </span>
+              ) : null
+            }
+          />
+
+          {recentActivity.length > 0 ? (
+            <div className="mt-3">
+              {recentActivity.map((activity: any, index: number) => (
+                <ActivityRow key={activity.id || index} activity={activity} />
+              ))}
+            </div>
+          ) : (
+            <div className="flex h-[220px] flex-col items-center justify-center gap-1">
+              <p className="text-sm font-medium text-[var(--text-muted)]">{t('owner.noActivity')}</p>
+              <p className="text-xs text-[var(--text-faint)]">{t('owner.latestAppointments')}</p>
+            </div>
+          )}
+        </section>
       </div>
     </div>
   );

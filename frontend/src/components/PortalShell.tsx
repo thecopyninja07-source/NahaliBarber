@@ -384,12 +384,19 @@ export default function PortalShell({ role, roleLabel, navItems, accent, classNa
         </div>
       </header>
 
-      <div className="hidden md:flex h-dvh">
+      {/* ONE layout for both breakpoints, with `{children}` rendered exactly
+          once. It used to be rendered twice — once in a desktop-only container
+          and again in a `md:hidden` one — which mounted every page component
+          twice: two analytics fetches, two SSE subscriptions and a duplicate
+          copy of the whole page in the DOM (the hidden copy also produced the
+          recharts "width/height of chart should be greater than 0" warnings).
+          The responsive differences are now expressed with `md:` prefixes. */}
+      <div className="md:flex md:h-dvh">
         {/* Sidebar */}
         <aside
           className={`${
             sidebarOpen ? 'w-64' : 'w-[72px]'
-          } bg-white dark:bg-gray-100 border-r border-gray-200/70 dark:border-gray-200/10 flex flex-col transition-all duration-300 shrink-0 shadow-sm`}
+          } hidden bg-white dark:bg-gray-100 border-r border-gray-200/70 dark:border-gray-200/10 md:flex md:flex-col transition-all duration-300 shrink-0 shadow-sm`}
         >
           <div className={`flex items-center ${sidebarOpen ? 'justify-between px-4' : 'justify-center'} h-16 border-b border-gray-100`}>
             <Link href={navItems[0].href} className="flex items-center gap-2">
@@ -459,9 +466,10 @@ export default function PortalShell({ role, roleLabel, navItems, accent, classNa
           </div>
         </aside>
 
-        {/* Main content */}
-        <main className="flex-1 flex flex-col overflow-hidden">
-          <header className="bg-white/85 dark:bg-gray-100/85 backdrop-blur-xl border-b border-gray-200/70 dark:border-gray-200/10 px-4 sm:px-6 py-4 flex items-center justify-between gap-3">
+        {/* Main column — desktop only (mobile uses the sticky header above
+            and scrolls the document instead). */}
+        <div className="md:flex md:min-w-0 md:flex-1 md:flex-col md:overflow-hidden">
+          <header className="hidden bg-white/85 dark:bg-gray-100/85 backdrop-blur-xl border-b border-gray-200/70 dark:border-gray-200/10 px-4 sm:px-6 py-4 md:flex items-center justify-between gap-3">
             <div className="min-w-0">
               <h1 className="page-title !text-xl sm:!text-2xl truncate">{activeLabel}</h1>
               <p
@@ -487,15 +495,14 @@ export default function PortalShell({ role, roleLabel, navItems, accent, classNa
             </div>
           </header>
 
-          <div className="flex-1 overflow-y-auto p-4 sm:p-6 overscroll-contain">
+          {/* Mobile: a plain block, so the document scrolls and the sticky
+              header behaves (`pb-36` clears the fixed tab bar).
+              Desktop: the scroll container of the `h-dvh` column. */}
+          <main className="px-4 pt-4 pb-36 overscroll-contain md:flex-1 md:overflow-y-auto md:p-6">
             {children}
-          </div>
-        </main>
+          </main>
+        </div>
       </div>
-
-      <main className="md:hidden px-4 pt-4 pb-36 overscroll-contain">
-        {children}
-      </main>
 
       {/* Single bell instance for owner/barber — fixed position, so it can
           live outside both the desktop and mobile scroll containers. */}

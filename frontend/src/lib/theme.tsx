@@ -44,21 +44,29 @@ function resolveTheme(theme: Theme): 'light' | 'dark' {
   return theme === 'system' ? getSystemTheme() : theme;
 }
 
+// Pending timer for the transition class — a second toggle before the first
+// finishes must not leave the class stuck on <html>.
+let transitionTimer: ReturnType<typeof setTimeout> | undefined;
+
 function applyTheme(resolved: 'light' | 'dark', animate = false) {
   const root = document.documentElement;
-  
-  // Add transition class for smooth theme switch
+
+  // Add transition class for smooth theme switch.
   if (animate) {
     root.classList.add('theme-transitioning');
+    // Force a style flush so the transition is registered BEFORE the colours
+    // change. Without this the browser applies the class and the new values in
+    // the same recalculation and the swap paints instantly.
+    void root.offsetHeight;
   }
-  
+
   root.classList.remove('light', 'dark');
   root.classList.add(resolved);
 
   // Update the meta theme-color for mobile browsers / PWA title bar
   const meta = document.querySelector('meta[name="theme-color"]');
   if (meta) {
-    meta.setAttribute('content', resolved === 'dark' ? '#0e0d0b' : '#faf9f6');
+    meta.setAttribute('content', resolved === 'dark' ? '#0b101c' : '#faf9f6');
   }
 
   // Apply body styles via inline — Tailwind v4's CSS layers prevent
@@ -66,8 +74,8 @@ function applyTheme(resolved: 'light' | 'dark', animate = false) {
   const body = document.body;
   if (body) {
     if (resolved === 'dark') {
-      body.style.backgroundColor = '#0e0d0b';
-      body.style.color = '#f0ece8';
+      body.style.backgroundColor = '#0b101c';
+      body.style.color = '#f5f3ef';
       body.style.backgroundImage = 'none';
     } else {
       body.style.backgroundColor = '';
@@ -76,15 +84,18 @@ function applyTheme(resolved: 'light' | 'dark', animate = false) {
     }
   }
   
-  // Remove transition class after animation completes
+  // Remove the transition class once the animation has completed. A plain
+  // timeout is used instead of `transitionend`: that event bubbles, so the
+  // first descendant to finish (a hover transition, a progress bar…) would
+  // strip the class while most of the page was still mid-fade.
+  // Keep this just above the 420ms transition in globals.css: too short and
+  // the last frames are cut off, too long and the class lingers past the fade.
   if (animate) {
-    const handleEnd = () => {
+    if (transitionTimer) clearTimeout(transitionTimer);
+    transitionTimer = setTimeout(() => {
       root.classList.remove('theme-transitioning');
-      root.removeEventListener('transitionend', handleEnd);
-    };
-    root.addEventListener('transitionend', handleEnd);
-    // Fallback: remove after 400ms in case transitionend doesn't fire
-    setTimeout(() => root.classList.remove('theme-transitioning'), 400);
+      transitionTimer = undefined;
+    }, 470);
   }
 }
 

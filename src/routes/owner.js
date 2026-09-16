@@ -630,18 +630,25 @@ router.get('/analytics', authenticate, requireOwner, async (req, res) => {
     // =============================================
     // 6. BARBER PERFORMANCE (KPI - FILTERED BY PERIOD)
     // =============================================
+    // NOTE: the review average is pre-aggregated in a subquery. Joining
+    // `reviews` directly would multiply every appointment row by that
+    // barber's review count, inflating appointments/completed/revenue.
     const barberPerformance = await query(
       `SELECT 
         u.id, u.name, u.avatar_url,
         COUNT(a.id) as appointments,
         COUNT(a.id) FILTER (WHERE a.status = 'completed') as completed,
         COALESCE(SUM(a.service_price) FILTER (WHERE a.status = 'completed'), 0) as revenue,
-        COALESCE(AVG(r.rating), 0) as rating
+        COALESCE(r.rating, 0) as rating
       FROM users u
       LEFT JOIN appointments a ON u.id = a.barber_id AND a.date >= $1 AND a.date <= $2
-      LEFT JOIN reviews r ON u.id = r.barber_id
+      LEFT JOIN (
+        SELECT barber_id, AVG(rating) as rating
+        FROM reviews
+        GROUP BY barber_id
+      ) r ON u.id = r.barber_id
       WHERE u.role = 'barber'
-      GROUP BY u.id
+      GROUP BY u.id, r.rating
       ORDER BY revenue DESC`,
       [kpiStartDateStr, kpiEndDateStr]
     );

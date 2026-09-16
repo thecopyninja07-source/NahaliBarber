@@ -48,7 +48,17 @@ async function handleSSE(req, res) {
     return res.status(401).json({ success: false, error: 'Invalid token' });
   }
 
-  const user = await User.findById(decoded.id);
+  // Must not reject: this handler is async and Express does not catch it, so a
+  // transient database error here becomes an unhandled rejection — which Node
+  // treats as fatal and kills the whole server (every other route with it).
+  let user;
+  try {
+    user = await User.findById(decoded.id);
+  } catch (err) {
+    console.error('⚠️  SSE: user lookup failed —', err.message);
+    return res.status(503).json({ success: false, error: 'Service temporarily unavailable' });
+  }
+
   if (!user || user.is_active === false) {
     return res.status(401).json({ success: false, error: 'User not found' });
   }

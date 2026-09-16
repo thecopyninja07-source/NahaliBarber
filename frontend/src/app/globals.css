@@ -4,6 +4,92 @@
 @variant dark (&:where(.dark, .dark *));
 
 /* ============================================================
+   REGISTERED DESIGN TOKENS (@property)
+
+   Gradients are the one thing CSS cannot interpolate: a `background-image`
+   swap is discrete, so every `from-*` / `to-*` surface (buttons, avatars,
+   KPI meters, the brand wordmark — ~130 call sites) used to snap to its new
+   colour while the flat colours around it cross-faded. That snap is what
+   made the dark/light switch feel abrupt.
+
+   Giving each token a real type makes it animatable. The transition on
+   <html> then interpolates the token, and because a registered custom
+   property inherits, every descendant — and every gradient that references
+   the token — re-resolves to the interpolated colour on each frame, so the
+   gradients fade along with everything else.
+
+   `initial-value` mirrors the light-theme value in `:root`; it only matters
+   if a token is read before its own declaration is parsed.
+   ============================================================ */
+@property --color-gold-50  { syntax: '<color>'; inherits: true; initial-value: #fbf7ef; }
+@property --color-gold-100 { syntax: '<color>'; inherits: true; initial-value: #f5ecda; }
+@property --color-gold-200 { syntax: '<color>'; inherits: true; initial-value: #ead9b4; }
+@property --color-gold-300 { syntax: '<color>'; inherits: true; initial-value: #ddc18a; }
+@property --color-gold-400 { syntax: '<color>'; inherits: true; initial-value: #cbaa63; }
+@property --color-gold-500 { syntax: '<color>'; inherits: true; initial-value: #b8924e; }
+@property --color-gold-600 { syntax: '<color>'; inherits: true; initial-value: #a67c33; }
+@property --color-gold-700 { syntax: '<color>'; inherits: true; initial-value: #8a6429; }
+@property --color-gold-800 { syntax: '<color>'; inherits: true; initial-value: #6f4f21; }
+@property --color-gold-900 { syntax: '<color>'; inherits: true; initial-value: #573e1c; }
+
+@property --color-blue-50  { syntax: '<color>'; inherits: true; initial-value: #fbf7ef; }
+@property --color-blue-100 { syntax: '<color>'; inherits: true; initial-value: #f5ecda; }
+@property --color-blue-200 { syntax: '<color>'; inherits: true; initial-value: #ead9b4; }
+@property --color-blue-300 { syntax: '<color>'; inherits: true; initial-value: #ddc18a; }
+@property --color-blue-400 { syntax: '<color>'; inherits: true; initial-value: #cbaa63; }
+@property --color-blue-500 { syntax: '<color>'; inherits: true; initial-value: #b8924e; }
+@property --color-blue-600 { syntax: '<color>'; inherits: true; initial-value: #a67c33; }
+@property --color-blue-700 { syntax: '<color>'; inherits: true; initial-value: #8a6429; }
+@property --color-blue-800 { syntax: '<color>'; inherits: true; initial-value: #6f4f21; }
+@property --color-blue-900 { syntax: '<color>'; inherits: true; initial-value: #573e1c; }
+
+@property --color-gray-50  { syntax: '<color>'; inherits: true; initial-value: #faf9f6; }
+@property --color-gray-100 { syntax: '<color>'; inherits: true; initial-value: #f0efeb; }
+@property --color-gray-200 { syntax: '<color>'; inherits: true; initial-value: #e6e4de; }
+@property --color-gray-300 { syntax: '<color>'; inherits: true; initial-value: #d6d3cc; }
+@property --color-gray-400 { syntax: '<color>'; inherits: true; initial-value: #b0ada3; }
+@property --color-gray-500 { syntax: '<color>'; inherits: true; initial-value: #8a877e; }
+@property --color-gray-600 { syntax: '<color>'; inherits: true; initial-value: #6b6860; }
+@property --color-gray-700 { syntax: '<color>'; inherits: true; initial-value: #4f4c45; }
+@property --color-gray-800 { syntax: '<color>'; inherits: true; initial-value: #322f2a; }
+@property --color-gray-900 { syntax: '<color>'; inherits: true; initial-value: #1c1a16; }
+@property --color-gray-950 { syntax: '<color>'; inherits: true; initial-value: #12100c; }
+
+@property --color-cream    { syntax: '<color>'; inherits: true; initial-value: #faf9f6; }
+@property --color-sand     { syntax: '<color>'; inherits: true; initial-value: #f3f1eb; }
+@property --color-ink      { syntax: '<color>'; inherits: true; initial-value: #1c1a16; }
+@property --color-ink-soft { syntax: '<color>'; inherits: true; initial-value: #4f4c45; }
+
+/* Page glow — sits inside a radial-gradient, so it needs a registered type to
+   fade rather than cut. See `body::before` below. */
+@property --glow { syntax: '<color>'; inherits: true; initial-value: rgb(184 146 78 / 0.08); }
+
+/* Brand wordmark stops. Declared per theme below (`:root`, `html.dark` and the
+   owner console) so the brand gradient is driven by animatable tokens too. */
+@property --wordmark-1 { syntax: '<color>'; inherits: true; initial-value: #8a6429; }
+@property --wordmark-2 { syntax: '<color>'; inherits: true; initial-value: #b8924e; }
+@property --wordmark-3 { syntax: '<color>'; inherits: true; initial-value: #a67c33; }
+
+/* Owner-console tint pair — the washes on the icon tiles / active-nav pill.
+   These are the last gradient colours that still *cut* on a theme switch: the
+   dark values were literals declared on the same elements as the utility, and
+   a `--tw-gradient-*` value is not interpolated, so the tile flipped while the
+   page faded around it. Declaring literals for both themes as one registered
+   token (see `.owner-portal` below) makes the pair itself animatable, and the
+   gradient re-resolves each frame instead of stepping.
+
+   Deliberately literals on both sides rather than `var(--color-gold-*)`: a
+   token that resolves another animating token would double-ease and trail the
+   rest of the page. */
+@property --tint-console-a { syntax: '<color>'; inherits: true; initial-value: #dbeafe; }
+@property --tint-console-b { syntax: '<color>'; inherits: true; initial-value: #bfdbfe; }
+
+/* Skeleton shimmer stops — same reason as `--glow`: the only way to animate a
+   colour that lives inside a gradient is to animate the token it reads. */
+@property --skeleton-base  { syntax: '<color>'; inherits: true; initial-value: #eeece5; }
+@property --skeleton-shine { syntax: '<color>'; inherits: true; initial-value: #f6f5f0; }
+
+/* ============================================================
    NAHALI COIFF — Premium Barbershop Design System
    Two themes: Warm Cream (light) + Deep Charcoal (dark)
    ============================================================ */
@@ -66,9 +152,15 @@
 /* ============================================================
    DARK MODE — Override every CSS variable for dark backgrounds
    Tailwind utilities auto-adapt because they reference these vars.
-   Surface layering: body (#0e0d0b) < cards (#151413) < elevated (#1c1b19)
+   Navy theme — Surface layering: body (#0b101c) < cards (#111728) < elevated (#161e31)
+
+   NOTE: this block is declared ABOVE `:root` in this file, and `:root` has
+   the same specificity as `.dark`. With equal specificity source order wins,
+   so a plain `.dark {}` here would be silently overridden by the light
+   defaults below it. `html.dark` (0,1,1) outranks `:root` (0,1,0), which
+   keeps these dark values authoritative regardless of declaration order.
    ============================================================ */
-.dark {
+html.dark {
   color-scheme: dark;
 
   /* Gold — brighter for dark backgrounds */
@@ -83,9 +175,9 @@
   --color-gold-800: #f5ecc0;
   --color-gold-900: #faf5e0;
 
-  /* Neutrals — dark */
-  --color-cream:    #0e0d0b;
-  --color-sand:     #11100f;
+  /* Neutrals — navy */
+  --color-cream:    #0b101c;
+  --color-sand:     #0d1221;
   --color-ink:      #f5f3ef;
   --color-ink-soft: #c8c2ba;
   /* Blue accent — dark */
@@ -100,22 +192,64 @@
   --color-blue-800: #f5ecc0;
   --color-blue-900: #faf5e0;
 
-  /* Warm grays — dark theme (layered depths) */
-  --color-gray-50:  #0e0d0b;   /* deepest — page background */
-  --color-gray-100: #131211;   /* elevated surfaces */
-  --color-gray-200: #1a1918;   /* cards, sidebars */
-  --color-gray-300: #262422;   /* borders, dividers */
-  --color-gray-400: #5a5650;   /* muted text */
-  --color-gray-500: #8a857c;   /* secondary text */
-  --color-gray-600: #a8a29a;   /* body text */
-  --color-gray-700: #d0cbc3;   /* strong text */
-  --color-gray-800: #e8e4de;   /* headings */
+  /* Warm grays — navy theme (layered depths) */
+  --color-gray-50:  #0b101c;   /* deepest — page background */
+  --color-gray-100: #111728;   /* elevated surfaces */
+  --color-gray-200: #161e31;   /* cards, sidebars */
+  --color-gray-300: #242e47;   /* borders, dividers */
+  --color-gray-400: #4a567a;   /* muted text */
+  --color-gray-500: #6b789e;   /* secondary text */
+  --color-gray-600: #94a0c2;   /* body text */
+  --color-gray-700: #bcc4df;   /* strong text */
+  --color-gray-800: #e0e5f2;   /* headings */
   --color-gray-900: #f5f3ef;   /* primary text */
   --color-gray-950: #faf8f5;   /* brightest */
-  /* Shadows — deeper blacks */
-  --shadow-card:    0 1px 3px rgb(0 0 0 / 0.4), 0 4px 20px rgb(0 0 0 / 0.25);
-  --shadow-card-lg: 0 4px 8px rgb(0 0 0 / 0.4), 0 20px 50px rgb(0 0 0 / 0.35);
-  --shadow-gold:    0 8px 24px rgb(184 146 78 / 0.12);
+  /* Shadows — deep navy */
+  --shadow-card:    0 4px 20px rgba(5, 11, 30, 0.5);
+  --shadow-card-lg: 0 10px 30px rgba(5, 11, 30, 0.7);
+  --shadow-gold:    0 8px 24px rgba(212, 184, 94, 0.15);
+
+  /* ── Semantic surfaces / hairlines / text ─────────────── */
+  --surface-page:    #0b101c;
+  --surface-card:    rgba(17, 23, 40, 0.6);
+  --surface-raised:  rgba(22, 30, 49, 0.7);
+  --surface-sunken:  rgba(11, 16, 28, 0.7);
+  --hairline:        rgba(148, 163, 184, 0.12);
+  --hairline-strong: rgba(148, 163, 184, 0.22);
+  --text-strong:     #f5f7ff;
+  --text-body:       #bcc4df;
+  --text-muted:      #8b97b8;
+  --text-faint:      #7d8aad;
+
+  /* ── Data-viz accent ramp (brighter on navy) ──────────── */
+  --viz-gold:    #d4b85e;
+  --viz-blue:    #60a5fa;
+  --viz-emerald: #34d399;
+  --viz-amber:   #fbbf24;
+  --viz-violet:  #a78bfa;
+  --viz-sky:     #38bdf8;
+  --viz-rose:    #fb7185;
+  --viz-slate:   #94a3b8;
+
+  --grad-gold: linear-gradient(135deg, #d4b85e, #b8924e);
+
+  --grad-primary:   linear-gradient(135deg, #3b82f6, #2563eb);
+  --shadow-primary: 0 8px 24px rgb(59 130 246 / 0.28);
+
+  /* Accents are pastel on navy, so dark text reads better than white */
+  --on-accent: #0b101c;
+
+  /* Page glow — navy wash top-centre */
+  --glow: rgba(30, 58, 138, 0.15);
+
+  /* Brand wordmark — brass brightened for navy */
+  --wordmark-1: #d4b85e;
+  --wordmark-2: #e0c86e;
+  --wordmark-3: #ecd87e;
+
+  /* Skeleton shimmer — navy sunken → raised */
+  --skeleton-base:  rgba(17, 23, 40, 0.8);
+  --skeleton-shine: rgba(22, 30, 49, 0.9);
 }
 
 /* ============================================================
@@ -123,6 +257,51 @@
    ============================================================ */
 :root {
   color-scheme: light;
+
+  /* ── Semantic surfaces / hairlines / text ─────────────── */
+  --surface-page:    #faf9f6;
+  --surface-card:    #ffffff;
+  --surface-raised:  #f4f2ec;
+  --surface-sunken:  #eeece5;
+  --hairline:        rgb(28 26 22 / 0.09);
+  --hairline-strong: rgb(28 26 22 / 0.16);
+  --text-strong:     #1c1a16;
+  --text-body:       #4f4c45;
+  --text-muted:      #6b6860;
+  --text-faint:      #8a877e;
+
+  /* ── Data-viz accent ramp (one colour per data domain) ── */
+  --viz-gold:    #a67c33;
+  --viz-blue:    #2563eb;
+  --viz-emerald: #059669;
+  --viz-amber:   #b45309;
+  --viz-violet:  #6d28d9;
+  --viz-sky:     #0284c7;
+  --viz-rose:    #be123c;
+  --viz-slate:   #64748b;
+
+  /* Brand gradient + the colour that reads on top of it */
+  --grad-gold: linear-gradient(135deg, #b8924e, #966f2c);
+
+  /* Primary (cool) gradient — buttons, active segments, focus states */
+  --grad-primary:   linear-gradient(135deg, #2563eb, #1d4ed8);
+  --shadow-primary: 0 8px 24px rgb(37 99 235 / 0.3);
+
+  /* Text colour that stays readable on a saturated accent fill in each theme */
+  --on-accent: #ffffff;
+
+  /* Page glow — warm brass wash top-centre */
+  --glow: rgb(184 146 78 / 0.08);
+
+  /* Brand wordmark — warm brass */
+  --wordmark-1: #8a6429;
+  --wordmark-2: #b8924e;
+  --wordmark-3: #a67c33;
+
+  /* Skeleton shimmer — sunken → a step lighter, so the wash reads on cream
+     (previously only a dark rule existed, so the class rendered nothing here) */
+  --skeleton-base:  #eeece5;
+  --skeleton-shine: #f6f5f0;
 }
 
 html {
@@ -130,12 +309,62 @@ html {
   overflow-x: clip;
 }
 
-/* Smooth theme transitions — applied only during theme switches */
-.theme-transitioning,
+/* Smooth theme transitions — applied only during a theme switch.
+
+   Two rules, deliberately:
+     1. every element cross-fades the colour-bearing properties;
+     2. <html> — which owns the design tokens — and the console wrapper that
+        re-declares part of the ramp also transition the *tokens* themselves.
+
+   Rule 2 is what makes gradients fade. Putting the token list on `*` instead
+   would start one animation per element per token (tens of thousands on a
+   busy page) and make the switch stutter; keeping it on the two elements that
+   actually declare the tokens means descendants simply inherit the
+   interpolated value each frame.
+
+   `stroke`/`fill` are included so inline SVG (charts, icons) fades too.
+   `opacity` is in the list because several surfaces cross-fade their
+   background layers rather than their colour.
+
+   The skeleton stops and the console tint pair belong to rule 2 as well: both
+   are read from *inside* a gradient, so they only fade if the token animates.
+   The two `--tint-console-*` names are inert on <html>, which never declares
+   them — they animate on `.owner-portal`, where they do. */
 .theme-transitioning *,
 .theme-transitioning *::before,
 .theme-transitioning *::after {
-  transition: background-color 0.3s ease, color 0.3s ease, border-color 0.3s ease, box-shadow 0.3s ease, opacity 0.3s ease !important;
+  transition-property: background-color, border-color, color, fill, stroke, box-shadow, opacity !important;
+  transition-duration: 420ms !important;
+  transition-timing-function: cubic-bezier(0.33, 1, 0.68, 1) !important;
+}
+
+.theme-transitioning,
+.theme-transitioning .owner-portal {
+  transition-property:
+    background-color, border-color, color, fill, stroke, box-shadow, opacity,
+    --glow, --skeleton-base, --skeleton-shine,
+    --tint-console-a, --tint-console-b,
+    --color-gold-50, --color-gold-100, --color-gold-200, --color-gold-300, --color-gold-400,
+    --color-gold-500, --color-gold-600, --color-gold-700, --color-gold-800, --color-gold-900,
+    --color-blue-50, --color-blue-100, --color-blue-200, --color-blue-300, --color-blue-400,
+    --color-blue-500, --color-blue-600, --color-blue-700, --color-blue-800, --color-blue-900,
+    --color-gray-50, --color-gray-100, --color-gray-200, --color-gray-300, --color-gray-400,
+    --color-gray-500, --color-gray-600, --color-gray-700, --color-gray-800, --color-gray-900,
+    --color-gray-950,
+    --color-cream, --color-sand, --color-ink, --color-ink-soft,
+    --wordmark-1, --wordmark-2, --wordmark-3 !important;
+  transition-duration: 420ms !important;
+  transition-timing-function: cubic-bezier(0.33, 1, 0.68, 1) !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .theme-transitioning,
+  .theme-transitioning *,
+  .theme-transitioning .owner-portal,
+  .theme-transitioning *::before,
+  .theme-transitioning *::after {
+    transition: none !important;
+  }
 }
 
 body {
@@ -147,7 +376,10 @@ body {
   overflow-wrap: break-word;
 }
 
-/* Light body: warm cream with subtle gold radial glow */
+/* Page glow — a fixed radial wash behind everything. The colour lives in the
+   registered `--glow` token rather than in a `.dark` override, because a
+   gradient cannot be transitioned: driving it from an animatable token is
+   what lets the wash fade between themes instead of snapping. */
 body::before {
   content: '';
   position: fixed;
@@ -156,16 +388,7 @@ body::before {
   z-index: -1;
   background: radial-gradient(
     1100px 480px at 50% -8%,
-    rgb(184 146 78 / 0.08),
-    transparent 62%
-  );
-}
-
-/* Dark body: remove the gold glow */
-.dark body::before {
-  background: radial-gradient(
-    1100px 480px at 50% -8%,
-    rgb(184 146 78 / 0.03),
+    var(--glow),
     transparent 62%
   );
 }
@@ -268,9 +491,19 @@ img, svg, video, canvas, audio, iframe, embed, object {
   .page-title { @apply font-[var(--font-display)] text-2xl sm:text-3xl font-bold text-gray-900 tracking-tight; }
   .page-subtitle { @apply text-sm text-gray-500 mt-1; }
   .section-title { @apply font-[var(--font-display)] text-lg font-bold text-gray-900; }
-  .gradient-text { @apply bg-gradient-to-r from-gold-700 via-gold-500 to-gold-600 bg-clip-text text-transparent; }
+  .gradient-text { @apply bg-clip-text text-transparent; }
 }
-.dark .gradient-text { background: linear-gradient(to right, #d4b85e, #e0c86e, #ecd87e); -webkit-background-clip: text; background-clip: text; color: transparent; }
+
+/* The brand wordmark. One rule for every theme, with the stops held in
+   registered tokens — that is what lets the brand fade between themes instead
+   of cutting between its light and dark values (an earlier `.dark` override
+   carried the dark gradient as a literal, which could not be transitioned). */
+.gradient-text {
+  background: linear-gradient(to right, var(--wordmark-1), var(--wordmark-2), var(--wordmark-3));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
 @layer components {
 
   /* Nav */
@@ -290,134 +523,149 @@ img, svg, video, canvas, audio, iframe, embed, object {
   /* Toggle */
   .toggle { @apply w-10 h-5 bg-gray-200 rounded-full transition-colors duration-200; }
   .toggle-knob { @apply w-4 h-4 bg-white rounded-full shadow transform transition-transform duration-200; }
+
+  /* Skeleton shimmer — one rule for both themes, with the stops held in
+     registered tokens. A `background-image` gradient cannot be interpolated,
+     so this can only fade if the token it reads is animating. */
+  .skeleton {
+    background: linear-gradient(
+      90deg,
+      var(--skeleton-base) 25%,
+      var(--skeleton-shine) 37%,
+      var(--skeleton-base) 63%
+    );
+    background-size: 400px 100%;
+    animation: shimmer 1.4s ease infinite;
+  }
 }
 
 /* ============================================================
    DARK MODE — Component class overrides
-   Layered: page (#0e0d0b) < cards (#151413) < elevated (#1c1b19)
+   Layered: page (#0b101c) < cards (#111728) < elevated (#161e31)
    ============================================================ */
 .dark .card {
-  background-color: #151413;
-  border-color: rgb(38 36 34 / 0.5);
+  background-color: rgba(17, 23, 40, 0.6);
+  border-color: rgba(46, 56, 71, 0.4);
+  backdrop-filter: blur(12px);
 }
 .dark .card-hover:hover {
-  border-color: #ecd87e;
+  border-color: rgba(212, 184, 94, 0.4);
+  background-color: rgba(22, 30, 49, 0.8);
+  box-shadow: 0 0 30px rgba(59, 130, 246, 0.1);
 }
 .dark .btn-secondary {
-  background-color: #1a1918;
-  color: #d0cbc3;
-  border-color: rgb(38 36 34 / 0.5);
+  background-color: rgba(17, 23, 40, 0.5);
+  color: #bcc4df;
+  border-color: rgba(46, 56, 71, 0.4);
 }
 .dark .btn-secondary:hover {
-  border-color: #ecd87e;
+  border-color: rgba(212, 184, 94, 0.4);
   color: #d4b85e;
-  background-color: #1f1e1c;
+  background-color: rgba(22, 30, 49, 0.7);
 }
 .dark .btn-ghost {
-  color: #a09a90;
+  color: #94a0c2;
 }
 .dark .btn-ghost:hover {
   color: #f5f3ef;
-  background-color: #1a1918;
+  background-color: rgba(17, 23, 40, 0.5);
 }
 .dark .btn-danger {
-  background-color: rgb(127 29 29 / 0.4);
-  color: #e87979;
-  border-color: rgb(127 29 29 / 0.4);
+  background-color: rgba(127, 29, 29, 0.15);
+  color: #fca5a5;
+  border-color: rgba(127, 29, 29, 0.2);
 }
 .dark .btn-success {
-  background-color: rgb(6 78 59 / 0.4);
+  background-color: rgba(6, 78, 59, 0.15);
   color: #6ee7b7;
-  border-color: rgb(6 78 59 / 0.4);
+  border-color: rgba(6, 78, 59, 0.2);
 }
 .dark .input {
-  background-color: #1a1918;
-  border-color: rgb(38 36 34 / 0.4);
+  background-color: rgba(11, 16, 28, 0.7);
+  border-color: var(--hairline-strong);
   color: #f5f3ef;
 }
 .dark .input::placeholder {
-  color: #6a6560;
+  color: #7d8aad;
 }
-.dark select.input { background-color: #1a1918; }
-.dark textarea.input { background-color: #1a1918; }
-.dark .label { color: #8a857c; }
-.dark .badge-green { background-color: rgb(6 78 59 / 0.5); color: #6ee7b7; }
-.dark .badge-red { background-color: rgb(127 29 29 / 0.5); color: #e87979; }
-.dark .badge-amber { background-color: rgb(120 53 15 / 0.5); color: #fbbf24; }
-.dark .badge-blue { background-color: rgb(30 25 18 / 0.6); color: #d4b85e; }
-.dark .badge-gray { background-color: #1a1918; color: #8a857c; }
+.dark select.input { background-color: rgba(17, 23, 40, 0.5); }
+.dark textarea.input { background-color: rgba(17, 23, 40, 0.5); }
+.dark .label { color: #94a0c2; }
+.dark .badge-green { background-color: rgba(6, 78, 59, 0.15); color: #6ee7b7; }
+.dark .badge-red { background-color: rgba(127, 29, 29, 0.15); color: #fca5a5; }
+.dark .badge-amber { background-color: rgba(120, 53, 15, 0.15); color: #fbbf24; }
+.dark .badge-blue { background-color: rgba(26, 32, 44, 0.8); color: #d4b85e; border: 1px solid rgba(212, 184, 94, 0.2); }
+.dark .badge-gray { background-color: rgba(17, 23, 40, 0.5); color: #94a0c2; }
 .dark .page-title { color: #f5f3ef; }
-.dark .page-subtitle { color: #8a857c; }
+.dark .page-subtitle { color: #94a0c2; }
 .dark .section-title { color: #f5f3ef; }
-.dark .nav-link { color: #a09a90; }
-.dark .nav-link:hover { background-color: #1a1918; color: #f5f3ef; }
-.dark .modal-overlay { background-color: rgb(10 9 8 / 0.75); }
-.dark .modal-panel { background-color: #1a1918; }
-.dark .empty-icon { background-color: #1a1918; color: #5a5650; }
+.dark .nav-link { color: #94a0c2; }
+.dark .nav-link:hover { background-color: rgba(17, 23, 40, 0.5); color: #f5f3ef; }
+.dark .modal-overlay { background-color: rgba(11, 16, 28, 0.8); backdrop-filter: blur(10px); }
+.dark .modal-panel { background-color: #111728; border: 1px solid rgba(46, 56, 71, 0.4); }
+.dark .empty-icon { background-color: rgba(17, 23, 40, 0.5); color: #6b789e; }
 .dark .toggle { @apply bg-gray-700; }
-.dark .skeleton {
-  background: linear-gradient(90deg, var(--color-gray-200) 25%, var(--color-gray-300) 37%, var(--color-gray-200) 63%);
-  background-size: 400px 100%;
-  animation: shimmer 1.4s ease infinite;
-}
+/* .skeleton is no longer themed from here — its stops live in the registered
+   `--skeleton-*` tokens and the rule itself is theme-agnostic (see the base
+   component classes). A per-theme gradient override could only ever cut. */
 
 /* ============================================================
    DARK MODE — Utility class overrides for pages with
    hardcoded light-mode classes (bg-white, text-gray-900, etc.)
-   Layered depths: page #0e0d0b < cards #151413 < elevated #1a1918
+   Layered depths: page #0b101c < cards #111728 < elevated #161e31
    ============================================================ */
-.dark .bg-white { background-color: #151413; }
-.dark .bg-white\/85 { background-color: rgb(21 20 19 / 0.85); }
-.dark .bg-white\/95 { background-color: rgb(21 20 19 / 0.95); }
-.dark .bg-gray-50 { background-color: #0e0d0b; }
-.dark .bg-gray-50\/80 { background-color: rgb(14 13 11 / 0.8); }
-.dark .bg-gray-50\/95 { background-color: rgb(14 13 11 / 0.95); }
-.dark .bg-gray-100 { background-color: #1a1918; }
-.dark .bg-gray-200 { background-color: #262422; }
-.dark .bg-gray-300 { background-color: #35322e; }
-.dark .bg-gray-800 { background-color: #1a1918; }
-.dark .bg-gray-900 { background-color: #131211; }
-.dark .bg-gray-900\/80 { background-color: rgb(19 18 17 / 0.8); }
-.dark .bg-gray-950 { background-color: #0e0d0b; }
-.dark .bg-gray-950\/80 { background-color: rgb(14 13 11 / 0.8); }
-.dark .bg-gray-950\/90 { background-color: rgb(14 13 11 / 0.9); }
-.dark .bg-gray-950\/50 { background-color: rgb(14 13 11 / 0.5); }
+.dark .bg-white { background-color: rgba(17, 23, 40, 0.6); }
+.dark .bg-white\/85 { background-color: rgba(17, 23, 40, 0.85); }
+.dark .bg-white\/95 { background-color: rgba(17, 23, 40, 0.95); }
+.dark .bg-gray-50 { background-color: #0b101c; }
+.dark .bg-gray-50\/80 { background-color: rgba(11, 16, 28, 0.8); }
+.dark .bg-gray-50\/95 { background-color: rgba(11, 16, 28, 0.95); }
+.dark .bg-gray-100 { background-color: rgba(17, 23, 40, 0.5); }
+.dark .bg-gray-200 { background-color: rgba(22, 30, 49, 0.8); }
+.dark .bg-gray-300 { background-color: rgba(36, 46, 71, 0.8); }
+.dark .bg-gray-800 { background-color: rgba(17, 23, 40, 0.5); }
+.dark .bg-gray-900 { background-color: #0b101c; }
+.dark .bg-gray-900\/80 { background-color: rgba(11, 16, 28, 0.8); }
+.dark .bg-gray-950 { background-color: #0b101c; }
+.dark .bg-gray-950\/80 { background-color: rgba(11, 16, 28, 0.8); }
+.dark .bg-gray-950\/90 { background-color: rgba(11, 16, 28, 0.9); }
+.dark .bg-gray-950\/50 { background-color: rgba(11, 16, 28, 0.5); }
 .dark .text-gray-900 { color: #f5f3ef; }
 .dark .text-gray-950 { color: #faf8f5; }
 .dark .text-gray-800 { color: #e8e4de; }
 .dark .text-gray-700 { color: #d0cbc3; }
-.dark .text-gray-600 { color: #b5b0a8; }
-.dark .text-gray-500 { color: #8a857c; }
-.dark .text-gray-400 { color: #6a6560; }
+.dark .text-gray-600 { color: #94a0c2; }
+.dark .text-gray-500 { color: #6b789e; }
+.dark .text-gray-400 { color: #4a567a; }
 .dark .text-gray-200 { color: #d0cbc3; }
 .dark .text-gray-300 { color: #5a5650; }
-.dark .border-gray-200 { border-color: #262422; }
-.dark .border-gray-200\/70 { border-color: rgb(38 36 34 / 0.7); }
-.dark .border-gray-100 { border-color: #1a1918; }
-.dark .border-gray-50 { border-color: #0e0d0b; }
-.dark .border-gray-300 { border-color: #262422; }
-.dark .border-gray-400 { border-color: #3a3836; }
-.dark .border-b-gray-100 { border-bottom-color: #1a1918; }
-.dark .border-t-gray-200 { border-top-color: #262422; }
-.dark .border-x-gray-100 { border-inline-color: #1a1918; }
-.dark .border-t-gray-200\/70 { border-top-color: rgb(38 36 34 / 0.7); }
-.dark .border-b-gray-200\/70 { border-bottom-color: rgb(38 36 34 / 0.7); }
-.dark .border-y-gray-200\/70 { border-block-color: rgb(38 36 34 / 0.7); }
+.dark .border-gray-200 { border-color: rgba(46, 56, 71, 0.4); }
+.dark .border-gray-200\/70 { border-color: rgba(46, 56, 71, 0.5); }
+.dark .border-gray-100 { border-color: rgba(36, 46, 71, 0.4); }
+.dark .border-gray-50 { border-color: rgba(17, 23, 40, 0.5); }
+.dark .border-gray-300 { border-color: rgba(36, 46, 71, 0.6); }
+.dark .border-gray-400 { border-color: rgba(74, 86, 122, 0.6); }
+.dark .border-b-gray-100 { border-bottom-color: rgba(148, 163, 184, 0.1); }
+.dark .border-t-gray-200 { border-top-color: rgba(148, 163, 184, 0.14); }
+.dark .border-x-gray-100 { border-inline-color: rgba(148, 163, 184, 0.1); }
+.dark .border-t-gray-200\/70 { border-top-color: rgba(148, 163, 184, 0.14); }
+.dark .border-b-gray-200\/70 { border-bottom-color: rgba(148, 163, 184, 0.14); }
+.dark .border-y-gray-200\/70 { border-block-color: rgba(148, 163, 184, 0.14); }
 
 /* Status card backgrounds */
-.dark .bg-red-50 { background-color: rgb(127 29 29 / 0.25); }
-.dark .bg-red-100 { background-color: rgb(127 29 29 / 0.3); }
-.dark .bg-red-600 { background-color: #dc2626; }
-.dark .bg-emerald-50 { background-color: rgb(6 78 59 / 0.25); }
-.dark .bg-emerald-100 { background-color: rgb(6 78 59 / 0.3); }
-.dark .bg-amber-50 { background-color: rgb(120 53 15 / 0.25); }
-.dark .bg-amber-100 { background-color: rgb(120 53 15 / 0.3); }
-.dark .bg-amber-600 { background-color: #d97706; }
-.dark .bg-gold-50 { background-color: rgb(30 25 18 / 0.6); }
-.dark .bg-gold-100 { background-color: rgb(30 25 18 / 0.8); }
-.dark .bg-gold-200 { background-color: #342c1c; }
-.dark .bg-blue-100 { background-color: #252015; }
-.dark .bg-blue-500 { background-color: #d4b85e; }
+.dark .bg-red-50 { background-color: rgba(127, 29, 29, 0.15); }
+.dark .bg-red-100 { background-color: rgba(127, 29, 29, 0.2); }
+.dark .bg-red-600 { background-color: #ef4444; }
+.dark .bg-emerald-50 { background-color: rgba(6, 78, 59, 0.15); }
+.dark .bg-emerald-100 { background-color: rgba(6, 78, 59, 0.2); }
+.dark .bg-amber-50 { background-color: rgba(120, 53, 15, 0.15); }
+.dark .bg-amber-100 { background-color: rgba(120, 53, 15, 0.2); }
+.dark .bg-amber-600 { background-color: #f59e0b; }
+.dark .bg-gold-50 { background-color: rgba(212, 184, 94, 0.06); }
+.dark .bg-gold-100 { background-color: rgba(212, 184, 94, 0.1); }
+.dark .bg-gold-200 { background-color: rgba(212, 184, 94, 0.16); }
+.dark .bg-blue-100 { background-color: rgba(212, 184, 94, 0.1); }
+.dark .bg-blue-500 { background-color: #e0c86e; }
 
 /* Text colors — extra shades */
 .dark .text-amber-50 { color: #fef3c7; }
@@ -431,8 +679,8 @@ img, svg, video, canvas, audio, iframe, embed, object {
 .dark .text-red-400 { color: #fca5a5; }
 .dark .text-red-500 { color: #f87171; }
 .dark .text-red-600 { color: #f87171; }
-.dark .text-blue-600 { color: #ecd87e; }
-.dark .text-blue-700 { color: #f0e0a0; }
+.dark .text-blue-600 { color: #60a5fa; }
+.dark .text-blue-700 { color: #93bbfd; }
 .dark .text-emerald-400 { color: #6ee7b7; }
 .dark .text-emerald-500 { color: #34d399; }
 .dark .text-emerald-600 { color: #6ee7b7; }
@@ -446,38 +694,38 @@ img, svg, video, canvas, audio, iframe, embed, object {
 .dark .text-gold-800 { color: #d4b85e; }
 
 /* Border colors */
-.dark .border-amber-100 { border-color: rgb(120 53 15 / 0.3); }
-.dark .border-amber-200 { border-color: rgb(120 53 15 / 0.4); }
-.dark .border-amber-300 { border-color: rgb(146 64 14 / 0.45); }
-.dark .border-emerald-200 { border-color: rgb(6 78 59 / 0.4); }
-.dark .border-gold-100 { border-color: rgb(30 25 18 / 0.6); }
-.dark .border-gold-200 { border-color: rgb(30 25 18 / 0.7); }
+.dark .border-amber-100 { border-color: rgba(120, 53, 15, 0.2); }
+.dark .border-amber-200 { border-color: rgba(120, 53, 15, 0.3); }
+.dark .border-amber-300 { border-color: rgba(146, 64, 14, 0.3); }
+.dark .border-emerald-200 { border-color: rgba(6, 78, 59, 0.3); }
+.dark .border-gold-100 { border-color: rgba(212, 184, 94, 0.12); }
+.dark .border-gold-200 { border-color: rgba(212, 184, 94, 0.18); }
 .dark .border-gold-300 { border-color: #5a4a2e; }
 .dark .border-gold-400 { border-color: #7a6a3e; }
 .dark .border-gold-500 { border-color: #b8924e; }
 .dark .border-red-200 { border-color: rgb(127 29 29 / 0.4); }
 
 /* Hover states */
-.dark .hover\:bg-gray-50:hover { background-color: #1a1918; }
-.dark .hover\:bg-gray-100:hover { background-color: #262422; }
-.dark .hover\:bg-gray-200:hover { background-color: #35322e; }
+.dark .hover\:bg-gray-50:hover { background-color: rgba(17, 23, 40, 0.5); }
+.dark .hover\:bg-gray-100:hover { background-color: rgba(22, 30, 49, 0.8); }
+.dark .hover\:bg-gray-200:hover { background-color: rgba(36, 46, 71, 0.8); }
 .dark .hover\:bg-red-50:hover { background-color: rgb(127 29 29 / 0.35); }
 .dark .hover\:bg-emerald-50:hover { background-color: rgb(6 78 59 / 0.35); }
 .dark .hover\:bg-amber-50:hover { background-color: rgb(120 53 15 / 0.35); }
 .dark .hover\:bg-amber-100:hover { background-color: rgb(120 53 15 / 0.4); }
 .dark .hover\:bg-red-100:hover { background-color: rgb(127 29 29 / 0.4); }
 .dark .hover\:bg-emerald-100:hover { background-color: rgb(6 78 59 / 0.4); }
-.dark .hover\:bg-gold-50:hover { background-color: rgb(30 25 18 / 0.7); }
+.dark .hover\:bg-gold-50:hover { background-color: rgba(212, 184, 94, 0.08); }
 .dark .hover\:border-gold-300:hover { border-color: #5a4a2e; }
 .dark .hover\:text-gray-900:hover { color: #f5f3ef; }
-.dark .hover\:text-gray-600:hover { color: #b5b0a8; }
+.dark .hover\:text-gray-600:hover { color: #94a0c2; }
 .dark .hover\:text-gold-700:hover { color: #d4b85e; }
 
 /* Progress bars */
-.dark .bg-gray-100.rounded-full { background-color: #1a1918; }
+.dark .bg-gray-100.rounded-full { background-color: rgba(17, 23, 40, 0.5); }
 
 /* Dividers */
-.dark .divide-gray-200 > :not([hidden]) ~ :not([hidden]) { border-color: #262422; }
+.dark .divide-gray-200 > :not([hidden]) ~ :not([hidden]) { border-color: rgba(46, 56, 71, 0.4); }
 
 /* Status dots */
 .dark .bg-emerald-500 { background-color: #6ee7b7; }
@@ -487,32 +735,32 @@ img, svg, video, canvas, audio, iframe, embed, object {
 .dark .bg-gold-600 { background-color: #ecd87e; }
 
 /* Ring overrides */
-.dark .ring-white { --tw-ring-color: #151413; }
-.dark .ring-gold-100 { --tw-ring-color: #342c1c; }
-.dark .ring-gold-400\/60 { --tw-ring-color: rgb(212 184 94 / 0.4); }
-.dark .ring-gold-400\/70 { --tw-ring-color: rgb(212 184 94 / 0.5); }
-.dark .ring-offset-2 { --tw-ring-offset-color: #151413; }
+.dark .ring-white { --tw-ring-color: #111728; }
+.dark .ring-gold-100 { --tw-ring-color: rgba(212, 184, 94, 0.15); }
+.dark .ring-gold-400\/60 { --tw-ring-color: rgba(212, 184, 94, 0.3); }
+.dark .ring-gold-400\/70 { --tw-ring-color: rgba(212, 184, 94, 0.4); }
+.dark .ring-offset-2 { --tw-ring-offset-color: #111728; }
 
 /* Gradient overrides */
-.dark .from-gold-100 { --tw-gradient-from: #252015; }
-.dark .to-gold-200 { --tw-gradient-to: #342c1c; }
-.dark .from-gold-200 { --tw-gradient-from: #342c1c; }
-.dark .from-gray-100 { --tw-gradient-from: #1a1918; }
-.dark .to-gray-100 { --tw-gradient-to: #1a1918; }
-.dark .from-gray-200 { --tw-gradient-from: #262422; }
+.dark .from-gold-100 { --tw-gradient-from: rgba(212, 184, 94, 0.16); }
+.dark .to-gold-200 { --tw-gradient-to: rgba(212, 184, 94, 0.06); }
+.dark .from-gold-200 { --tw-gradient-from: rgba(212, 184, 94, 0.14); }
+.dark .from-gray-100 { --tw-gradient-from: rgba(22, 30, 49, 0.8); }
+.dark .to-gray-100 { --tw-gradient-to: rgba(22, 30, 49, 0.8); }
+.dark .from-gray-200 { --tw-gradient-from: rgba(36, 46, 71, 0.8); }
 .dark .from-emerald-100 { --tw-gradient-from: rgb(6 78 59 / 0.25); }
 .dark .to-emerald-200 { --tw-gradient-to: rgb(6 95 70 / 0.25); }
 .dark .from-amber-100 { --tw-gradient-from: rgb(120 53 15 / 0.25); }
 .dark .to-amber-200 { --tw-gradient-to: rgb(146 64 14 / 0.25); }
-.dark .from-blue-100 { --tw-gradient-from: #252015; }
-.dark .to-blue-200 { --tw-gradient-to: #342c1c; }
+.dark .from-blue-100 { --tw-gradient-from: rgba(212, 184, 94, 0.16); }
+.dark .to-blue-200 { --tw-gradient-to: rgba(212, 184, 94, 0.06); }
 
 /* Shadows */
-.dark .shadow-sm { box-shadow: 0 1px 2px rgb(0 0 0 / 0.4); }
-.dark .shadow { box-shadow: 0 1px 3px rgb(0 0 0 / 0.5); }
-.dark .shadow-lg { box-shadow: 0 10px 15px rgb(0 0 0 / 0.5); }
-.dark .shadow-xl { box-shadow: 0 20px 25px rgb(0 0 0 / 0.5); }
-.dark .shadow-2xl { box-shadow: 0 25px 50px rgb(0 0 0 / 0.6); }
+.dark .shadow-sm { box-shadow: 0 2px 10px rgba(0, 0, 0, 0.3); }
+.dark .shadow { box-shadow: 0 4px 15px rgba(0, 0, 0, 0.4); }
+.dark .shadow-lg { box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5); }
+.dark .shadow-xl { box-shadow: 0 20px 40px rgba(0, 0, 0, 0.6); }
+.dark .shadow-2xl { box-shadow: 0 25px 60px rgba(0, 0, 0, 0.7); }
 
 /* ============================================================
    ANIMATIONS
@@ -600,3 +848,151 @@ img, svg, video, canvas, audio, iframe, embed, object {
 
 /* Shared calendar card fixes for barber portal */
 .barber-portal .from-amber-50.to-gold-50 { background: linear-gradient(to right, rgba(16,185,129,0.06), rgba(16,185,129,0.04)) !important; }
+
+/* ============================================================
+   OWNER PORTAL — Cool blue console
+
+   The brand is warm brass, which reads as decorative for an analytics
+   console: gold on navy is low-contrast and the accent competes with the
+   data. The owner console therefore runs on a cool blue ramp instead.
+
+   Rather than touching ~70 `gold-*` classnames across the owner pages, the
+   ramp itself is repointed inside `.owner-portal` (same trick as the
+   `.barber-portal` amber → emerald block above), and the global dark-mode
+   gold class overrides are re-stated for this subtree because a class
+   override outranks a plain custom-property change.
+
+   The client-facing portal keeps its warm brand identity.
+   ============================================================ */
+.owner-portal {
+  --color-gold-50:  #eff6ff;
+  --color-gold-100: #dbeafe;
+  --color-gold-200: #bfdbfe;
+  --color-gold-300: #93c5fd;
+  --color-gold-400: #60a5fa;
+  --color-gold-500: #3b82f6;
+  --color-gold-600: #2563eb;
+  --color-gold-700: #1d4ed8;
+  --color-gold-800: #1e40af;
+  --color-gold-900: #1e3a8a;
+
+  /* `blue-*` is globally remapped to the brand ramp — restore real blues so
+     both families agree inside the console. */
+  --color-blue-50:  #eff6ff;
+  --color-blue-100: #dbeafe;
+  --color-blue-200: #bfdbfe;
+  --color-blue-300: #93c5fd;
+  --color-blue-400: #60a5fa;
+  --color-blue-500: #3b82f6;
+  --color-blue-600: #2563eb;
+  --color-blue-700: #1d4ed8;
+  --color-blue-800: #1e40af;
+  --color-blue-900: #1e3a8a;
+
+  /* `shadow-[var(--shadow-gold)]` inside the console resolves to the cool
+     primary glow rather than the brand's warm one. */
+  --shadow-gold: var(--shadow-primary);
+
+  /* The wordmark follows the console ramp as well */
+  --wordmark-1: #1d4ed8;
+  --wordmark-2: #2563eb;
+  --wordmark-3: #3b82f6;
+
+  /* Tint washes (icon tiles, active-nav pill). Literal in both themes and
+     equal to the ramp entry they replace, so the light theme is untouched;
+     unifying the two `from` steps costs one imperceptible ramp step and buys
+     a pair that can actually be interpolated. */
+  --tint-console-a: #dbeafe;
+  --tint-console-b: #bfdbfe;
+}
+
+.dark .owner-portal {
+  --color-gold-50:  #0e1729;
+  --color-gold-100: #16233f;
+  --color-gold-200: #1e3a5f;
+  --color-gold-300: #2f5b93;
+  --color-gold-400: #5b93e8;
+  --color-gold-500: #6ea6f0;
+  --color-gold-600: #8dbcfa;
+  --color-gold-700: #aecdfe;
+  --color-gold-800: #cfe0fe;
+  --color-gold-900: #e3edff;
+
+  --color-blue-50:  #0e1729;
+  --color-blue-100: #16233f;
+  --color-blue-200: #1e3a5f;
+  --color-blue-300: #2f5b93;
+  --color-blue-400: #5b93e8;
+  --color-blue-500: #6ea6f0;
+  --color-blue-600: #8dbcfa;
+  --color-blue-700: #aecdfe;
+  --color-blue-800: #cfe0fe;
+  --color-blue-900: #e3edff;
+
+  /* Wordmark — pastel blues read better than the saturated light values */
+  --wordmark-1: #aecdfe;
+  --wordmark-2: #8dbcfa;
+  --wordmark-3: #6ea6f0;
+
+  --tint-console-a: rgb(59 130 246 / 0.16);
+  --tint-console-b: rgb(59 130 246 / 0.06);
+}
+
+/* Primary actions use the cool gradient in both themes — a ramp-derived
+   gradient would go pastel on navy and lose contrast with white text. */
+.owner-portal .btn-primary {
+  background-image: var(--grad-primary);
+  box-shadow: var(--shadow-primary);
+}
+
+/* Dark-mode gold class overrides re-stated for the console subtree */
+.dark .owner-portal .bg-gold-50  { background-color: rgba(59, 130, 246, 0.06); }
+.dark .owner-portal .bg-gold-100 { background-color: rgba(59, 130, 246, 0.1); }
+.dark .owner-portal .bg-gold-200 { background-color: rgba(59, 130, 246, 0.16); }
+.dark .owner-portal .bg-gold-500 { background-color: #3b82f6; }
+.dark .owner-portal .bg-gold-600 { background-color: #2563eb; }
+.dark .owner-portal .bg-blue-100 { background-color: rgba(59, 130, 246, 0.1); }
+.dark .owner-portal .bg-blue-500 { background-color: #3b82f6; }
+.dark .owner-portal .text-gold-50  { color: #eff6ff; }
+.dark .owner-portal .text-gold-100 { color: #dbeafe; }
+.dark .owner-portal .text-gold-400 { color: #60a5fa; }
+.dark .owner-portal .text-gold-500 { color: #6ea6f0; }
+.dark .owner-portal .text-gold-600 { color: #8dbcfa; }
+.dark .owner-portal .text-gold-700 { color: #aecdfe; }
+.dark .owner-portal .text-gold-800 { color: #cfe0fe; }
+.dark .owner-portal .text-blue-600 { color: #8dbcfa; }
+.dark .owner-portal .text-blue-700 { color: #aecdfe; }
+.dark .owner-portal .border-gold-100 { border-color: rgba(59, 130, 246, 0.12); }
+.dark .owner-portal .border-gold-200 { border-color: rgba(59, 130, 246, 0.2); }
+.dark .owner-portal .border-gold-300 { border-color: #2f5b93; }
+.dark .owner-portal .border-gold-400 { border-color: #3f6fb3; }
+.dark .owner-portal .border-gold-500 { border-color: #3b82f6; }
+.dark .owner-portal .ring-gold-100 { --tw-ring-color: rgba(59, 130, 246, 0.15); }
+.dark .owner-portal .ring-gold-200 { --tw-ring-color: rgba(59, 130, 246, 0.2); }
+.dark .owner-portal .ring-gold-400\/60 { --tw-ring-color: rgba(96, 165, 250, 0.3); }
+.dark .owner-portal .ring-gold-400\/70 { --tw-ring-color: rgba(96, 165, 250, 0.4); }
+/* The console's gradient washes. Both themes now resolve through one
+   registered token instead of a dark-only literal, so the tile and the
+   active-nav pill fade with the rest of the page. No classname changes: the
+   token animates on `.owner-portal` and these gradients re-resolve each frame.
+   Source order matters here — these must stay below the global
+   `.dark .from-*` rules they replace for console elements. */
+.owner-portal .from-gold-100,
+.owner-portal .from-gold-200,
+.owner-portal .from-blue-100 { --tw-gradient-from: var(--tint-console-a); }
+
+.owner-portal .to-gold-200,
+.owner-portal .to-blue-200 { --tw-gradient-to: var(--tint-console-b); }
+.dark .owner-portal .hover\:bg-gold-50:hover { background-color: rgba(59, 130, 246, 0.08); }
+.dark .owner-portal .hover\:text-gold-700:hover { color: #aecdfe; }
+.dark .owner-portal .hover\:border-gold-300:hover { border-color: #2f5b93; }
+.dark .owner-portal .badge-blue {
+  background-color: rgba(59, 130, 246, 0.14);
+  color: #8dbcfa;
+  border-color: rgba(59, 130, 246, 0.24);
+}
+
+/* The console wordmark used to be hardcoded here so the logo wouldn't clash
+   with the blue shell. Its stops now live in the `--wordmark-*` tokens on
+   `.owner-portal` above, which keeps the logo on the console ramp *and* lets
+   it fade with the rest of the theme. */

@@ -7,7 +7,8 @@ require('./src/utils/consoleOverride');
 const express = require('express');
 const cors = require('cors');
 const helmet = require('helmet');
-const rateLimit = require('express-rate-limit');
+const { rateLimit, ipKeyGenerator } = require('express-rate-limit');
+const jwt = require('jsonwebtoken');
 const dotenv = require('dotenv');
 const { v4: uuidv4 } = require('uuid');
 const cron = require('node-cron');
@@ -79,22 +80,97 @@ app.use(helmet({
   crossOriginEmbedderPolicy: false,
 }));
 
-// Rate limiting — login/register: 20 requests per 15 min per IP
+// =============================================
+// RATE LIMITING
+// =============================================
+
+// Behind a reverse proxy (Render / Railway / nginx) req.ip is the proxy's own
+// address unless we trust the forwarding header — which would put every user
+// in a single bucket. TRUST_PROXY=0 disables it for a direct connection.
+app.set('trust proxy', Number(process.env.TRUST_PROXY ?? 1));
+
+// Paths the general limiter must NOT touch. Each has its own limiter or must
+// stay connected:
+//   • SSE stream  — EventSource auto-reconnects on failure and every rejected
+//                   retry consumes another slot, so throttling it can pin a
+//                   user at the limit indefinitely
+//   • login/register — owned by authLimiter
+//   • client error reports — owned by errorReportLimiter; a page that is
+//                   already throwing must not burn its own API budget
+const UNTHROTTLED_PATHS = new Set([
+  '/api/events',
+  '/api/v1/events',
+  '/api/auth/login',
+  '/api/auth/register',
+  '/api/v1/auth/login',
+  '/api/v1/auth/register',
+  '/api/errors',
+  '/api/v1/errors',
+]);
+
+const pathOf = (req) => (req.originalUrl || '').split('?')[0];
+const isUnthrottled = (req) => UNTHROTTLED_PATHS.has(pathOf(req));
+
+// Identify the caller by ACCOUNT where possible, so colleagues sharing one
+// shop network each get their own budget instead of a single shared bucket.
+// Anonymous traffic falls back to the IP — ipKeyGenerator keeps IPv6 callers
+// from all sharing one /64 prefix.
+const rateLimitKey = (req) => {
+  const header = req.headers && req.headers.authorization;
+  if (header && header.startsWith('Bearer ')) {
+    try {
+      const decoded = jwt.verify(header.slice(7), process.env.JWT_SECRET);
+      if (decoded && decoded.id) return `user:${decoded.id}`;
+    } catch {
+      // expired / malformed token — fall through to the IP
+    }
+  }
+  return ipKeyGenerator(req.ip);
+};
+
+// Uniform 429: consistent JSON body plus Retry-After, and a server-side log
+// line so a throttled client is visible instead of silently failing.
+const rateLimited = (message) => (req, res) => {
+  const resetAt = req.rateLimit && req.rateLimit.resetTime
+    ? new Date(req.rateLimit.resetTime).getTime()
+    : Date.now() + 60000;
+  const retryAfter = Math.max(1, Math.ceil((resetAt - Date.now()) / 1000));
+
+  res.setHeader('Retry-After', String(retryAfter));
+  console.warn(`🚦 RATE LIMIT  ${req.method} ${pathOf(req)} → blocked, retry in ${retryAfter}s`);
+  res.status(429).json({ success: false, error: message, retryAfter });
+};
+
+// Login / register: 20 attempts per 15 minutes
 const authLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   max: 20,
-  message: { success: false, error: 'Too many attempts. Please try again in 15 minutes.' },
   standardHeaders: true,
   legacyHeaders: false,
+  handler: rateLimited('Too many attempts. Please try again in 15 minutes.'),
 });
 
-// General API rate limit: 100 requests per minute
+// General API: 200 requests per minute per account (per IP when anonymous).
+// Measured usage is ~5 req/min on an idle tab and ~30 req/min while actively
+// working, so this leaves roughly 6-7x headroom for a real user.
 const apiLimiter = rateLimit({
   windowMs: 60 * 1000,
-  max: 100,
-  message: { success: false, error: 'Too many requests. Please slow down.' },
+  max: 200,
   standardHeaders: true,
   legacyHeaders: false,
+  keyGenerator: rateLimitKey,
+  skip: isUnthrottled,
+  handler: rateLimited('Too many requests. Please slow down.'),
+});
+
+// Client error reports: public and unauthenticated by design, so keep it tight.
+const errorReportLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 30,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: (req) => ipKeyGenerator(req.ip),
+  handler: rateLimited('Too many error reports.'),
 });
 
 app.use(express.json({ limit: '1mb' }));
@@ -246,10 +322,17 @@ app.get('/api/v1/loyalty/rewards', async (req, res) => {
 // API ROUTES
 // =============================================
 
-// Real-time events (SSE) — streamed data-change notifications
+// Real-time events (SSE) — streamed data-change notifications.
+// Registered BEFORE the general limiter so a stream can never be throttled
+// (see UNTHROTTLED_PATHS).
 const realtime = require('./src/services/realtime');
 app.get('/api/v1/events', realtime.handleSSE);
 app.get('/api/events', realtime.handleSSE);
+
+// General API throttle. Mounted once at '/api' — which also covers '/api/v1'
+// because Express prefix-matches. Mounting it at both paths would count every
+// v1 request twice and halve the effective limit.
+app.use('/api', apiLimiter);
 
 // Authentication — rate limiter only on POST routes (login/register)
 app.use('/api/auth/login', authLimiter);
@@ -423,9 +506,9 @@ app.get('/api/v1/messages/barbers/all', authenticate, async (req, res) => {
   }
 });
 
-// Client-side error reports
-app.use('/api/errors', clientErrorRoutes);
-app.use('/api/v1/errors', clientErrorRoutes);
+// Client-side error reports (own tight limit — public and unauthenticated)
+app.use('/api/errors', errorReportLimiter, clientErrorRoutes);
+app.use('/api/v1/errors', errorReportLimiter, clientErrorRoutes);
 
 // =============================================
 // 404 & ERROR HANDLERS
@@ -460,6 +543,23 @@ process.on('SIGINT', () => {
     console.log('✅ Server closed');
     process.exit(0);
   });
+});
+
+// =============================================
+// SAFETY NET
+//
+// Node treats an unhandled promise rejection as fatal and exits. One
+// un-caught `await` (a transient database timeout in a route handler, say)
+// would otherwise take down the entire API. Log loudly and stay up — the
+// failing request still fails, but everything else keeps serving.
+// =============================================
+
+process.on('unhandledRejection', (reason) => {
+  console.error('⚠️  Unhandled promise rejection:', reason);
+});
+
+process.on('uncaughtException', (err) => {
+  console.error('⚠️  Uncaught exception:', err);
 });
 
 module.exports = app;

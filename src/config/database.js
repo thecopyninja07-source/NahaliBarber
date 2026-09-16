@@ -11,6 +11,12 @@ const pool = new Pool({
   family: 4,
 });
 
+// An idle client can emit an error (network blip, pooler restart). Without a
+// listener pg re-throws it as an uncaught exception and the process exits.
+pool.on('error', (err) => {
+  console.error('⚠️  Idle database client error:', err.message);
+});
+
 // ── Warm the pool (first connection is always slow due to network) ──
 let poolReady = false;
 const poolReadyPromise = (async () => {

@@ -262,3 +262,12 @@ export const IconDownload = (p: IconProps) => (
     <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3" />
   </svg>
 );
+
+export const IconCalendarTime = (p: IconProps) => (
+  <svg {...base(p)}>
+    <rect x="3" y="4" width="18" height="18" rx="2" />
+    <path d="M16 2v4M8 2v4M3 10h18" />
+    <circle cx="12" cy="15" r="2" />
+    <path d="M12 13v2M10 15h4" />
+  </svg>
+);

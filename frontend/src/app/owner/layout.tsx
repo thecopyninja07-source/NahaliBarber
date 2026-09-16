@@ -28,15 +28,18 @@ export default function OwnerLayout({ children }: { children: React.ReactNode })
       role="owner"
       roleLabel="Owner"
       navItems={navItems}
+      // The owner console runs on a cool blue accent (see .owner-portal in
+      // globals.css) — the warm brand gold is reserved for client-facing pages.
       accent={{
-        badge: 'bg-gold-100 text-gold-800',
-        active: 'bg-gradient-to-r from-gold-100 to-gold-50 text-gold-800 shadow-sm',
-        avatar: 'bg-gradient-to-br from-gold-400 to-gold-600 text-white',
-        gradient: 'bg-gradient-to-br from-gold-500 to-gold-700',
-        mobileActiveText: 'text-gold-700',
-        mobileActiveBg: 'bg-amber-50',
-        mobileIndicator: 'from-gold-500 to-gold-600',
+        badge: 'bg-blue-100 text-blue-800',
+        active: 'bg-gradient-to-r from-blue-100 to-blue-50 text-blue-800 shadow-sm',
+        avatar: 'bg-gradient-to-br from-blue-400 to-blue-600 text-white',
+        gradient: 'bg-gradient-to-br from-blue-500 to-blue-700',
+        mobileActiveText: 'text-blue-700',
+        mobileActiveBg: 'bg-blue-50',
+        mobileIndicator: 'from-blue-500 to-blue-600',
       }}
+      className="owner-portal"
     >
       {children}
     </PortalShell>

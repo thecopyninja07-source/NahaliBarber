@@ -32,6 +32,9 @@ const BACKEND_ERROR_MAP: Record<string, string> = {
   'Time is outside working hours': 'errors.outsideHours',
   "This time overlaps with the barber's break time": 'errors.breakOverlap',
   'This time slot is already booked': 'errors.slotBooked',
+
+  // ---- Rate limiting (general API limiter) ----
+  'Too many requests. Please slow down.': 'errors.rateLimited',
   'Service, date, and time are required': 'errors.missingBookingFields',
   'This slot is no longer available': 'errors.slotGone',
   'Invalid date or time format. Use YYYY-MM-DD and HH:MM': 'errors.invalidDateTime',

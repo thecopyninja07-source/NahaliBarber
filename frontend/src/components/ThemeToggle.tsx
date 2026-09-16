@@ -4,6 +4,7 @@
 
 'use client';
 
+import { useEffect, useRef } from 'react';
 import { useTheme, type Theme } from '@/lib/theme';
 
 const themes: { value: Theme; icon: React.ReactNode; label: string }[] = [
@@ -48,15 +49,30 @@ const themes: { value: Theme; icon: React.ReactNode; label: string }[] = [
 export default function ThemeToggle({ compact = false }: { compact?: boolean }) {
   const { theme, setTheme } = useTheme();
 
+  // The cycle has to read the newest value, not the last rendered one. `theme`
+  // from context only updates on re-render, so two quick clicks used to compute
+  // the same next theme twice and skip a step (light → dark — nothing). The ref
+  // is advanced synchronously and re-synced from context on every render.
+  const themeRef = useRef(theme);
+  useEffect(() => {
+    themeRef.current = theme;
+  }, [theme]);
+
   // Cycle: light → dark → system → light
-  const currentIndex = themes.findIndex((t) => t.value === theme);
+  const currentIndex = themes.findIndex((t) => t.value === themeRef.current);
   const nextTheme = themes[(currentIndex + 1) % themes.length];
 
   const current = themes[currentIndex] || themes[2];
 
+  const cycle = () => {
+    const next = themes[(themes.findIndex((t) => t.value === themeRef.current) + 1) % themes.length];
+    themeRef.current = next.value;
+    setTheme(next.value);
+  };
+
   return (
     <button
-      onClick={() => setTheme(nextTheme.value)}
+      onClick={cycle}
       className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-semibold transition-colors
         text-gray-600 hover:bg-gray-100 hover:text-gray-900
         dark:text-gray-400 dark:hover:bg-gray-200 dark:hover:text-gray-100

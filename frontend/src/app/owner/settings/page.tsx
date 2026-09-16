@@ -896,15 +896,15 @@ export default function OwnerSettingsPage() {
   }
 
   return (
-    <div className="space-y-4 sm:space-y-6 max-w-3xl">
+    <div className="space-y-4 sm:space-y-6">
       <div className="animate-fade-up">
         <h2 className="page-title text-xl sm:text-2xl md:text-3xl">{t('owner.settings.title')}</h2>
         <p className="page-subtitle text-xs sm:text-sm">{t('owner.settings.subtitle')}</p>
       </div>
 
-      {/* Owner Profile */}
+      {/* Owner Profile — full-width banner so the identity details can breathe */}
       <SettingsSection title={t('owner.settings.ownerProfile')} icon={IconSettings}>
-        <div className="flex items-center gap-3 sm:gap-4 p-3 sm:p-4">
+        <div className="flex flex-col sm:flex-row sm:items-center gap-4 sm:gap-6 p-3 sm:p-4">
           <AvatarUpload
             currentAvatar={owner?.avatar_url}
             userName={owner?.name}
@@ -913,14 +913,29 @@ export default function OwnerSettingsPage() {
             size="large"
             token={getToken()}
           />
-          <div className="flex-1 min-w-0">
-            <p className="font-bold text-gray-900 text-sm sm:text-base truncate">{owner?.name || t('owner.settings.owner')}</p>
-            <p className="text-xs sm:text-sm text-gray-500 truncate">{owner?.email || ''}</p>
-            <p className="text-xs sm:text-sm text-gray-400 truncate">{owner?.phone || ''}</p>
+          <div className="grid flex-1 min-w-0 grid-cols-1 gap-3 sm:grid-cols-3 sm:gap-6">
+            <div className="min-w-0">
+              <p className="label mb-0.5">{t('owner.settings.owner')}</p>
+              <p className="text-sm font-semibold text-gray-900 truncate">
+                {owner?.name || t('owner.settings.owner')}
+              </p>
+            </div>
+            <div className="min-w-0">
+              <p className="label mb-0.5">{t('owner.settings.email')}</p>
+              <p className="text-sm font-medium text-gray-600 truncate">{owner?.email || '—'}</p>
+            </div>
+            <div className="min-w-0">
+              <p className="label mb-0.5">{t('owner.settings.phone')}</p>
+              <p className="text-sm font-medium text-gray-600 truncate">{owner?.phone || '—'}</p>
+            </div>
           </div>
         </div>
       </SettingsSection>
 
+      {/* Shop + Credibility share one row on wide screens.
+          `items-start` keeps each card at its natural height — stretching them
+          would leave a bordered void under the shorter one. */}
+      <div className="grid grid-cols-1 items-start gap-4 sm:gap-6 xl:grid-cols-2">
       {/* Shop */}
       <SettingsSection title={t('owner.settings.shop')} icon={IconStore}>
         <div className="space-y-0.5 sm:space-y-1">
@@ -943,6 +958,7 @@ export default function OwnerSettingsPage() {
           <SettingsItem icon="🎫" label={t('owner.settings.freeCancellation')} value={`${rules.freeCancellationThreshold}%`} desc={t('owner.settings.freeCancellationDesc')} onClick={() => handleCredibilityRule('freeCancellationThreshold', t('owner.settings.freeCancellation'), rules.freeCancellationThreshold, t('owner.settings.freeCancellationDesc'), '%')} />
         </div>
       </SettingsSection>
+      </div>
 
       {/* Loyalty Rewards */}
       <SettingsSection title={t('owner.settings.loyaltyRewards')} icon={IconGift}>
@@ -969,7 +985,7 @@ export default function OwnerSettingsPage() {
           </div>
 
           {rewards.length > 0 ? (
-            <div className="space-y-1.5 sm:space-y-2 px-0.5 sm:px-1">
+            <div className="grid grid-cols-1 gap-1.5 px-0.5 sm:grid-cols-2 sm:gap-2 sm:px-1 2xl:grid-cols-3">
               {rewards.map((reward) => (
                 <LoyaltyRewardCard
                   key={reward.id}
@@ -996,7 +1012,7 @@ export default function OwnerSettingsPage() {
 
       {/* Danger Zone */}
       <SettingsSection title={t('owner.settings.dangerZone')} icon={IconAlert}>
-        <div className="space-y-0.5 sm:space-y-1">
+        <div className="grid grid-cols-1 gap-0.5 sm:grid-cols-2 sm:gap-1">
           <SettingsItem
             icon={IconLogout}
             label={t('common.logout')}
