@@ -6,16 +6,59 @@ const User = require('../models/User');
 const { createLogger } = require('../utils/logger');
 const log = createLogger('AUTH-MW');
 
+// Transient database errors that Supabase's pooler can surface when it drops a
+// connection that pg's own pool considers still valid (connection reset, pooler
+// auth handshake failures, ECONNRESET, etc.). A single retry on these is safe
+// because findById is read-only and idempotent.
+const TRANSIENT_DB_ERRORS = new Set([
+  'AggregateError',            // pg reraises multiple pool/connection errors together
+  'ECONNRESET',                // underlying socket closed mid-handshake
+  'PROTOCOL_CONNECTION_LOST',  // pg protocol error from a dead connection
+  'PoolClosedError',
+]);
+
+function isTransientDbError(err) {
+  if (!err) return false;
+  if (TRANSIENT_DB_ERRORS.has(err.name)) return true;
+  // pg-specific code paths seen from Supabase pooler drops
+  if (err.code === 'ECONNRESET') return true;
+  if (err.code === 'ERR_BAD_REQUEST' && /password must be a string/i.test(err.message)) return true;
+  if (err.code === 'EPERM' && /sasl/i.test(err.message)) return true;
+  // Fallback: anything whose message screams "connection" and isn't a lookup failure
+  if (/connection/i.test(String(err.message)) && !/not found/i.test(String(err.message))) return true;
+  return false;
+}
+
+async function findUserWithRetry(userId) {
+  let lastErr = null;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      return await User.findById(userId);
+    } catch (err) {
+      lastErr = err;
+      if (attempt === 0 && isTransientDbError(err)) {
+        log.warn(`AUTH-MW findById transient — retrying once: ${err.name} ${String(err).slice(0, 160)}`);
+        // brief pause so a stale pooled connection has time to be replaced
+        await new Promise((r) => setTimeout(r, 120));
+        continue;
+      }
+      throw err;
+    }
+  }
+  throw lastErr;
+}
+
 /**
  * Middleware: Verify JWT token and attach user to request
  * Use this to protect routes that require authentication
  * ✅ FIXED: Added is_active check
+ * ✅ FIXED: Retry transient DB errors on findById so pooler drops don't 500 the request
  */
 async function authenticate(req, res, next) {
   try {
     // Get token from Authorization header
     const authHeader = req.headers.authorization;
-    
+
     if (!authHeader || !authHeader.startsWith('Bearer ')) {
       // No token — expected for public routes, silent
       return res.status(401).json({
@@ -29,9 +72,10 @@ async function authenticate(req, res, next) {
     // Verify the token
     const decoded = jwt.verify(token, process.env.JWT_SECRET);
 
-    // Get user from database
-    const user = await User.findById(decoded.id);
-    
+    // Get user from database (with one retry on transient DB errors such as
+    // Supabase pooler drops, so a stale pooled connection doesn't 500 the request)
+    const user = await findUserWithRetry(decoded.id);
+
     if (!user) {
       log.warn(`User not found: ${decoded.id}`);
       return res.status(401).json({
@@ -70,6 +114,16 @@ async function authenticate(req, res, next) {
       return res.status(401).json({
         success: false,
         error: 'Token expired. Please login again.'
+      });
+    }
+
+    // Transient DB error after retry still means the request can't be served now.
+    // Return 503 instead of a raw 500, and keep the stored error info off the response.
+    if (isTransientDbError(error)) {
+      log.error(`Auth-MW transient DB failure after retry: ${error.name} ${String(error).slice(0, 200)}`);
+      return res.status(503).json({
+        success: false,
+        error: 'Service temporarily unavailable. Please try again in a moment.'
       });
     }
 
