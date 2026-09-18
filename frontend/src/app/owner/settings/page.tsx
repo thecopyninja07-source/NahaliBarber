@@ -6,10 +6,11 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import { useI18n } from '@/lib/i18n';
-import { translateApiError } from '@/lib/translateError';
 import { getRewardName, getRewardDescription } from '@/lib/rewards';
+import { BRAND } from '@/lib/brand';
 import AvatarUpload from '@/components/AvatarUpload';
 import { fetchWithRetry } from '@/lib/fetchWithRetry';
+import { writeRequest } from '@/lib/writeFeedback';
 import {
   IconX,
   IconStore,
@@ -65,7 +66,10 @@ interface LoyaltyReward {
   name: string;
   description: string;
   points_required: number;
-  type: string;
+  // The API and the database call this `reward_type`. This page used to call it
+  // `type`, which is why creating a reward always failed validation and the
+  // type icon/label always fell back to a generic reward.
+  reward_type: string;
   value: string;
   is_active: boolean;
 }
@@ -374,12 +378,12 @@ const LoyaltyRewardCard = ({ reward, onEdit, onToggle }: { reward: LoyaltyReward
     <div className={`flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-3 p-3 sm:p-4 bg-gray-50 rounded-2xl border border-gray-100 ${!reward.is_active ? 'opacity-60' : ''}`}>
       <div className="flex items-center gap-2 sm:gap-3">
         <span className="w-9 h-9 sm:w-11 sm:h-11 rounded-xl bg-white border border-gray-200 flex items-center justify-center text-lg sm:text-xl">
-          {getTypeIcon(reward.type)}
+          {getTypeIcon(reward.reward_type)}
         </span>
         <div>
           <p className="font-bold text-gray-900 text-sm sm:text-base">{getRewardName(reward, t)}</p>
           <p className="text-[10px] sm:text-xs text-gray-500 mt-0.5">{getRewardDescription(reward, t) || t('owner.settings.noDescription')}</p>
-          <span className="text-[8px] sm:text-[10px] text-gray-400 uppercase tracking-wider font-semibold">{getTypeLabel(reward.type)}</span>
+          <span className="text-[8px] sm:text-[10px] text-gray-400 uppercase tracking-wider font-semibold">{getTypeLabel(reward.reward_type)}</span>
         </div>
       </div>
       <div className="flex items-center gap-1.5 sm:gap-2.5">
@@ -413,13 +417,17 @@ const LoyaltyRewardModal = ({ visible, onClose, onSave, onDelete, reward, isEdit
   const [type, setType] = useState('free_service');
   const [value, setValue] = useState('');
   const [isActive, setIsActive] = useState(true);
+  // Field validation used to be blocking browser alerts; an inline message
+  // keeps the entered reward on screen and stays translated.
+  const [formError, setFormError] = useState('');
 
   useEffect(() => {
+    setFormError('');
     if (reward) {
       setName(reward.name || '');
       setDescription(reward.description || '');
       setPointsRequired(reward.points_required?.toString() || '');
-      setType(reward.type || 'free_service');
+      setType(reward.reward_type || 'free_service');
       setValue(reward.value || '');
       setIsActive(reward.is_active !== false);
     } else {
@@ -441,19 +449,21 @@ const LoyaltyRewardModal = ({ visible, onClose, onSave, onDelete, reward, isEdit
   ];
 
   const handleSave = () => {
+    setFormError('');
     if (!name.trim()) {
-      alert(t('owner.settings.rewardNameRequired'));
+      setFormError(t('owner.settings.rewardNameRequired'));
       return;
     }
     if (!pointsRequired || parseInt(pointsRequired) <= 0) {
-      alert(t('owner.settings.validPointsRequired'));
+      setFormError(t('owner.settings.validPointsRequired'));
       return;
     }
     onSave({
       name: name.trim(),
       description: description.trim(),
       points_required: parseInt(pointsRequired),
-      type,
+      // `reward_type` is what both the API and the database expect.
+      reward_type: type,
       value: value.trim(),
       is_active: isActive,
     });
@@ -515,6 +525,15 @@ const LoyaltyRewardModal = ({ visible, onClose, onSave, onDelete, reward, isEdit
           </div>
         </div>
 
+        {formError && (
+          <p
+            role="alert"
+            className="mt-4 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-800 dark:border-rose-400/25 dark:bg-rose-950/60 dark:text-rose-100"
+          >
+            {formError}
+          </p>
+        )}
+
         <div className="flex gap-3 mt-4 sm:mt-6">
           {isEditing && (
             <button onClick={() => onDelete(reward.id)} className="btn-danger flex-1 !py-2 sm:!py-2.5 !text-sm">
@@ -526,6 +545,84 @@ const LoyaltyRewardModal = ({ visible, onClose, onSave, onDelete, reward, isEdit
           <button onClick={handleSave} disabled={loading} className="btn-primary flex-1 !py-2 sm:!py-2.5 !text-sm">
             {loading ? t('common.saving') : (isEditing ? t('owner.settings.update') : t('owner.settings.create'))}
           </button>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+// ============================================
+// ACCOUNT DELETION REQUEST MODAL
+// ============================================
+//
+// This console used to offer a "Delete Account" button that called
+// `DELETE /api/v1/users/<your own id>`. That request could never succeed: the
+// route refuses self-deletion outright ('You cannot delete your own account'),
+// and refuses owner accounts for anyone else too ('Cannot delete owner
+// accounts'). Worse, had it succeeded it would have deleted the shop's root
+// account while leaving its barbers, clients, services and appointment history
+// behind — with no way to re-provision it, since owner registration is
+// restricted.
+//
+// So the console now agrees with the policy instead of contradicting it: it
+// explains why the account can't be closed from here, and hands the owner a
+// real, prefilled request to whoever deployed the app. No write is attempted,
+// so no write feedback is needed.
+const DeleteRequestModal = ({ visible, onClose, accountEmail }: any) => {
+  const { t } = useI18n();
+
+  if (!visible) return null;
+
+  const mailto =
+    `mailto:${BRAND.supportEmail}` +
+    `?subject=${encodeURIComponent(t('owner.settings.deletionMailSubject', { shop: BRAND.name }))}` +
+    `&body=${encodeURIComponent(t('owner.settings.deletionMailBody', { email: accountEmail }))}`;
+
+  return (
+    <div className="modal-overlay">
+      <div className="modal-panel !max-w-md p-4 sm:p-6">
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <span className="w-10 h-10 rounded-xl bg-red-50 text-red-500 flex items-center justify-center flex-shrink-0">
+              <IconTrash width={16} height={16} />
+            </span>
+            <div className="min-w-0">
+              <h3 className="section-title !text-lg sm:!text-xl">{t('owner.settings.requestDeletion')}</h3>
+              <p className="text-[10px] sm:text-xs text-gray-400 mt-0.5">{t('owner.settings.requestDeletionSub')}</p>
+            </div>
+          </div>
+          <button
+            onClick={onClose}
+            aria-label={t('common.close')}
+            className="w-8 h-8 sm:w-9 sm:h-9 flex items-center justify-center rounded-xl bg-gray-100 text-gray-500 hover:bg-gray-200 transition-colors flex-shrink-0"
+          >
+            <IconX width={14} height={14} />
+          </button>
+        </div>
+
+        <p className="mt-4 text-xs sm:text-sm leading-relaxed text-gray-600 dark:text-gray-300">
+          {t('owner.settings.requestDeletionBody')}
+        </p>
+
+        <div className="mt-4 rounded-2xl bg-gray-50 border border-gray-100 px-3 py-2.5">
+          <p className="text-[10px] uppercase tracking-wider font-semibold text-gray-400">
+            {t('owner.settings.deletionSendTo')}
+          </p>
+          <p className="mt-0.5 text-xs sm:text-sm font-medium text-gray-800 break-all">
+            {BRAND.supportEmail}
+          </p>
+        </div>
+
+        <div className="flex gap-3 mt-4 sm:mt-6">
+          <button onClick={onClose} className="btn-secondary flex-1 !py-2 sm:!py-2.5 !text-sm">
+            {t('common.cancel')}
+          </button>
+          <a
+            href={mailto}
+            className="btn-primary flex-1 !py-2 sm:!py-2.5 !text-sm justify-center"
+          >
+            {t('owner.settings.deletionOpenMail')}
+          </a>
         </div>
       </div>
     </div>
@@ -573,6 +670,9 @@ export default function OwnerSettingsPage() {
   const [hoursModal, setHoursModal] = useState({ visible: false });
   const [credibilityModal, setCredibilityModal] = useState({ visible: false, field: '', title: '', value: 0, label: '', unit: 'pts' });
   const [rewardModalVisible, setRewardModalVisible] = useState(false);
+  // Replaces the old "Delete Account" button, which called an API that cannot
+  // delete an owner account (or any self-deletion).
+  const [deleteRequestVisible, setDeleteRequestVisible] = useState(false);
   const [editingReward, setEditingReward] = useState<LoyaltyReward | null>(null);
   const [rewardLoading, setRewardLoading] = useState(false);
 
@@ -685,54 +785,64 @@ export default function OwnerSettingsPage() {
     else if (field === 'phone') updateData.phone = value;
     else if (field === 'email') updateData.email = value;
 
-    try {
-      const token = localStorage.getItem('token');
-      const response = await fetch(`${API_URL}/api/v1/shop/settings`, {
-        method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`,
-        },
-        body: JSON.stringify({
-          shop_name: updateData.name,
-          address: updateData.address,
-          phone: updateData.phone,
-          email: updateData.email,
-        }),
-      });
-      const data = await response.json();
-      if (data.success) {
-        setShop(updateData);
-        setEditModal({ visible: false, field: '', value: '' });
-        alert(t('owner.settings.updated'));
-      }
-    } catch (error) {
-      console.error('Error updating shop:', error);
-      alert(t('owner.settings.updateFailed'));
-    }
+    const token = localStorage.getItem('token');
+    // The retry re-runs this whole action, not just the request: repeating
+    // only the network call would leave the modal showing the stale value.
+    const attempt = async () => {
+      const { ok } = await writeRequest(
+        'write.act.saveSettings',
+        () =>
+          fetch(`${API_URL}/api/v1/shop/settings`, {
+            method: 'PUT',
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': `Bearer ${token}`,
+            },
+            body: JSON.stringify({
+              shop_name: updateData.name,
+              address: updateData.address,
+              phone: updateData.phone,
+              email: updateData.email,
+            }),
+          }),
+        { retry: () => attempt() }
+      );
+
+      // On failure the modal stays open with the typed value intact, so the
+      // operator can retry it — the old alert threw the edit away.
+      if (!ok) return;
+
+      setShop(updateData);
+      setEditModal({ visible: false, field: '', value: '' });
+    };
+
+    await attempt();
   };
 
   const handleSaveWorkingHours = async (hours: any) => {
-    try {
-      const token = localStorage.getItem('token');
-      const response = await fetch(`${API_URL}/api/v1/shop/settings`, {
-        method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`,
-        },
-        body: JSON.stringify({ working_hours: hours }),
-      });
-      const data = await response.json();
-      if (data.success) {
-        setShop(prev => ({ ...prev, workingHours: hours }));
-        setHoursModal({ visible: false });
-        alert(t('owner.settings.hoursUpdated'));
-      }
-    } catch (error) {
-      console.error('Error updating hours:', error);
-      alert(t('owner.settings.hoursFailed'));
-    }
+    const token = localStorage.getItem('token');
+    const attempt = async () => {
+      const { ok } = await writeRequest(
+        'write.act.saveHours',
+        () =>
+          fetch(`${API_URL}/api/v1/shop/settings`, {
+            method: 'PUT',
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': `Bearer ${token}`,
+            },
+            body: JSON.stringify({ working_hours: hours }),
+          }),
+        { retry: () => attempt() }
+      );
+
+      if (!ok) return;
+
+      setShop(prev => ({ ...prev, workingHours: hours }));
+      setHoursModal({ visible: false });
+    };
+
+    await attempt();
   };
 
   const handleCredibilityRule = (field: string, title: string, value: number, label: string, unit: string = 'pts') => {
@@ -743,145 +853,183 @@ export default function OwnerSettingsPage() {
     const { field } = credibilityModal;
     const updates = { ...rules, [field]: newValue };
 
-    try {
-      const token = localStorage.getItem('token');
-      const response = await fetch(`${API_URL}/api/v1/owner/credibility/rules`, {
-        method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`,
-        },
-        body: JSON.stringify({
-          show_up_bonus: updates.showUpBonus,
-          no_show_penalty: updates.noShowPenalty,
-          streak_bonus: updates.streakBonus,
-          min_credibility: updates.minCredibility,
-          late_cancellation_penalty: updates.lateCancellationPenalty,
-          free_cancellation_threshold: updates.freeCancellationThreshold,
-        }),
-      });
-      const data = await response.json();
-      if (data.success) {
-        setRules(updates);
-        setCredibilityModal({ visible: false, field: '', title: '', value: 0, label: '', unit: 'pts' });
-        alert(t('owner.settings.rulesUpdated'));
-      }
-    } catch (error) {
-      console.error('Error updating rules:', error);
-      alert(t('owner.settings.rulesFailed'));
-    }
+    const token = localStorage.getItem('token');
+    const attempt = async () => {
+      const { ok } = await writeRequest(
+        'write.act.saveRules',
+        () =>
+          fetch(`${API_URL}/api/v1/owner/credibility/rules`, {
+            method: 'PUT',
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': `Bearer ${token}`,
+            },
+            body: JSON.stringify({
+              show_up_bonus: updates.showUpBonus,
+              no_show_penalty: updates.noShowPenalty,
+              streak_bonus: updates.streakBonus,
+              min_credibility: updates.minCredibility,
+              late_cancellation_penalty: updates.lateCancellationPenalty,
+              free_cancellation_threshold: updates.freeCancellationThreshold,
+            }),
+          }),
+        { retry: () => attempt() }
+      );
+
+      if (!ok) return;
+
+      setRules(updates);
+      setCredibilityModal({ visible: false, field: '', title: '', value: 0, label: '', unit: 'pts' });
+    };
+
+    await attempt();
   };
 
   const handleLoyaltyToggle = async (value: boolean) => {
     setLoyaltyEnabled(value);
-    try {
-      const token = localStorage.getItem('token');
-      await fetch(`${API_URL}/api/v1/shop/settings`, {
-        method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`,
-        },
-        body: JSON.stringify({ loyalty_enabled: value }),
-      });
-    } catch (error) {
-      console.error('Error toggling loyalty:', error);
-    }
+    const token = localStorage.getItem('token');
+    // The retry re-runs the whole toggle so the optimistic switch and the
+    // server agree again once it lands.
+    const attempt = async () => {
+      const { ok } = await writeRequest(
+        'write.act.saveLoyalty',
+        () =>
+          fetch(`${API_URL}/api/v1/shop/settings`, {
+            method: 'PUT',
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': `Bearer ${token}`,
+            },
+            body: JSON.stringify({ loyalty_enabled: value }),
+          }),
+        // The switch has already moved, so a "Saved" card would be noise — but
+        // a failure still speaks, and the switch goes back to where it was.
+        { silentSuccess: true, retry: () => attempt() }
+      );
+
+      // Never leave the switch claiming a setting the server doesn't have.
+      if (!ok) setLoyaltyEnabled(!value);
+    };
+
+    await attempt();
   };
 
-  const handleCreateReward = async (data: any) => {
+  const handleCreateReward = async (payload: any) => {
     setRewardLoading(true);
-    try {
-      const token = localStorage.getItem('token');
-      const response = await fetch(`${API_URL}/api/v1/loyalty/rewards`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`,
-        },
-        body: JSON.stringify(data),
-      });
-      const result = await response.json();
-      if (result.success) {
-        setRewards(prev => [...prev, result.data]);
-        setRewardModalVisible(false);
-        setEditingReward(null);
-        alert(t('owner.settings.rewardCreated'));
-      }
-    } catch (error) {
-      console.error('Error creating reward:', error);
-      alert(t('owner.settings.rewardCreateFailed'));
-    } finally {
+    const token = localStorage.getItem('token');
+    // The retry re-runs the whole action (including the list update and the
+    // dialog close), not just the request.
+    const attempt = async () => {
+      const { ok, data: result } = await writeRequest(
+        'write.act.createReward',
+        () =>
+          fetch(`${API_URL}/api/v1/loyalty/rewards`, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': `Bearer ${token}`,
+            },
+            body: JSON.stringify(payload),
+          }),
+        { retry: () => attempt() }
+      );
+
       setRewardLoading(false);
-    }
+      // A refused creation must not add a row or close the dialog: without
+      // this, `result.data` is the error body and the list gains a phantom
+      // reward while the modal reports success-by-closing.
+      if (!ok) return;
+
+      setRewards(prev => [...prev, result.data]);
+      setRewardModalVisible(false);
+      setEditingReward(null);
+    };
+
+    await attempt();
   };
 
-  const handleUpdateReward = async (data: any) => {
+  const handleUpdateReward = async (payload: any) => {
     setRewardLoading(true);
-    try {
-      const token = localStorage.getItem('token');
-      const response = await fetch(`${API_URL}/api/v1/loyalty/rewards/${editingReward?.id}`, {
-        method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`,
-        },
-        body: JSON.stringify(data),
-      });
-      const result = await response.json();
-      if (result.success) {
-        setRewards(prev => prev.map((r: any) => r.id === editingReward?.id ? result.data : r));
-        setRewardModalVisible(false);
-        setEditingReward(null);
-        alert(t('owner.settings.rewardUpdated'));
-      }
-    } catch (error) {
-      console.error('Error updating reward:', error);
-      alert(t('owner.settings.rewardUpdateFailed'));
-    } finally {
+    const token = localStorage.getItem('token');
+    const attempt = async () => {
+      const { ok, data: result } = await writeRequest(
+        'write.act.updateReward',
+        () =>
+          fetch(`${API_URL}/api/v1/loyalty/rewards/${editingReward?.id}`, {
+            method: 'PUT',
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': `Bearer ${token}`,
+            },
+            body: JSON.stringify(payload),
+          }),
+        { retry: () => attempt() }
+      );
+
       setRewardLoading(false);
-    }
+      if (!ok) return;
+
+      setRewards(prev => prev.map((r: any) => r.id === editingReward?.id ? result.data : r));
+      setRewardModalVisible(false);
+      setEditingReward(null);
+    };
+
+    await attempt();
   };
 
   const handleDeleteReward = async (id: string) => {
     if (!confirm(t('owner.settings.deleteRewardConfirm'))) return;
-    try {
-      const token = localStorage.getItem('token');
-      await fetch(`${API_URL}/api/v1/loyalty/rewards/${id}`, {
-        method: 'DELETE',
-        headers: { 'Authorization': `Bearer ${token}` },
-      });
+    const token = localStorage.getItem('token');
+    const attempt = async () => {
+      const { ok } = await writeRequest(
+        'write.act.deleteReward',
+        () =>
+          fetch(`${API_URL}/api/v1/loyalty/rewards/${id}`, {
+            method: 'DELETE',
+            headers: { 'Authorization': `Bearer ${token}` },
+          }),
+        { retry: () => attempt() }
+      );
+
+      // This used to ignore the response entirely and announce success even
+      // when the server had stored nothing — the reward stayed in the database
+      // while the list claimed it was gone.
+      if (!ok) return;
+
       setRewards(prev => prev.filter((r: any) => r.id !== id));
       setRewardModalVisible(false);
       setEditingReward(null);
-      alert(t('owner.settings.rewardDeleted'));
-    } catch (error) {
-      console.error('Error deleting reward:', error);
-      alert(t('owner.settings.rewardDeleteFailed'));
-    }
+    };
+
+    await attempt();
   };
 
   const handleToggleReward = async (reward: LoyaltyReward) => {
     const newStatus = !reward.is_active;
-    try {
-      const token = localStorage.getItem('token');
-      const response = await fetch(`${API_URL}/api/v1/loyalty/rewards/${reward.id}`, {
-        method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`,
-        },
-        body: JSON.stringify({ is_active: newStatus }),
-      });
-      const result = await response.json();
-      if (result.success) {
-        setRewards(prev => prev.map((r: any) =>
-          r.id === reward.id ? { ...r, is_active: newStatus } : r
-        ));
-      }
-    } catch (error) {
-      console.error('Error toggling reward:', error);
-    }
+    const token = localStorage.getItem('token');
+    const attempt = async () => {
+      const { ok } = await writeRequest(
+        'write.act.updateReward',
+        () =>
+          fetch(`${API_URL}/api/v1/loyalty/rewards/${reward.id}`, {
+            method: 'PUT',
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': `Bearer ${token}`,
+            },
+            body: JSON.stringify({ is_active: newStatus }),
+          }),
+        { silentSuccess: true, retry: () => attempt() }
+      );
+
+      if (!ok) return;
+
+      setRewards(prev => prev.map((r: any) =>
+        r.id === reward.id ? { ...r, is_active: newStatus } : r
+      ));
+    };
+
+    await attempt();
   };
 
   if (loading) {
@@ -1026,47 +1174,10 @@ export default function OwnerSettingsPage() {
           />
           <SettingsItem
             icon={IconTrash}
-            label={t('owner.settings.deleteAccount')}
+            label={t('owner.settings.requestDeletion')}
+            desc={t('owner.settings.requestDeletionDesc')}
             danger
-            onClick={async () => {
-              if (confirm(t('owner.settings.deleteAccountConfirm1'))) {
-                try {
-                  const token = localStorage.getItem('token');
-                  const user = JSON.parse(localStorage.getItem('user') || '{}');
-
-                  if (!user.id) {
-                    alert(t('owner.settings.userNotFound'));
-                    return;
-                  }
-
-                  if (!confirm(t('owner.settings.deleteAccountConfirm2'))) {
-                    return;
-                  }
-
-                  const response = await fetch(`${API_URL}/api/v1/users/${user.id}`, {
-                    method: 'DELETE',
-                    headers: {
-                      'Authorization': `Bearer ${token}`,
-                    },
-                  });
-
-                  const data = await response.json();
-
-                  if (data.success) {
-                    alert(t('owner.settings.accountDeleted'));
-                    localStorage.removeItem('token');
-                    localStorage.removeItem('user');
-                    localStorage.removeItem('rememberMe');
-                    router.push('/');
-                  } else {
-                    alert(translateApiError(t, data, 'owner.settings.deleteAccountError'));
-                  }
-                } catch (error) {
-                  console.error('Error deleting account:', error);
-                  alert(t('owner.settings.deleteFailed'));
-                }
-              }
-            }}
+            onClick={() => setDeleteRequestVisible(true)}
           />
         </div>
       </SettingsSection>
@@ -1097,6 +1208,12 @@ export default function OwnerSettingsPage() {
         value={credibilityModal.value}
         label={credibilityModal.label}
         unit={credibilityModal.unit}
+      />
+
+      <DeleteRequestModal
+        visible={deleteRequestVisible}
+        onClose={() => setDeleteRequestVisible(false)}
+        accountEmail={owner?.email || ''}
       />
 
       <LoyaltyRewardModal

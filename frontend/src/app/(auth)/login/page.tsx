@@ -9,6 +9,7 @@ import { useRouter } from 'next/navigation';
 import LanguageSwitcher from '@/components/LanguageSwitcher';
 import { useI18n } from '@/lib/i18n';
 import { BRAND } from '@/lib/brand';
+import { reportError } from '@/lib/errorLogger';
 import {
   IconScissors,
   IconMail,
@@ -51,8 +52,6 @@ export default function LoginPage() {
     setLoading(true);
 
     try {
-      console.log('📤 Sending login request:', { email });
-
       const response = await fetch(`${API_URL}/api/v1/auth/login`, {
         method: 'POST',
         headers: {
@@ -64,14 +63,7 @@ export default function LoginPage() {
         }),
       });
 
-      console.log('🔴 Response status:', response.status);
-
       const data = await response.json();
-      console.log('🔴 FULL RESPONSE:', JSON.stringify(data, null, 2));
-      console.log('🔴 data.success:', data.success);
-      console.log('🔴 data.errorCode:', data.errorCode);
-      console.log('🔴 data.error:', data.error);
-      console.log('🔴 data.message:', data.message);
 
       if (data.success) {
         const { user, token } = data.data;
@@ -81,8 +73,6 @@ export default function LoginPage() {
         // Remember me → session survives closing the app.
         // Unchecked → session is cleared on the next app launch (SessionGuard).
         localStorage.setItem('rememberMe', rememberMe ? '1' : '0');
-
-        console.log('✅ Login successful:', user.name);
 
         if (user.role === 'client') {
           router.push('/client/dashboard');
@@ -94,65 +84,56 @@ export default function LoginPage() {
           router.push('/');
         }
       } else {
+        // Prefer the API's errorCode, which is already an i18n key; otherwise
+        // fall back to matching its message. Anything unrecognised is reported
+        // as bad credentials, which is the honest default here.
         const errorMsg = data.error || data.message || '';
         const errorCode = data.errorCode;
 
-        console.log('🔴 errorMsg:', errorMsg);
-        console.log('🔴 errorCode:', errorCode);
-
         let finalError = t('auth.invalidCreds');
 
-        // ✅ Try to translate using errorCode first
         if (errorCode) {
           const translated = t(errorCode);
-          console.log('🔴 t(errorCode) result:', translated);
-          if (translated && translated !== errorCode) {
-            finalError = translated;
-            console.log('✅ Using translated error from errorCode');
-          }
+          if (translated && translated !== errorCode) finalError = translated;
         } else {
           const msg = errorMsg.toLowerCase();
-          console.log('🔴 Lowercase message:', msg);
-
           if (msg.includes('deactivated') || msg.includes('disabled') || msg.includes('inactive')) {
             finalError = t('auth.accountDeactivated');
-            console.log('✅ Detected deactivated account');
-          } else if (msg.includes('invalid') || msg.includes('incorrect')) {
-            finalError = t('auth.invalidCreds');
-            console.log('✅ Detected invalid credentials');
-          } else {
-            finalError = t('auth.invalidCreds');
-            console.log('⚠️ No pattern matched, using fallback');
           }
         }
 
-        console.log('🔴 FINAL ERROR SET:', finalError);
         setError(finalError);
       }
     } catch (error) {
-      console.error('Login error:', error);
-      setError(
-        'Cannot connect to server.\n\nMake sure:\n1. Server is running (node server.js)\n2. Using correct port'
-      );
+      // A thrown fetch means the API is unreachable, not that the credentials
+      // were wrong. Surface it to the Errors dashboard — the app's monitor
+      // captures uncaught errors but not console output, so a plain
+      // console.error here would leave the owner with no visible signal.
+      void reportError(error instanceof Error ? error : new Error('Login request failed'), {
+        severity: 'error',
+      });
+      setError(t('auth.serverError'));
     }
 
     setLoading(false);
   };
 
   return (
-    <div className="min-h-dvh flex bg-gray-50 dark:bg-gray-950 relative">
+    <div className="cool-portal min-h-dvh flex bg-gray-50 dark:bg-gray-950 relative">
       <div className="absolute top-4 end-4 z-50">
         <LanguageSwitcher />
       </div>
       {/* ---------- LEFT BRAND PANEL ---------- */}
-      <div className="hidden lg:flex w-[45%] relative overflow-hidden bg-gradient-to-br from-gray-950 via-gray-900 to-gray-950 text-white flex-col justify-between p-12">
-        <div className="absolute inset-0 pointer-events-none">
-          <div className="absolute -top-24 -right-24 w-96 h-96 rounded-full bg-gold-500/20 blur-3xl" />
-          <div className="absolute bottom-0 -left-16 w-80 h-80 rounded-full bg-gold-600/10 blur-3xl" />
+      <div className="panel-deep hidden lg:flex w-[45%] relative overflow-hidden text-white flex-col justify-between p-12">
+        {/* The same drifting backdrop as the landing hero. */}
+        <div className="aurora" aria-hidden="true">
+          <span />
+          <span />
+          <span />
         </div>
 
         <Link href="/" className="relative flex items-center gap-2.5">
-          <span className="w-9 h-9 rounded-xl bg-gradient-to-br from-gold-400 to-gold-600 flex items-center justify-center shadow-lg">
+          <span className="brand-mark w-9 h-9 rounded-xl bg-gradient-to-br from-gold-400 to-gold-600 flex items-center justify-center shadow-lg">
             <IconScissors width={17} height={17} />
           </span>
           <span className="font-[var(--font-display)] text-2xl font-bold tracking-tight">
@@ -196,7 +177,7 @@ export default function LoginPage() {
         <div className="w-full max-w-md animate-fade-up">
           {/* Mobile brand */}
           <div className="lg:hidden flex items-center justify-center gap-2.5 mb-8">
-            <span className="w-9 h-9 rounded-xl bg-gradient-to-br from-gold-500 to-gold-700 flex items-center justify-center text-white">
+            <span className="brand-mark w-9 h-9 rounded-xl bg-gradient-to-br from-gold-500 to-gold-700 flex items-center justify-center text-white">
               <IconScissors width={17} height={17} />
             </span>
             <span className="font-[var(--font-display)] text-2xl font-bold text-gray-900 dark:text-gray-100">

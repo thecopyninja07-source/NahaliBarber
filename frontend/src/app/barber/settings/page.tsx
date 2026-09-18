@@ -7,9 +7,9 @@ import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { useTheme } from '@/lib/theme';
 import { useI18n } from '@/lib/i18n';
-import { translateApiError } from '@/lib/translateError';
 import AvatarUpload from '@/components/AvatarUpload';
 import { fetchWithRetry } from '@/lib/fetchWithRetry';
+import { writeRequest } from '@/lib/writeFeedback';
 import {
   IconUser,
   IconLock,
@@ -269,42 +269,60 @@ export default function BarberSettingsPage() {
 
   const saveProfile = async () => {
     if (!name.trim()) { setToast({ title: t('common.error'), message: t('profile.nameRequired'), ok: false }); return; }
-    setSavingProfile(true);
-    try {
-      const res = await fetch(`${API_URL}/api/v1/auth/profile`, {
-        method: 'PUT',
-        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name: name.trim(), phone: phone.trim() }),
-      });
-      const data = await res.json();
-      if (data.success) {
-        const stored = JSON.parse(localStorage.getItem('user') || '{}');
-        stored.name = name.trim(); stored.phone = phone.trim();
-        localStorage.setItem('user', JSON.stringify(stored));
-        setUser(data.data);
-        setToast({ title: t('common.saved'), message: t('profile.updated') });
-      } else {
-        setToast({ title: t('common.error'), message: translateApiError(t, data, 'profile.updateServerFailed'), ok: false });
-      }
-    } catch { setToast({ title: t('common.error'), message: t('profile.saveFailed'), ok: false }); }
-    finally { setSavingProfile(false); }
+    // The retry re-runs the whole save (request plus the local user cache),
+    // so a successful retry leaves the app exactly as a first-try success.
+    const attempt = async () => {
+      setSavingProfile(true);
+      const { ok, data } = await writeRequest(
+        'write.act.saveProfile',
+        () =>
+          fetch(`${API_URL}/api/v1/auth/profile`, {
+            method: 'PUT',
+            headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+            body: JSON.stringify({ name: name.trim(), phone: phone.trim() }),
+          }),
+        { silentSuccess: true, retry: () => attempt() }
+      );
+      setSavingProfile(false);
+      if (!ok) return;
+
+      const stored = JSON.parse(localStorage.getItem('user') || '{}');
+      stored.name = name.trim(); stored.phone = phone.trim();
+      localStorage.setItem('user', JSON.stringify(stored));
+      setUser(data.data);
+      setToast({ title: t('common.saved'), message: t('profile.updated') });
+    };
+
+    await attempt();
   };
 
   const changePassword = async () => {
     if (!currentPassword || !newPassword) { setToast({ title: t('common.error'), message: t('profile.fillPasswords'), ok: false }); return; }
     if (newPassword.length < 6) { setToast({ title: t('common.error'), message: t('profile.passwordTooShort'), ok: false }); return; }
-    setSavingPassword(true);
-    try {
-      const res = await fetch(`${API_URL}/api/v1/auth/password`, {
-        method: 'PUT',
-        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ currentPassword, newPassword }),
-      });
-      const data = await res.json();
-      if (data.success) { setCurrentPassword(''); setNewPassword(''); setToast({ title: t('toast.passwordChanged'), message: t('profile.passwordChanged') }); }
-      else { setToast({ title: t('common.error'), message: translateApiError(t, data, 'profile.changeServerFailed'), ok: false }); }
-    } catch { setToast({ title: t('common.error'), message: t('profile.changeFailed'), ok: false }); }
-    finally { setSavingPassword(false); }
+    // A wrong current password comes back as a 400, which the notice now
+    // translates to "Current password is incorrect" instead of the generic
+    // "couldn't reach the server" the old catch-all fell back to.
+    const attempt = async () => {
+      setSavingPassword(true);
+      const { ok } = await writeRequest(
+        'write.act.changePassword',
+        () =>
+          fetch(`${API_URL}/api/v1/auth/password`, {
+            method: 'PUT',
+            headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+            body: JSON.stringify({ currentPassword, newPassword }),
+          }),
+        { silentSuccess: true, retry: () => attempt() }
+      );
+      setSavingPassword(false);
+      if (!ok) return;
+
+      setCurrentPassword('');
+      setNewPassword('');
+      setToast({ title: t('toast.passwordChanged'), message: t('profile.passwordChanged') });
+    };
+
+    await attempt();
   };
 
   const openNewService = () => { setEditingService(null); setSvcName(''); setSvcDesc(''); setSvcPrice(''); setSvcDuration('30'); setServiceModal(true); };
@@ -312,49 +330,74 @@ export default function BarberSettingsPage() {
 
   const saveService = async () => {
     if (!svcName.trim() || !svcPrice || !svcDuration) { setToast({ title: t('common.error'), message: t('barber.settings.serviceFieldsRequired'), ok: false }); return; }
-    setSavingService(true);
-    try {
+    const attempt = async () => {
+      setSavingService(true);
       const body = { name: svcName.trim(), description: svcDesc.trim(), price: parseFloat(svcPrice), duration_minutes: parseInt(svcDuration) };
-      const res = await fetchWithRetry(
-        editingService ? `${API_URL}/api/v1/services/${editingService.id}` : `${API_URL}/api/v1/services`,
-        { method: editingService ? 'PUT' : 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify(body) }
+      const { ok } = await writeRequest(
+        'write.act.saveService',
+        () =>
+          fetchWithRetry(
+            editingService ? `${API_URL}/api/v1/services/${editingService.id}` : `${API_URL}/api/v1/services`,
+            { method: editingService ? 'PUT' : 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify(body) }
+          ),
+        { silentSuccess: true, retry: () => attempt() }
       );
-      const data = await res.json();
-      if (data.success) {
-        setServiceModal(false);
-        const svcRes = await fetchWithRetry(`${API_URL}/api/v1/services/barber/${user.id}`, { headers: { Authorization: `Bearer ${token}` } });
-        const svcData = await svcRes.json();
-        if (svcData.success) setServices(svcData.data || []);
-        setToast({ title: editingService ? t('barber.settings.serviceUpdated') : t('barber.settings.serviceCreated'), message: t('common.saved') });
-      } else { setToast({ title: t('common.error'), message: translateApiError(t, data, 'barber.settings.serviceServerFailed'), ok: false }); }
-    } catch { setToast({ title: t('common.error'), message: t('barber.settings.serviceSaveFailed'), ok: false }); }
-    finally { setSavingService(false); }
+      if (!ok) { setSavingService(false); return; }
+
+      setServiceModal(false);
+      const svcRes = await fetchWithRetry(`${API_URL}/api/v1/services/barber/${user.id}`, { headers: { Authorization: `Bearer ${token}` } });
+      const svcData = await svcRes.json();
+      if (svcData.success) setServices(svcData.data || []);
+      setSavingService(false);
+      setToast({ title: editingService ? t('barber.settings.serviceUpdated') : t('barber.settings.serviceCreated'), message: t('common.saved') });
+    };
+
+    await attempt();
   };
 
   const deleteService = async (svc: any) => {
     if (!confirm(t('barber.settings.deleteServiceConfirm', { name: svc.name }))) return;
-    try {
-      const res = await fetchWithRetry(`${API_URL}/api/v1/services/${svc.id}`, { method: 'DELETE', headers: { Authorization: `Bearer ${token}` } });
-      const data = await res.json();
-      if (data.success) { setServices((prev) => prev.filter((s) => s.id !== svc.id)); setToast({ title: t('toast.deleted'), message: t('barber.settings.serviceRemoved') }); }
-    } catch { console.error('Delete service error'); }
+
+    const attempt = async () => {
+      const { ok } = await writeRequest(
+        'write.act.deleteService',
+        () =>
+          fetchWithRetry(`${API_URL}/api/v1/services/${svc.id}`, { method: 'DELETE', headers: { Authorization: `Bearer ${token}` } }),
+        { silentSuccess: true, retry: () => attempt() }
+      );
+
+      // A failed delete used to vanish into the console entirely.
+      if (!ok) return;
+
+      setServices((prev) => prev.filter((s) => s.id !== svc.id));
+      setToast({ title: t('toast.deleted'), message: t('barber.settings.serviceRemoved') });
+    };
+
+    await attempt();
   };
 
   const updateDay = (index: number, patch: any) => { setAvailability((prev) => prev.map((d, i) => (i === index ? { ...d, ...patch } : d))); };
 
   const saveAvailability = async () => {
-    setSavingAvailability(true);
-    try {
-      const res = await fetch(`${API_URL}/api/v1/barbers/availability`, {
-        method: 'PUT',
-        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ availability: availability.map((d) => ({ day_of_week: d.day_of_week, is_working: d.is_working, start_time: d.start_time, end_time: d.end_time, break_start: d.break_start || null, break_end: d.break_end || null })) }),
-      });
-      const data = await res.json();
-      if (data.success) { setToast({ title: t('toast.availabilitySaved'), message: t('barber.settings.availabilitySaved') }); }
-      else { setToast({ title: t('common.error'), message: translateApiError(t, data, 'barber.settings.availabilitySaveFailed'), ok: false }); }
-    } catch { setToast({ title: t('common.error'), message: t('barber.settings.availabilityFailed'), ok: false }); }
-    finally { setSavingAvailability(false); }
+    const attempt = async () => {
+      setSavingAvailability(true);
+      const { ok } = await writeRequest(
+        'write.act.saveAvailability',
+        () =>
+          fetch(`${API_URL}/api/v1/barbers/availability`, {
+            method: 'PUT',
+            headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+            body: JSON.stringify({ availability: availability.map((d) => ({ day_of_week: d.day_of_week, is_working: d.is_working, start_time: d.start_time, end_time: d.end_time, break_start: d.break_start || null, break_end: d.break_end || null })) }),
+          }),
+        { silentSuccess: true, retry: () => attempt() }
+      );
+      setSavingAvailability(false);
+      if (!ok) return;
+
+      setToast({ title: t('toast.availabilitySaved'), message: t('barber.settings.availabilitySaved') });
+    };
+
+    await attempt();
   };
 
   const getDayName = (index: number) => {

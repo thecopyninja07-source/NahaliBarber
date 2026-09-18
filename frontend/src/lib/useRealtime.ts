@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef } from 'react';
+import { registerChromeRefresher } from './apiStatus';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000';
 
@@ -9,6 +10,13 @@ interface RealtimeOptions {
   pollMs?: number | null;
   /** Also refresh when the tab regains focus (default true). */
   onFocus?: boolean;
+  /**
+   * True for shared chrome that lives outside the page subtree (the shell's
+   * unread badge): it is refreshed on retry, because re-mounting the page
+   * cannot reach it. Page data layers should leave this false — the page is
+   * re-mounted wholesale on retry, so a second refresh would double requests.
+   */
+  chrome?: boolean;
 }
 
 // ────────────────────────────────────────────────────────────────────────────
@@ -158,6 +166,14 @@ export function useRealtime(
       busyRef.current = false;
     });
   };
+
+  // 0) Chrome widgets publish their refetch so a retry can refresh them —
+  //    pages recover by being re-mounted, so they do not register here.
+  const chrome = options.chrome === true;
+  useEffect(() => {
+    if (!chrome) return;
+    return registerChromeRefresher(() => fireRef.current());
+  }, [chrome]);
 
   // 1) SSE push — the instant the server says data changed
   useEffect(() => {

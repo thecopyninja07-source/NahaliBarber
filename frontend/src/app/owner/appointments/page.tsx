@@ -22,8 +22,17 @@ import {
 } from '@/components/icons';
 import { localTodayStr } from '@/lib/dates';
 import { fetchWithRetry } from '@/lib/fetchWithRetry';
+import { writeRequest } from '@/lib/writeFeedback';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000';
+
+// Name the action in the failure notice — "couldn't complete" is actionable,
+// "something went wrong" is not.
+const STATUS_ACTION: Record<string, string> = {
+  completed: 'write.act.complete',
+  cancelled: 'write.act.cancel',
+  no_show: 'write.act.noShow',
+};
 
 interface Appointment {
   id: string;
@@ -852,30 +861,39 @@ export default function OwnerAppointmentsPage() {
   const handleStatusUpdate = async (newStatus: string) => {
     if (!selectedAppointment) return;
 
-    try {
-      const token = localStorage.getItem('token');
-      if (!token) return;
+    const token = localStorage.getItem('token');
+    if (!token) return;
 
-      const response = await fetch(`${API_URL}/api/v1/appointments/${selectedAppointment.id}/status`, {
-        method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`,
-        },
-        body: JSON.stringify({ status: newStatus }),
-      });
+    // Captured because a retry runs after the dialog state may have changed.
+    const appointment = selectedAppointment;
+    const attempt = async () => {
+      const { ok } = await writeRequest(
+        STATUS_ACTION[newStatus] ?? 'write.act.updateStatus',
+        () =>
+          fetch(`${API_URL}/api/v1/appointments/${appointment.id}/status`, {
+            method: 'PUT',
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': `Bearer ${token}`,
+            },
+            body: JSON.stringify({ status: newStatus }),
+          }),
+        // The list refetches on success, so the change is visible on its own.
+        { silentSuccess: true, retry: () => attempt() }
+      );
 
-      const data = await response.json();
-      if (data.success) {
-        setAppointments([]);
-        setPage(1);
-        await fetchAppointments(1, false);
-      }
-    } catch (error) {
-      console.error('Error updating status:', error);
-    }
-    setStatusModalVisible(false);
-    setSelectedAppointment(null);
+      // The dialog used to close either way, so a refused change looked exactly
+      // like a successful one. Now it stays open until the status really moved.
+      if (!ok) return;
+
+      setStatusModalVisible(false);
+      setSelectedAppointment(null);
+      setAppointments([]);
+      setPage(1);
+      await fetchAppointments(1, false);
+    };
+
+    await attempt();
   };
 
   // ============================================

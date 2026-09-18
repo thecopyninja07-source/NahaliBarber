@@ -10,8 +10,12 @@ import PushNotificationManager from '@/components/PushNotificationManager';
 import LanguageSwitcher from '@/components/LanguageSwitcher';
 import ThemeToggle from '@/components/ThemeToggle';
 import InstallAppButton from '@/components/InstallAppButton';
+import ApiStatusBar from '@/components/ApiStatusBar';
+import ApiErrorState from '@/components/ApiErrorState';
+import WriteFeedback from '@/components/WriteFeedback';
 import { useI18n } from '@/lib/i18n';
 import { useRealtime } from '@/lib/useRealtime';
+import { useApiStatus } from '@/lib/apiStatus';
 import { BRAND } from '@/lib/brand';
 import {
   IconScissors,
@@ -50,6 +54,9 @@ export default function PortalShell({ role, roleLabel, navItems, accent, classNa
   const pathname = usePathname();
   const router = useRouter();
   const { t, locale } = useI18n();
+  // Shared API health: draws the warning banner, and replaces a page that
+  // loaded nothing with an explanation instead of a screen of zeros.
+  const api = useApiStatus();
 
   const navLabel = (item: NavItem) => (item.labelKey ? t(item.labelKey) : item.label);
   const roleT = role === 'barber' ? t('auth.barber') : role === 'owner' ? t('auth.owner') : t('auth.client');
@@ -114,7 +121,9 @@ export default function PortalShell({ role, roleLabel, navItems, accent, classNa
       } catch {}
       refreshUnread();
     },
-    { pollMs: 0 }
+    // `chrome`: this refreshes the shell's own badge, which lives outside the
+    // page subtree and so is not touched when a retry re-mounts the page.
+    { pollMs: 0, chrome: true }
   );
 
   const unreadBadge = (item: NavItem) => {
@@ -339,9 +348,22 @@ export default function PortalShell({ role, roleLabel, navItems, accent, classNa
         </div>
 
         <main className="max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-5 md:py-6 pb-28 md:pb-6 flex-1">
-          {children}
+          <ApiStatusBar />
+          {api.blocked && <ApiErrorState />}          {/* The page stays MOUNTED while blocked — only hidden. Unmounting it
+              would tear down its data layer, leaving nothing able to refetch
+              and recover. `contents` keeps the wrapper layout-transparent;
+              the key lets a retry re-mount pages that can't refetch by
+              themselves. */}
+          <div
+            key={api.retryToken}
+            className={api.blocked ? 'hidden' : 'contents'}
+          >
+            {children}
+          </div>
           <PushNotificationManager />
         </main>
+
+        <WriteFeedback />
 
         {mobileTabBar}
       </div>
@@ -499,7 +521,15 @@ export default function PortalShell({ role, roleLabel, navItems, accent, classNa
               header behaves (`pb-36` clears the fixed tab bar).
               Desktop: the scroll container of the `h-dvh` column. */}
           <main className="px-4 pt-4 pb-36 overscroll-contain md:flex-1 md:overflow-y-auto md:p-6">
-            {children}
+            <ApiStatusBar />
+            {api.blocked && <ApiErrorState />}            {/* See the client branch above: kept mounted (hidden) so it can
+                heal itself, and keyed so a retry can re-mount it. */}
+            <div
+              key={api.retryToken}
+              className={api.blocked ? 'hidden' : 'contents'}
+            >
+              {children}
+            </div>
           </main>
         </div>
       </div>
@@ -507,6 +537,10 @@ export default function PortalShell({ role, roleLabel, navItems, accent, classNa
       {/* Single bell instance for owner/barber — fixed position, so it can
           live outside both the desktop and mobile scroll containers. */}
       <PushNotificationManager />
+
+      {/* Write results are fixed-position and shared, so one instance covers
+          both the desktop scroll container and the mobile document scroll. */}
+      <WriteFeedback />
 
       {mobileTabBar}
     </div>

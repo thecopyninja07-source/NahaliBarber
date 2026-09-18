@@ -47,6 +47,11 @@ export const BRAND = {
   postalCode: "0000",
   phone: "+216 XX XXX XXX",
   email: "contact@newshop.com",
+  // Who the shop owner emails to have their ACCOUNT closed — put YOUR address
+  // here when you deploy for a client. Owner accounts can't be deleted from the
+  // console (the API refuses it by design, since the owner account holds all the
+  // shop's data), so the console offers an account-deletion REQUEST instead.
+  supportEmail: "you@youragency.com",
   keywords: ["keyword1", "keyword2", ...],
   services: ["Haircut", "Beard trim", "Shave"],
   social: { facebook: "", instagram: "" },
@@ -54,6 +59,11 @@ export const BRAND = {
 ```
 
 Everything updates automatically: landing page, login, register, sidebar, SEO, manifest, all 3 languages.
+
+> **`supportEmail` matters.** The owner console's Danger Zone has a
+> "Request account deletion" action that opens a prefilled email to this
+> address. If it's left as the shop's own address, the owner ends up emailing
+> themselves — set it to the deployer's address.
 
 ### Step 2: Replace icons
 Replace these files in `frontend/public/`:

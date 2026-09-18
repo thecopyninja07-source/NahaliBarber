@@ -13,6 +13,7 @@
  * @param options   Retry config override
  */
 import { enqueue, isOnline } from './offlineQueue';
+import { reportApiFailure, reportApiReachable } from './apiStatus';
 
 export async function fetchWithRetry(
   url: string,
@@ -31,10 +32,26 @@ export async function fetchWithRetry(
 
       const res = await fetch(url, init);
 
+      // Rate limited: the app itself is fine, the client is over budget for
+      // this window. Report it so the UI can explain the freeze instead of
+      // rendering zeros as if the data were real.
+      if (res.status === 429) {
+        reportApiFailure('throttled', { retryAfterMs: throttleResetMs(res) });
+        return res;
+      }
+
       // Retry on 5xx (server errors that may self-heal)
       if (res.status >= 500 && attempt < retries) {
         await sleep(backoff(attempt, baseDelayMs, maxDelayMs));
         continue;
+      }
+
+      // Out of retries. Any response still proves the server is reachable —
+      // a 401/404 is a working API, not an outage.
+      if (res.status >= 500) {
+        reportApiFailure('server');
+      } else {
+        reportApiReachable({ loaded: res.ok });
       }
 
       return res; // success or 4xx (don't retry client errors)
@@ -46,6 +63,7 @@ export async function fetchWithRetry(
         // If we're offline, don't waste time retrying — queue for later
         if (!isOnline()) {
           enqueue(url, init);
+          reportApiFailure('offline');
           throw lastError;
         }
         await sleep(backoff(attempt, baseDelayMs, maxDelayMs));
@@ -59,7 +77,24 @@ export async function fetchWithRetry(
     enqueue(url, init);
   }
 
+  // Give up loudly: this is what used to be a silent `console.error` in each
+  // page while the page happily rendered empty data.
+  reportApiFailure(isOnline() ? 'unreachable' : 'offline');
+
   throw lastError;
+}
+
+/**
+ * Seconds until the rate-limit window resets, if the browser lets us read it.
+ * Cross-origin responses only expose non-safelisted headers when the server
+ * opts in via Access-Control-Expose-Headers; when we can't read it we return
+ * null and the UI falls back to a sensible default window.
+ */
+function throttleResetMs(res: Response): number | null {
+  const raw = res.headers.get('Retry-After') ?? res.headers.get('RateLimit-Reset');
+  if (!raw) return null;
+  const seconds = Number(raw);
+  return Number.isFinite(seconds) && seconds >= 0 ? seconds * 1000 : null;
 }
 
 /** Exponential backoff with jitter: base * 2^attempt + random jitter */

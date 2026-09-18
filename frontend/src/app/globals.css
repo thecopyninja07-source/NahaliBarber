@@ -343,6 +343,7 @@ html {
   transition-property:
     background-color, border-color, color, fill, stroke, box-shadow, opacity,
     --glow, --skeleton-base, --skeleton-shine,
+    --aurora-1, --aurora-2, --aurora-3, --sheen,
     --tint-console-a, --tint-console-b,
     --color-gold-50, --color-gold-100, --color-gold-200, --color-gold-300, --color-gold-400,
     --color-gold-500, --color-gold-600, --color-gold-700, --color-gold-800, --color-gold-900,
@@ -793,6 +794,313 @@ img, svg, video, canvas, audio, iframe, embed, object {
 }
 
 /* ============================================================
+   HERO STAGE — the landing hero runs the owner console's identity
+   (deep navy + cool blue ramp) in BOTH themes, so the marketing
+   page and the console read as one product.
+
+   Same trick as `.owner-portal`: the project remaps `blue-*` to the
+   brand ramp globally, so the stage restores real blues for its
+   subtree. The aurora/sheen/wordmark tokens are re-declared here too,
+   which is what tints every animated layer to the console palette.
+   ============================================================ */
+.hero-stage {
+  color-scheme: dark;
+  color: #f5f3ef;
+  background:
+    radial-gradient(1100px 520px at 50% -10%, rgb(37 99 235 / 0.16), transparent 60%),
+    linear-gradient(160deg, #111728 0%, #0b101c 55%, #0d1322 100%);
+
+  /* Real blues for this subtree (global `blue-*` is gold). */
+  --color-blue-50:  #eff6ff;
+  --color-blue-100: #dbeafe;
+  --color-blue-200: #bfdbfe;
+  --color-blue-300: #93c5fd;
+  --color-blue-400: #60a5fa;
+  --color-blue-500: #3b82f6;
+  --color-blue-600: #2563eb;
+  --color-blue-700: #1d4ed8;
+  --color-blue-800: #1e40af;
+  --color-blue-900: #1e3a8a;
+
+  /* Console-blue aurora, with one whisper of brass to stay on-brand. */
+  --aurora-1: rgb(37 99 235 / 0.34);
+  --aurora-2: rgb(96 165 250 / 0.26);
+  --aurora-3: rgb(212 184 94 / 0.14);
+  --sheen: rgb(255 255 255 / 0.07);
+
+  /* Wordmark: the console's pastel-blue ramp (as on `.owner-portal`). */
+  --wordmark-1: #6ea6f0;
+  --wordmark-2: #93c5fd;
+  --wordmark-3: #bfdbfe;
+}
+
+/* Primary actions on the stage use the console gradient. */
+.hero-stage .btn-primary {
+  background-image: var(--grad-primary);
+  box-shadow: var(--shadow-primary);
+}
+.hero-stage .btn-primary:hover {
+  background-image: linear-gradient(135deg, #60a5fa, #3b82f6);
+}
+
+/* Secondary becomes a glass chip that reads on navy in both themes. */
+.hero-stage .btn-secondary {
+  background-color: rgb(255 255 255 / 0.06);
+  color: #e2e8f0;
+  border-color: rgb(148 163 184 / 0.25);
+  backdrop-filter: blur(6px);
+}
+.hero-stage .btn-secondary:hover {
+  background-color: rgb(255 255 255 / 0.12);
+  border-color: rgb(148 163 184 / 0.45);
+  color: #ffffff;
+}
+
+/* The floating card gets a deep console shadow; its own light/dark
+   theming is untouched, so no internal text needed changing. */
+.hero-stage .card {
+  box-shadow:
+    0 24px 70px -18px rgb(2 6 23 / 0.75),
+    0 0 0 1px rgb(148 163 184 / 0.08);
+  backdrop-filter: blur(8px);
+}
+
+/* ── Blueprint grid ───────────────────────────────────────
+   Two 1px line-gradients masked to a soft window over the hero.
+   The mask lives on the wrapper; only the inner layer moves, and
+   it drifts exactly one cell (56px) per loop, so the loop is seamless
+   and the fade window never jumps. */
+.grid-veil {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  -webkit-mask-image: radial-gradient(80% 70% at 50% 35%, #000 25%, transparent 78%);
+          mask-image: radial-gradient(80% 70% at 50% 35%, #000 25%, transparent 78%);
+}
+
+.grid-veil::before {
+  content: '';
+  position: absolute;
+  inset: -64px;
+  background-image:
+    linear-gradient(rgb(96 165 250 / 0.06) 1px, transparent 1px),
+    linear-gradient(90deg, rgb(96 165 250 / 0.06) 1px, transparent 1px);
+  background-size: 56px 56px;
+  animation: grid-drift 26s linear infinite;
+  will-change: transform;
+}
+
+@keyframes grid-drift {
+  to { transform: translate3d(56px, 56px, 0); }
+}
+
+/* ── Radar sweep — a hairline conic ring behind the live card.
+   The radial mask keeps only the outer 1.5px, so the conic gradient
+   reads as a rotating tick on a ring instead of a pie. */
+.radar-ring {
+  position: absolute;
+  inset: -2.75rem;
+  border-radius: 9999px;
+  pointer-events: none;
+  background: conic-gradient(
+    from 0deg,
+    rgb(96 165 250 / 0) 0deg,
+    rgb(96 165 250 / 0) 280deg,
+    rgb(96 165 250 / 0.5) 350deg,
+    rgb(191 219 254 / 0.85) 360deg
+  );
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 1.5px), #000 calc(100% - 1.5px));
+          mask: radial-gradient(farthest-side, transparent calc(100% - 1.5px), #000 calc(100% - 1.5px));
+  animation: radar-spin 26s linear infinite;
+  will-change: transform;
+}
+
+@keyframes radar-spin {
+  to { transform: rotate(360deg); }
+}
+
+/* The ring extends past the card, so it only shows where the layout
+   guarantees room around the card (lg: 21rem column). On phones it would
+   clip at the viewport edges. */
+@media (max-width: 1023px) {
+  .radar-ring { display: none; }
+}
+
+/* ── Light beam — one diagonal sweep every 12s, idle the rest of
+   the cycle (26% of the keyframe travel does the crossing). */
+.beam {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.beam::before {
+  content: '';
+  position: absolute;
+  top: -25%;
+  bottom: -25%;
+  left: -35%;
+  width: 30%;
+  background: linear-gradient(
+    100deg,
+    transparent 0%,
+    rgb(96 165 250 / 0.05) 35%,
+    rgb(191 219 254 / 0.1) 50%,
+    rgb(96 165 250 / 0.05) 65%,
+    transparent 100%
+  );
+  transform: translate3d(-120%, 0, 0) rotate(10deg);
+  animation: beam-sweep 12s ease-in-out infinite;
+  will-change: transform;
+}
+
+@keyframes beam-sweep {
+  0%   { transform: translate3d(-120%, 0, 0) rotate(10deg); }
+  26%  { transform: translate3d(620%, 0, 0) rotate(10deg); }
+  100% { transform: translate3d(620%, 0, 0) rotate(10deg); }
+}
+
+/* ── Particles — five drifting motes, one brass among the blues. */
+.hero-particles {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.hero-particles span {
+  position: absolute;
+  border-radius: 9999px;
+  background: rgb(147 197 253 / 0.55);
+  box-shadow: 0 0 12px 2px rgb(96 165 250 / 0.35);
+  animation: particle-float 9s ease-in-out infinite alternate;
+}
+
+.hero-particles span:nth-child(1) { width: 3px; height: 3px; left: 12%; top: 32%; animation-duration: 9s;  animation-delay: -2s; }
+.hero-particles span:nth-child(2) { width: 5px; height: 5px; left: 28%; top: 18%; animation-duration: 12s; animation-delay: -6s; background: rgb(212 184 94 / 0.6); box-shadow: 0 0 12px 2px rgb(212 184 94 / 0.3); }
+.hero-particles span:nth-child(3) { width: 3px; height: 3px; left: 55%; top: 60%; animation-duration: 8s;  animation-delay: -1s; }
+.hero-particles span:nth-child(4) { width: 4px; height: 4px; left: 72%; top: 26%; animation-duration: 11s; animation-delay: -4s; }
+.hero-particles span:nth-child(5) { width: 3px; height: 3px; left: 86%; top: 55%; animation-duration: 10s; animation-delay: -7s; }
+
+@keyframes particle-float {
+  from { transform: translate3d(0, -18px, 0); opacity: 0.25; }
+  to   { transform: translate3d(0, 22px, 0);  opacity: 0.85; }
+}
+
+/* ── Services marquee — one track, two identical halves; the track
+   slides exactly one half-width per loop, so the seam is invisible. */
+.marquee-strip {
+  overflow: hidden;
+  padding: 0.9rem 0;
+  border-block: 1px solid rgb(148 163 184 / 0.14);
+  background: linear-gradient(90deg, #0b101c, #111728 50%, #0b101c);
+  color: #cbd5e1;
+}
+
+.marquee-track {
+  display: flex;
+  width: max-content;
+  animation: marquee-slide 36s linear infinite;
+  will-change: transform;
+}
+
+.marquee-strip:hover .marquee-track {
+  animation-play-state: paused;
+}
+
+@keyframes marquee-slide {
+  to { transform: translate3d(-50%, 0, 0); }
+}
+
+.marquee-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.9rem;
+  padding-inline: 1.4rem;
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: #cbd5e1;
+}
+
+.marquee-item:nth-child(odd) { color: #93c5fd; }
+.marquee-item::after {
+  content: '✦';
+  font-size: 0.6rem;
+  color: #d4b85e;
+}
+
+/* ── Section accent — the bar under each section title scales in
+   with the scroll reveal. Default is visible, so with JS off (or a
+   frozen animation clock) the page simply shows it. */
+.section-accent {
+  display: block;
+  width: 64px;
+  height: 3px;
+  margin: 14px auto 0;
+  border-radius: 999px;
+  background: var(--grad-primary);
+  transform: scaleX(1);
+}
+
+.reveal-ready [data-reveal]:not(.is-revealed) .section-accent {
+  transform: scaleX(0);
+}
+
+.reveal-ready [data-reveal].is-revealed .section-accent {
+  transform: scaleX(1);
+  transition: transform 0.9s cubic-bezier(0.22, 1, 0.36, 1) 0.2s;
+}
+
+/* ── Icon tiles lift on card hover. */
+.icon-tile {
+  transition:
+    transform 0.35s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.card-hover:hover .icon-tile {
+  transform: translateY(-2px) scale(1.08) rotate(-4deg);
+  box-shadow: 0 10px 24px rgb(184 146 78 / 0.25);
+}
+
+/* ── Nav underline — grows from centre on hover. */
+.nav-underline {
+  position: relative;
+}
+
+.nav-underline::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -6px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--grad-primary);
+  transform: scaleX(0);
+  transform-origin: center;
+  transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.nav-underline:hover::after {
+  transform: scaleX(1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .grid-veil::before,
+  .beam::before,
+  .hero-particles span,
+  .radar-ring,
+  .marquee-track {
+    animation: none;
+  }
+}
+
+/* ============================================================
    BARBER PORTAL — Remap amber → emerald for all sub-pages
    (calendar, messages, settings) without touching JSX
    ============================================================ */
@@ -996,3 +1304,220 @@ img, svg, video, canvas, audio, iframe, embed, object {
    with the blue shell. Its stops now live in the `--wordmark-*` tokens on
    `.owner-portal` above, which keeps the logo on the console ramp *and* lets
    it fade with the rest of the theme. */
+
+/* ============================================================
+   PORTAL CHROME — the shell shared by the landing page and the
+   auth pages.
+
+   `.cool-portal` is only the page surface for those shells (the owner
+   console additionally carries `.owner-portal` above, which is what
+   repoints the ramp — the landing and auth pages keep the warm brand).
+
+   `.panel-deep` is deliberately navy in BOTH themes: it is a brand
+   surface, not a themed one. Using tokens here would flip it to cream in
+   light mode, which is exactly the bug that made the auth pages read as
+   washed out. It uses the same navy literals as the dark console instead.
+   ============================================================ */
+.cool-portal {
+  background-color: var(--color-gray-50);
+  color: var(--color-gray-900);
+}
+
+.panel-deep {
+  background: linear-gradient(155deg, #111728, #0b101c);
+  color: #f5f3ef;
+}
+
+/* The brass tile that holds the scissors glyph. The gradient and size come
+   from the utilities on the element itself; this is the shared glow so every
+   brand mark is lit the same way. */
+.brand-mark {
+  box-shadow: var(--shadow-gold);
+}
+
+/* Text that sits on a deep panel in either theme. */
+.text-portal {
+  color: #f5f3ef;
+}
+.text-portal-secondary {
+  color: #94a0c2;
+}
+
+/* ============================================================
+   REGISTERED MOTION TOKENS (@property)
+
+   The aurora lobes and the hover sheen are colours read from *inside* a
+   gradient, so they can only cross-fade on a theme switch if the token they
+   read is animatable — the same reason as `--glow` and the skeleton stops
+   above. Without a registered type the wash would snap while the page around
+   it faded.
+   ============================================================ */
+@property --aurora-1 { syntax: '<color>'; inherits: true; initial-value: rgb(184 146 78 / 0.22); }
+@property --aurora-2 { syntax: '<color>'; inherits: true; initial-value: rgb(96 165 250 / 0.2); }
+@property --aurora-3 { syntax: '<color>'; inherits: true; initial-value: rgb(214 190 140 / 0.28); }
+
+:root {
+  /* Aurora — warm brass washes over the cream page, with one cool lobe so the
+     blend never turns muddy. Low alpha + a heavy blur is what keeps it a
+     backdrop rather than a shape. */
+  --aurora-1: rgb(184 146 78 / 0.22);
+  --aurora-2: rgb(96 165 250 / 0.2);
+  --aurora-3: rgb(214 190 140 / 0.28);
+  /* Hover sheen — warm, because a white sweep is invisible on a white card. */
+  --sheen: rgb(184 146 78 / 0.12);
+}
+
+html.dark {
+  /* Aurora — the same orbits as a glow on navy: brass stays the brand note,
+     the blue lobes give the backdrop its depth. */
+  --aurora-1: rgb(212 184 94 / 0.2);
+  --aurora-2: rgb(59 130 246 / 0.3);
+  --aurora-3: rgb(56 189 248 / 0.16);
+  /* Hover sheen — white reads on the navy card faces. */
+  --sheen: rgb(255 255 255 / 0.06);
+}
+
+/* ============================================================
+   AURORA — the drifting backdrop behind the landing hero, the auth
+   brand panel, and the closing CTA.
+
+   Only `transform` animates. The 64px blur is the expensive part, so it is
+   rasterised once per lobe and the lobe is then moved as its own layer
+   (`translate3d` keeps it on the compositor). Animating the blur or the
+   background position instead would re-rasterise every frame.
+   ============================================================ */
+@keyframes aurora-drift {
+  from { transform: translate3d(0, 0, 0) scale(1); }
+  to   { transform: translate3d(8%, 7%, 0) scale(1.16); }
+}
+
+.aurora {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.aurora > span {
+  position: absolute;
+  display: block;
+  border-radius: 9999px;
+  filter: blur(64px);
+  will-change: transform;
+  animation: aurora-drift 22s cubic-bezier(0.45, 0, 0.55, 1) infinite alternate;
+}
+
+/* Three offset orbits. The negative delays start each lobe mid-drift, so the
+   wash is already uneven on the first frame instead of pulsing in unison. */
+.aurora > span:nth-child(1) {
+  width: 38rem;
+  height: 24rem;
+  top: -9rem;
+  inset-inline-start: 6%;
+  background: var(--aurora-1);
+}
+.aurora > span:nth-child(2) {
+  width: 26rem;
+  height: 26rem;
+  top: 1rem;
+  inset-inline-end: -5rem;
+  background: var(--aurora-2);
+  animation-duration: 28s;
+  animation-delay: -6s;
+}
+.aurora > span:nth-child(3) {
+  width: 22rem;
+  height: 22rem;
+  bottom: -9rem;
+  inset-inline-start: 30%;
+  background: var(--aurora-3);
+  animation-duration: 34s;
+  animation-delay: -15s;
+  animation-direction: alternate-reverse;
+}
+
+/* Phones get a cheaper blur: the same wash at a fraction of the raster cost. */
+@media (max-width: 640px) {
+  .aurora > span { filter: blur(38px); }
+}
+
+/* ============================================================
+   WORDMARK PAN — the brand gradient drifting through the hero
+   headline. Used sparingly, so the page never becomes a light show.
+   ============================================================ */
+@keyframes wordmark-pan {
+  from { background-position: 0% 50%; }
+  to   { background-position: 100% 50%; }
+}
+
+/* Relies on `.gradient-text` above for the gradient and the text clip; this
+   only widens the gradient and pans it. Declared after `.gradient-text` so it
+   wins on the equal-specificity `background-size`. */
+.gradient-text-pan {
+  background-size: 220% 100%;
+  animation: wordmark-pan 9s ease-in-out infinite alternate;
+}
+
+/* ============================================================
+   SCROLL REVEAL — the hidden state is opted into by `.reveal-ready`,
+   which the landing page adds to its own root only once it can prove the
+   document is rendering.
+
+   That shape matters twice: with JS off (or a frozen animation clock in a
+   background tab) the page is simply *visible* rather than stuck at opacity
+   0, and the class lands before the first paint, so content never flashes in
+   and then animates.
+   ============================================================ */
+/* The offset uses the independent `translate` property, not `transform`:
+   Tailwind's hover lifts (`hover:-translate-y-0.5`) write to `transform`, and
+   a revealed card would otherwise outrank them and lose its lift forever. */
+.reveal-ready [data-reveal] {
+  opacity: 0;
+  translate: 0 22px;
+}
+
+.reveal-ready [data-reveal].is-revealed {
+  opacity: 1;
+  translate: none;
+  transition:
+    opacity 0.7s cubic-bezier(0.22, 1, 0.36, 1) var(--reveal-delay, 0ms),
+    translate 0.7s cubic-bezier(0.22, 1, 0.36, 1) var(--reveal-delay, 0ms);
+}
+
+/* ============================================================
+   SHEEN — a light band that sweeps across a card on hover.
+   ============================================================ */
+.sheen {
+  position: relative;
+  overflow: hidden;
+}
+
+.sheen::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(105deg, transparent 34%, var(--sheen) 50%, transparent 66%);
+  transform: translateX(-140%);
+  transition: transform 0.9s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.sheen:hover::after {
+  transform: translateX(140%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .aurora > span,
+  .gradient-text-pan {
+    animation: none;
+  }
+  .reveal-ready [data-reveal],
+  .reveal-ready [data-reveal].is-revealed {
+    opacity: 1;
+    translate: none;
+    transition: none;
+  }
+  .sheen::after {
+    display: none;
+  }
+}

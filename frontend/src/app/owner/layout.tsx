@@ -28,8 +28,10 @@ export default function OwnerLayout({ children }: { children: React.ReactNode })
       role="owner"
       roleLabel="Owner"
       navItems={navItems}
-      // The owner console runs on a cool blue accent (see .owner-portal in
-      // globals.css) — the warm brand gold is reserved for client-facing pages.
+      // The console runs on a cool blue accent (see .owner-portal in
+      // globals.css) — the warm brand gold is reserved for client-facing
+      // pages. `.cool-portal` is the shared page surface used by the landing
+      // and auth pages too.
       accent={{
         badge: 'bg-blue-100 text-blue-800',
         active: 'bg-gradient-to-r from-blue-100 to-blue-50 text-blue-800 shadow-sm',
@@ -39,7 +41,7 @@ export default function OwnerLayout({ children }: { children: React.ReactNode })
         mobileActiveBg: 'bg-blue-50',
         mobileIndicator: 'from-blue-500 to-blue-600',
       }}
-      className="owner-portal"
+      className="cool-portal owner-portal"
     >
       {children}
     </PortalShell>

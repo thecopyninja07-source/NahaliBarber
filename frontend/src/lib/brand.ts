@@ -22,6 +22,13 @@ export const BRAND = {
   phone: "+216 12 345 678",
   email: "contact@nahalicoiff.com",
 
+  // Who the shop owner contacts to have their ACCOUNT closed. Owner accounts
+  // are provisioned by whoever deployed this copy of the app (registration is
+  // restricted), and the API deliberately refuses to delete them — so closing
+  // one is a request to the deployer, not a button in the console. Point this
+  // at the deployer's address, not the shop's public one.
+  supportEmail: "contact@nahalicoiff.com",
+
   // ── SEO Keywords (Google indexes these) ───────────────────
   keywords: [
     "Nahali Coiff",

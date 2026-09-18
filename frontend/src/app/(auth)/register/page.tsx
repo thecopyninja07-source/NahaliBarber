@@ -9,6 +9,7 @@ import { useRouter } from 'next/navigation';
 import LanguageSwitcher from '@/components/LanguageSwitcher';
 import { useI18n } from '@/lib/i18n';
 import { BRAND } from '@/lib/brand';
+import { reportError } from '@/lib/errorLogger';
 import {
   IconScissors,
   IconUser,
@@ -147,8 +148,6 @@ export default function RegisterPage() {
         // New accounts behave like "remember me" — stay logged in on reopen.
         localStorage.setItem('rememberMe', '1');
 
-        console.log('✅ Registration successful:', user.name, 'Role:', user.role);
-
         setSuccess(t('auth.registrationSuccess'));
 
         setTimeout(() => {
@@ -166,7 +165,11 @@ export default function RegisterPage() {
         setError(translatedError);
       }
     } catch (error) {
-      console.error('Registration error:', error);
+      // Unreachable API rather than a rejected signup — reported so it lands in
+      // the owner's Errors dashboard instead of only the console.
+      void reportError(error instanceof Error ? error : new Error('Registration request failed'), {
+        severity: 'error',
+      });
       setError(t('auth.serverError'));
     }
 
@@ -182,19 +185,21 @@ export default function RegisterPage() {
   const isRTL = dir === 'rtl';
 
   return (
-    <div className="min-h-dvh flex bg-gray-50 dark:bg-gray-950 relative">
+    <div className="cool-portal min-h-dvh flex bg-gray-50 dark:bg-gray-950 relative">
       <div className="absolute top-4 end-4 z-50">
         <LanguageSwitcher />
       </div>
       {/* ---------- LEFT BRAND PANEL ---------- */}
-      <div className="hidden lg:flex w-[45%] relative overflow-hidden bg-gradient-to-br from-gray-950 via-gray-900 to-gray-950 text-white flex-col justify-between p-12">
-        <div className="absolute inset-0 pointer-events-none">
-          <div className="absolute -top-24 -right-24 w-96 h-96 rounded-full bg-gold-500/20 blur-3xl" />
-          <div className="absolute bottom-0 -left-16 w-80 h-80 rounded-full bg-gold-600/10 blur-3xl" />
+      <div className="panel-deep hidden lg:flex w-[45%] relative overflow-hidden text-white flex-col justify-between p-12">
+        {/* The same drifting backdrop as the landing hero. */}
+        <div className="aurora" aria-hidden="true">
+          <span />
+          <span />
+          <span />
         </div>
 
         <Link href="/" className="relative flex items-center gap-2.5">
-          <span className="w-9 h-9 rounded-xl bg-gradient-to-br from-gold-400 to-gold-600 flex items-center justify-center shadow-lg">
+          <span className="brand-mark w-9 h-9 rounded-xl bg-gradient-to-br from-gold-400 to-gold-600 flex items-center justify-center shadow-lg">
             <IconScissors width={17} height={17} />
           </span>
           <span className="font-[var(--font-display)] text-2xl font-bold tracking-tight">
@@ -242,7 +247,7 @@ export default function RegisterPage() {
 
           {/* Mobile brand */}
           <div className="lg:hidden flex items-center justify-center gap-2.5 mb-6">
-            <span className="w-9 h-9 rounded-xl bg-gradient-to-br from-gold-500 to-gold-700 flex items-center justify-center text-white">
+            <span className="brand-mark w-9 h-9 rounded-xl bg-gradient-to-br from-gold-500 to-gold-700 flex items-center justify-center text-white">
               <IconScissors width={17} height={17} />
             </span>
             <span className="font-[var(--font-display)] text-2xl font-bold text-gray-900 dark:text-gray-100">

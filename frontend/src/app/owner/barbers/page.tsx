@@ -6,9 +6,9 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import { useI18n } from '@/lib/i18n';
-import { translateApiError } from '@/lib/translateError';
 import { useRealtime } from '@/lib/useRealtime';
 import { fetchWithRetry } from '@/lib/fetchWithRetry';
+import { writeRequest, reportWriteFailure } from '@/lib/writeFeedback';
 import {
   IconPlus,
   IconStar,
@@ -505,8 +505,12 @@ const BarberFormModal = ({ visible, onClose, onSave, editingBarber, loading }: a
   const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
   const [specialties, setSpecialties] = useState('');
+  // Field validation used to be four blocking browser alerts. An inline
+  // message keeps the user in the form and stays translated.
+  const [formError, setFormError] = useState('');
 
   useEffect(() => {
+    setFormError('');
     if (editingBarber) {
       setName(editingBarber.name || '');
       setEmail(editingBarber.email || '');
@@ -523,20 +527,21 @@ const BarberFormModal = ({ visible, onClose, onSave, editingBarber, loading }: a
   }, [editingBarber, visible]);
 
   const handleSave = () => {
+    setFormError('');
     if (!name.trim()) {
-      alert(t('owner.barbers.nameRequired'));
+      setFormError(t('owner.barbers.nameRequired'));
       return;
     }
     if (!email.trim()) {
-      alert(t('owner.barbers.emailRequired'));
+      setFormError(t('owner.barbers.emailRequired'));
       return;
     }
     if (!phone.trim()) {
-      alert(t('owner.barbers.phoneRequired'));
+      setFormError(t('owner.barbers.phoneRequired'));
       return;
     }
     if (!editingBarber && !password.trim()) {
-      alert(t('owner.barbers.passwordRequired'));
+      setFormError(t('owner.barbers.passwordRequired'));
       return;
     }
 
@@ -591,6 +596,15 @@ const BarberFormModal = ({ visible, onClose, onSave, editingBarber, loading }: a
             <input type="text" value={specialties} onChange={(e) => setSpecialties(e.target.value)} placeholder={t('owner.barbers.specialtiesPh')} className="input" />
           </div>
         </div>
+
+        {formError && (
+          <p
+            role="alert"
+            className="mt-4 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-800 dark:border-rose-400/25 dark:bg-rose-950/60 dark:text-rose-100"
+          >
+            {formError}
+          </p>
+        )}
 
         <div className="flex gap-3 mt-6">
           <button onClick={onClose} className="btn-secondary flex-1">
@@ -863,171 +877,171 @@ export default function OwnerBarbersPage() {
   useRealtime(['users:changed'], () => fetchBarbers(1, false, true), { pollMs: 60000 });
 
   const handleAddBarber = async (barberData: any) => {
-    setSaving(true);
-    try {
-      const response = await fetch(`${API_URL}/api/v1/auth/register`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          email: barberData.email,
-          password: barberData.password,
-          name: barberData.name,
-          phone: barberData.phone,
-          role: 'barber',
-        }),
-      });
-
-      const data = await response.json();
-      if (data.success) {
-        setBarbers([]);
-        setPage(1);
-        await fetchBarbers(1, false);
-        setModalVisible(false);
-        alert(t('owner.barbers.added', { name: barberData.name }));
-      } else {
-        alert(translateApiError(t, data, 'owner.barbers.addFailed'));
-      }
-    } catch (error) {
-      console.error('Error adding barber:', error);
-      alert(t('owner.barbers.addFailed'));
-    } finally {
+    // The retry re-runs the whole action — request, list refresh and dialog
+    // close — not just the network call.
+    const attempt = async () => {
+      setSaving(true);
+      const { ok } = await writeRequest(
+        'write.act.addBarber',
+        () =>
+          fetch(`${API_URL}/api/v1/auth/register`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              email: barberData.email,
+              password: barberData.password,
+              name: barberData.name,
+              phone: barberData.phone,
+              role: 'barber',
+            }),
+          }),
+        { retry: () => attempt() }
+      );
       setSaving(false);
-    }
+      // The dialog stays open with the typed details on failure.
+      if (!ok) return;
+
+      setBarbers([]);
+      setPage(1);
+      await fetchBarbers(1, false);
+      setModalVisible(false);
+    };
+
+    await attempt();
   };
 
   const handleEditBarber = async (barberData: any) => {
-    setSaving(true);
-    try {
-      const token = localStorage.getItem('token');
-      if (!editingBarber) return;
+    if (!editingBarber) return;
+    const token = localStorage.getItem('token');
+    const barberId = editingBarber.id;
 
-      const response = await fetch(`${API_URL}/api/v1/auth/profile`, {
-        method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`,
-        },
-        body: JSON.stringify({
-          name: barberData.name,
-          phone: barberData.phone,
-        }),
-      });
-
-      const data = await response.json();
-      if (data.success) {
-        setBarbers([]);
-        setPage(1);
-        await fetchBarbers(1, false);
-        setModalVisible(false);
-        setEditingBarber(null);
-        alert(t('owner.barbers.updated', { name: barberData.name }));
-      } else {
-        alert(translateApiError(t, data, 'owner.barbers.updateFailed'));
-      }
-    } catch (error) {
-      console.error('Error editing barber:', error);
-      alert(t('owner.barbers.updateFailed'));
-    } finally {
+    // This used to PUT /auth/profile, which updates whoever holds the token —
+    // so editing a barber quietly renamed the OWNER and left the barber
+    // untouched. It now targets the barber by id (owner-only route).
+    const attempt = async () => {
+      setSaving(true);
+      const { ok } = await writeRequest(
+        'write.act.updateBarber',
+        () =>
+          fetch(`${API_URL}/api/v1/users/${barberId}`, {
+            method: 'PUT',
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': `Bearer ${token}`,
+            },
+            body: JSON.stringify({
+              name: barberData.name,
+              phone: barberData.phone,
+            }),
+          }),
+        { retry: () => attempt() }
+      );
       setSaving(false);
-    }
+      if (!ok) return;
+
+      setBarbers([]);
+      setPage(1);
+      await fetchBarbers(1, false);
+      setModalVisible(false);
+      setEditingBarber(null);
+    };
+
+    await attempt();
   };
 
   const handleDeleteBarber = async () => {
     if (!barberToDelete) return;
+    // Captured: the retry runs after the dialog state may have moved on.
+    const target = barberToDelete;
+    const token = localStorage.getItem('token');
 
-    try {
-      const token = localStorage.getItem('token');
-      const response = await fetch(`${API_URL}/api/v1/users/${barberToDelete.id}`, {
-        method: 'DELETE',
-        headers: {
-          'Authorization': `Bearer ${token}`,
-        },
-      });
+    const attempt = async () => {
+      const { ok } = await writeRequest(
+        'write.act.deleteBarber',
+        () =>
+          fetch(`${API_URL}/api/v1/users/${target.id}`, {
+            method: 'DELETE',
+            headers: {
+              'Authorization': `Bearer ${token}`,
+            },
+          }),
+        { retry: () => attempt() }
+      );
 
-      const data = await response.json();
-      if (data.success) {
-        setBarbers(prev => prev.filter((b: Barber) => b.id !== barberToDelete.id));
-        setDeleteModalVisible(false);
-        setBarberToDelete(null);
-        alert(t('owner.barbers.removed', { name: barberToDelete.name }));
-      } else {
-        alert(translateApiError(t, data, 'owner.barbers.deleteFailed'));
-      }
-    } catch (error) {
-      console.error('Error deleting barber:', error);
-      alert(t('owner.barbers.deleteFailed'));
-    }
+      // The confirm dialog stays open on failure, so the decision still stands
+      // and the person is not removed from the list on a refused delete.
+      if (!ok) return;
+
+      setBarbers(prev => prev.filter((b: Barber) => b.id !== target.id));
+      setDeleteModalVisible(false);
+      setBarberToDelete(null);
+    };
+
+    await attempt();
   };
 
   const handleToggleStatus = async (barber: Barber) => {
-    const newStatus = barber.status === 'active' ? 'inactive' : 'active';
-    const statusLabel = newStatus === 'active' ? t('owner.activated') : t('owner.deactivated');
+    const newStatus: Barber['status'] = barber.status === 'active' ? 'inactive' : 'active';
+    const originalStatus = barber.status;
+    // `is_active` is optional on the row type; the status string is the source
+    // of truth when it is missing.
+    const originalActive = barber.is_active ?? originalStatus === 'active';
 
-    const originalBarber = { ...barber };
+    // The badge flips instantly; `applyStatus` is the single place that puts it
+    // back, so a failed first attempt and a successful retry cannot disagree.
+    const applyStatus = (status: Barber['status'], isActive: boolean) =>
+      setBarbers(prev =>
+        prev.map((b: Barber) =>
+          b.id === barber.id ? { ...b, status, is_active: isActive } : b
+        )
+      );
 
-    setBarbers(prev =>
-      prev.map((b: Barber) =>
-        b.id === barber.id 
-          ? { 
-              ...b, 
-              status: newStatus, 
-              is_active: newStatus === 'active' 
-            } 
-          : b
-      )
-    );
+    applyStatus(newStatus, newStatus === 'active');
 
-    try {
-      const token = localStorage.getItem('token');
-      if (!token) {
-        alert(t('owner.pleaseLoginAgain'));
-        setBarbers(prev =>
-          prev.map((b: Barber) =>
-            b.id === originalBarber.id ? originalBarber : b
-          )
-        );
+    const token = localStorage.getItem('token');
+    if (!token) {
+      // No token means no retry could work — say why instead of offering one.
+      applyStatus(originalStatus, originalActive);
+      reportWriteFailure({ action: 'write.act.toggleBarberStatus', kind: 'session' });
+      return;
+    }
+
+    const attempt = async () => {
+      const { ok } = await writeRequest(
+        'write.act.toggleBarberStatus',
+        () =>
+          fetch(`${API_URL}/api/v1/barbers/${barber.id}/status`, {
+            method: 'PUT',
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': `Bearer ${token}`,
+            },
+            body: JSON.stringify({ status: newStatus }),
+          }),
+        // The row's own badge is the confirmation; a "Saved" card would repeat
+        // what the list already shows. A failure still speaks.
+        { silentSuccess: true, retry: () => attempt() }
+      );
+
+      if (!ok) {
+        // Never leave the badge claiming a status the server refused.
+        applyStatus(originalStatus, originalActive);
         return;
       }
 
-      const response = await fetch(`${API_URL}/api/v1/barbers/${barber.id}/status`, {
-        method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`,
-        },
-        body: JSON.stringify({ status: newStatus }),
+      // Re-asserted because a failed first attempt reverted it.
+      applyStatus(newStatus, newStatus === 'active');
+      setStats(prev => {
+        const activeChange = newStatus === 'active' ? 1 : -1;
+        return {
+          ...prev,
+          active: prev.active + activeChange,
+          inactive: prev.inactive - activeChange,
+        };
       });
+    };
 
-      const data = await response.json();
-      
-      if (data.success) {
-        setStats(prev => {
-          const activeChange = newStatus === 'active' ? 1 : -1;
-          return {
-            ...prev,
-            active: prev.active + activeChange,
-            inactive: prev.inactive - activeChange,
-          };
-        });
-        
-        alert(t('owner.barbers.statusChanged', { name: barber.name, status: statusLabel }));
-      } else {
-        setBarbers(prev =>
-          prev.map((b: Barber) =>
-            b.id === originalBarber.id ? originalBarber : b
-          )
-        );
-        alert('❌ ' + translateApiError(t, data, 'owner.barbers.statusFailed'));
-      }
-    } catch (error) {
-      console.error('Error toggling status:', error);
-      setBarbers(prev =>
-        prev.map((b: Barber) =>
-          b.id === originalBarber.id ? originalBarber : b
-        )
-      );
-      alert(t('owner.barbers.networkError'));
-    }
+    await attempt();
   };
 
   const handleContact = (barber: Barber) => {

@@ -24,8 +24,17 @@ import {
 } from '@/components/icons';
 import { localTodayStr } from '@/lib/dates';
 import { fetchWithRetry } from '@/lib/fetchWithRetry';
+import { writeRequest } from '@/lib/writeFeedback';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000';
+
+// Which action the user is performing, so a refusal can name it instead of
+// saying "something went wrong".
+const STATUS_ACTION: Record<string, string> = {
+  completed: 'write.act.complete',
+  cancelled: 'write.act.cancel',
+  no_show: 'write.act.noShow',
+};
 
 // ── Barber theme palette (shared with settings/calendar) ──
 const dark = {
@@ -1596,30 +1605,46 @@ export default function BarberDashboardPage() {
   const handleUpdateStatus = async (appointment: any, newStatus: string) => {
     const token = localStorage.getItem('token');
     if (!token) return;
-    try {
-      const res = await fetch(`${API_URL}/api/v1/appointments/${appointment.id}/status`, {
-        method: 'PUT',
-        headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ status: newStatus }),
+
+    // Previously this only acted on `data.success`, so a refused change did
+    // nothing at all and a network failure only wrote to the console: the
+    // barber tapped Complete and the appointment simply sat there unchanged.
+    // Any failure is now classified, translated and offered for retry.
+    // The retry re-runs this whole action: repeating only the request would
+    // leave the card showing the old status after a successful retry.
+    const attempt = async () => {
+      const { ok } = await writeRequest(
+        STATUS_ACTION[newStatus] ?? 'write.act.updateStatus',
+        () =>
+          fetch(`${API_URL}/api/v1/appointments/${appointment.id}/status`, {
+            method: 'PUT',
+            headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
+            body: JSON.stringify({ status: newStatus }),
+          }),
+        // The card's own status badge is the confirmation, so a "Saved" card
+        // would be noise. A failure still speaks.
+        { silentSuccess: true, retry: () => attempt() }
+      );
+
+      // The appointment is left exactly as it was when the write didn't land,
+      // so the screen never disagrees with the server.
+      if (!ok || !isMounted.current) return;
+
+      // Optimistic update
+      setAppointments((prev) =>
+        prev.map((a) => (a.id === appointment.id ? { ...a, status: newStatus } : a))
+      );
+      // Recalc stats
+      setAppointments((prev) => {
+        const completed = prev.filter((a) => a.status === 'completed').length;
+        const revenue = prev.filter((a) => a.status === 'completed').reduce((s, a) => s + (Number(a.service_price) || 0), 0);
+        const bookedSlots = prev.filter((a) => a.status !== 'cancelled').length;
+        setStats({ totalAppointments: prev.length, completed, revenue, availableSlots: Math.max(0, 20 - bookedSlots) });
+        return prev;
       });
-      const data = await res.json();
-      if (data.success && isMounted.current) {
-        // Optimistic update
-        setAppointments((prev) =>
-          prev.map((a) => (a.id === appointment.id ? { ...a, status: newStatus } : a))
-        );
-        // Recalc stats
-        setAppointments((prev) => {
-          const completed = prev.filter((a) => a.status === 'completed').length;
-          const revenue = prev.filter((a) => a.status === 'completed').reduce((s, a) => s + (Number(a.service_price) || 0), 0);
-          const bookedSlots = prev.filter((a) => a.status !== 'cancelled').length;
-          setStats({ totalAppointments: prev.length, completed, revenue, availableSlots: Math.max(0, 20 - bookedSlots) });
-          return prev;
-        });
-      }
-    } catch (e) {
-      console.error('Failed to update status:', e);
-    }
+    };
+
+    await attempt();
   };
 
   const handleAppointmentPress = (appointment: any) => {
@@ -1629,22 +1654,30 @@ export default function BarberDashboardPage() {
   const handleRescheduleAppointment = async (appointment: any, newDate: string, newTime: string) => {
     const token = localStorage.getItem('token');
     if (!token) return;
-    try {
-      const res = await fetch(`${API_URL}/api/v1/appointments/${appointment.id}/reschedule`, {
-        method: 'PUT',
-        headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ date: newDate, time: newTime }),
-      });
-      const data = await res.json();
-      if (data.success && isMounted.current) {
-        setAppointments((prev) =>
-          prev.map((a) => (a.id === appointment.id ? { ...a, date: newDate, time: newTime } : a))
-        );
-        setSelectedAppointment(null);
-      }
-    } catch (e) {
-      console.error('Failed to reschedule:', e);
-    }
+
+    const attempt = async () => {
+      const { ok } = await writeRequest(
+        'write.act.reschedule',
+        () =>
+          fetch(`${API_URL}/api/v1/appointments/${appointment.id}/reschedule`, {
+            method: 'PUT',
+            headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
+            body: JSON.stringify({ date: newDate, time: newTime }),
+          }),
+        { silentSuccess: true, retry: () => attempt() }
+      );
+
+      // A slot the server refused (already taken, outside hours) must not be
+      // shown as moved — that was the old silent failure.
+      if (!ok || !isMounted.current) return;
+
+      setAppointments((prev) =>
+        prev.map((a) => (a.id === appointment.id ? { ...a, date: newDate, time: newTime } : a))
+      );
+      setSelectedAppointment(null);
+    };
+
+    await attempt();
   };
 
   const activeRevenueData = timeRange === 'weekly' ? weekRevenue : monthRevenue;

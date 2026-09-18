@@ -9,6 +9,7 @@ import { useI18n } from '@/lib/i18n';
 import { translateApiError } from '@/lib/translateError';
 import { useRealtime } from '@/lib/useRealtime';
 import { fetchWithRetry } from '@/lib/fetchWithRetry';
+import { writeRequest } from '@/lib/writeFeedback';
 import {
   IconCalendar,
   IconChevronLeft,
@@ -27,6 +28,14 @@ import {
 } from '@/components/icons';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000';
+
+// Names the action in a failure notice: "couldn't complete" is actionable,
+// "something went wrong" is not.
+const STATUS_ACTION: Record<string, string> = {
+  completed: 'write.act.complete',
+  cancelled: 'write.act.cancel',
+  no_show: 'write.act.noShow',
+};
 
 // ============================================
 // UTILITY FUNCTIONS
@@ -619,32 +628,34 @@ function BarberCalendarContent() {
   };
 
   const respondWalkInBump = async (hold: any, accept: boolean) => {
-    setWalkInActing(hold.id);
-    try {
-      const res = await fetch(
-        `${API_URL}/api/v1/waiting-list/walkin/${hold.id}/${accept ? 'accept' : 'decline'}`,
-        {
-          method: 'PUT',
-          headers: authHeaders(),
-        }
+    const attempt = async () => {
+      setWalkInActing(hold.id);
+      const { ok } = await writeRequest(
+        'write.act.walkInBump',
+        () =>
+          fetch(
+            `${API_URL}/api/v1/waiting-list/walkin/${hold.id}/${accept ? 'accept' : 'decline'}`,
+            {
+              method: 'PUT',
+              headers: authHeaders(),
+            }
+          ),
+        { silentSuccess: true, retry: () => attempt() }
       );
-      const data = await res.json();
-      if (data.success) {
-        setToast({
-          title: accept ? t('barber.calendar.walkInMoved', { time: String(hold.time).substring(0, 5) }) : t('barber.calendar.bumpDeclined'),
-          message: accept ? t('barber.calendar.walkInMoved', { time: String(hold.time).substring(0, 5) }) : t('barber.calendar.bumpDeclined'),
-        });
-      } else {
-        setToast({ title: t('common.error'), message: translateApiError(t, data, 'common.error'), ok: false });
-      }
-    } catch (error) {
-      console.error('Error responding to walk-in bump:', error);
-      setToast({ title: t('common.error'), message: t('common.error'), ok: false });
-    } finally {
       setWalkInActing(null);
+      // Refresh either way: a failed answer can still mean the server moved
+      // the hold on, and the barber needs to see the truth.
       fetchAppointments(selectedDate);
       if (barberId) fetchWaitingList(selectedDate, barberId);
-    }
+      if (!ok) return;
+
+      setToast({
+        title: accept ? t('barber.calendar.walkInMoved', { time: String(hold.time).substring(0, 5) }) : t('barber.calendar.bumpDeclined'),
+        message: accept ? t('barber.calendar.walkInMoved', { time: String(hold.time).substring(0, 5) }) : t('barber.calendar.bumpDeclined'),
+      });
+    };
+
+    await attempt();
   };
 
   // ============================================
@@ -657,142 +668,119 @@ function BarberCalendarContent() {
   };
 
   const updateStatus = async (appointment: any, status: string) => {
-    setActingId(appointment.id);
-    try {
-      const res = await fetch(`${API_URL}/api/v1/appointments/${appointment.id}/status`, {
-        method: 'PUT',
-        headers: authHeaders(),
-        body: JSON.stringify({ status }),
-      });
-      
-      const data = await res.json();
-      if (data.success) {
-        setToast({ 
-          title: t('toast.updated'), 
-          message: t('barber.calendar.statusChanged', { status: getStatusLabel(status) }) 
-        });
-        fetchAppointments(selectedDate);
-      } else {
-        setToast({ 
-          title: t('common.error'), 
-          message: translateApiError(t, data, 'barber.calendar.statusServerFailed'), 
-          ok: false 
-        });
-      }
-    } catch (error) {
-      console.error('Error updating status:', error);
-      setToast({ 
-        title: t('common.error'), 
-        message: t('barber.calendar.statusFailed'), 
-        ok: false 
-      });
-    } finally {
+    // Previously a refusal collapsed into a generic "error" toast (and a
+    // network failure into the console). Both now name the action, say it
+    // wasn't applied, and offer a retry that re-runs the whole thing.
+    const attempt = async () => {
+      setActingId(appointment.id);
+      const { ok } = await writeRequest(
+        STATUS_ACTION[status] ?? 'write.act.updateStatus',
+        () =>
+          fetch(`${API_URL}/api/v1/appointments/${appointment.id}/status`, {
+            method: 'PUT',
+            headers: authHeaders(),
+            body: JSON.stringify({ status }),
+          }),
+        // The toast below is more specific than a generic "Saved".
+        { silentSuccess: true, retry: () => attempt() }
+      );
       setActingId(null);
-    }
+      if (!ok) return;
+
+      setToast({
+        title: t('toast.updated'),
+        message: t('barber.calendar.statusChanged', { status: getStatusLabel(status) })
+      });
+      fetchAppointments(selectedDate);
+    };
+
+    await attempt();
   };
 
   const markNoShow = async (appointment: any) => {
     const clientName = appointment.client_name || 'the client';
     if (!confirm(t('barber.calendar.noShowConfirm', { client: clientName, service: appointment.service_name }))) return;
     
-    setActingId(appointment.id);
-    try {
-      const res = await fetch(`${API_URL}/api/v1/appointments/${appointment.id}/no-show`, {
-        method: 'PUT',
-        headers: authHeaders(),
-      });
-      
-      const data = await res.json();
-      if (data.success) {
-        setToast({ 
-          title: t('toast.noShowRecorded'), 
-          message: t('barber.calendar.noShowRecorded', { client: clientName }) 
-        });
-        fetchAppointments(selectedDate);
-      } else {
-        setToast({ 
-          title: t('common.error'), 
-          message: translateApiError(t, data, 'barber.calendar.noShowServerFailed'), 
-          ok: false 
-        });
-      }
-    } catch (error) {
-      console.error('Error marking no-show:', error);
-      setToast({ 
-        title: t('common.error'), 
-        message: t('barber.calendar.noShowFailed'), 
-        ok: false 
-      });
-    } finally {
+    const attempt = async () => {
+      setActingId(appointment.id);
+      const { ok } = await writeRequest(
+        'write.act.noShow',
+        () =>
+          fetch(`${API_URL}/api/v1/appointments/${appointment.id}/no-show`, {
+            method: 'PUT',
+            headers: authHeaders(),
+          }),
+        { silentSuccess: true, retry: () => attempt() }
+      );
       setActingId(null);
-    }
+      if (!ok) return;
+
+      setToast({
+        title: t('toast.noShowRecorded'),
+        message: t('barber.calendar.noShowRecorded', { client: clientName })
+      });
+      fetchAppointments(selectedDate);
+    };
+
+    await attempt();
   };
 
   const addTimeOff = async () => {
     if (!timeOffDate) return;
     
-    setAddingTimeOff(true);
-    try {
-      const res = await fetch(`${API_URL}/api/v1/barbers/time-off`, {
-        method: 'POST',
-        headers: authHeaders(),
-        body: JSON.stringify({ 
-          date: timeOffDate, 
-          reason: timeOffReason.trim() || t('barber.calendar.timeOff') 
-        }),
-      });
-      
-      const data = await res.json();
-      if (data.success) {
-        setTimeOffs((prev) => [...prev, data.data]);
-        setTimeOffReason('');
-        setToast({ 
-          title: t('toast.dayOffAdded'), 
-          message: t('barber.calendar.dayOffAdded', { date: timeOffDate }) 
-        });
-      } else {
-        setToast({ 
-          title: t('common.error'), 
-          message: translateApiError(t, data, 'barber.calendar.timeOffServerFailed'), 
-          ok: false 
-        });
-      }
-    } catch (error) {
-      console.error('Error adding time off:', error);
-      setToast({ 
-        title: t('common.error'), 
-        message: t('barber.calendar.dayOffFailed'), 
-        ok: false 
-      });
-    } finally {
+    const attempt = async () => {
+      setAddingTimeOff(true);
+      const { ok, data } = await writeRequest(
+        'write.act.addTimeOff',
+        () =>
+          fetch(`${API_URL}/api/v1/barbers/time-off`, {
+            method: 'POST',
+            headers: authHeaders(),
+            body: JSON.stringify({
+              date: timeOffDate,
+              reason: timeOffReason.trim() || t('barber.calendar.timeOff')
+            }),
+          }),
+        { silentSuccess: true, retry: () => attempt() }
+      );
       setAddingTimeOff(false);
-    }
+      if (!ok) return;
+
+      setTimeOffs((prev) => [...prev, data.data]);
+      setTimeOffReason('');
+      setToast({
+        title: t('toast.dayOffAdded'),
+        message: t('barber.calendar.dayOffAdded', { date: timeOffDate })
+      });
+    };
+
+    await attempt();
   };
 
   const removeTimeOff = async (id: string) => {
-    try {
-      const res = await fetch(`${API_URL}/api/v1/barbers/time-off/${id}`, {
-        method: 'DELETE',
-        headers: authHeaders(),
+    const attempt = async () => {
+      const { ok } = await writeRequest(
+        'write.act.removeTimeOff',
+        () =>
+          fetch(`${API_URL}/api/v1/barbers/time-off/${id}`, {
+            method: 'DELETE',
+            headers: authHeaders(),
+          }),
+        { silentSuccess: true, retry: () => attempt() }
+      );
+
+      // Removing a day off used to fail in total silence: the console was the
+      // only witness, and the day still looked deleted from the barber's view.
+      if (!ok) return;
+
+      setTimeOffs((prev) => prev.filter((t) => t.id !== id));
+      setToast({
+        title: t('toast.removed'),
+        message: t('barber.calendar.dayOffRemoved')
       });
-      
-      const data = await res.json();
-      if (data.success) {
-        setTimeOffs((prev) => prev.filter((t) => t.id !== id));
-        setToast({ 
-          title: t('toast.removed'), 
-          message: t('barber.calendar.dayOffRemoved') 
-        });
-      } else {
-        setToast({ 
-          title: t('common.error'), 
-          message: translateApiError(t, data, 'barber.calendar.removeFailed'), 
-          ok: false 
-        });
-      }
-    } catch (error) {
-      console.error('Error removing time off:', error);
-    }
+    };
+
+    await attempt();
   };
 
   const handleImageError = (appointmentId: string) => {

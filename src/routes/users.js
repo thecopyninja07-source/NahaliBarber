@@ -180,6 +180,83 @@ router.put('/locale', authenticate, async (req, res) => {
 });
 
 // =============================================
+// PUT /api/v1/users/:id
+// Update another user's profile (owner only)
+//
+// Declared AFTER /locale on purpose: an earlier `/:id` handler would have
+// swallowed `PUT /users/locale` as id="locale".
+// =============================================
+router.put('/:id', authenticate, requireOwner, async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { name, phone } = req.body;
+
+    const existing = await query(
+      'SELECT id, email, role, name, phone FROM users WHERE id = $1',
+      [id]
+    );
+
+    if (existing.rows.length === 0) {
+      return res.status(404).json({
+        success: false,
+        error: 'User not found'
+      });
+    }
+
+    const target = existing.rows[0];
+
+    // Same safety rule as the DELETE route below: this endpoint manages other
+    // people, and an owner's own details are edited through /auth/profile.
+    if (target.role === 'owner') {
+      return res.status(403).json({
+        success: false,
+        error: 'Cannot edit owner accounts'
+      });
+    }
+
+    // A blank name would silently erase the person's identity from every list
+    // and every message thread they appear in.
+    if (name !== undefined && !String(name).trim()) {
+      return res.status(400).json({
+        success: false,
+        error: 'Name is required'
+      });
+    }
+
+    const result = await query(
+      `UPDATE users
+       SET name = COALESCE($1, name),
+           phone = COALESCE($2, phone),
+           updated_at = CURRENT_TIMESTAMP
+       WHERE id = $3
+       RETURNING id, email, name, phone, role, avatar_url, is_active`,
+      [
+        name !== undefined ? String(name).trim() : null,
+        phone !== undefined ? String(phone).trim() : null,
+        id,
+      ]
+    );
+
+    // Real-time: connected consoles reflect the new name without a reload.
+    const realtime = require('../services/realtime');
+    realtime.emit('users:changed', { type: 'updated', userId: id, role: target.role });
+
+    res.json({
+      success: true,
+      data: result.rows[0],
+      message: 'User updated successfully'
+    });
+
+  } catch (error) {
+    console.error('Error updating user:', error);
+    res.status(500).json({
+      success: false,
+      error: 'Failed to update user: ' + error.message
+    });
+  }
+});
+
+// =============================================
 // GET /api/v1/users/:id
 // Get user details (owner only)
 // =============================================

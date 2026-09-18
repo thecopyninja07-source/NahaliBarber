@@ -66,11 +66,21 @@ const corsOrigins = (process.env.CORS_ORIGIN || '')
   .split(',')
   .map((s) => s.trim())
   .filter(Boolean);
+// Rate-limit headers are not CORS-safelisted, so the browser cannot read them
+// unless we expose them. The console uses them to show an accurate
+// "try again in Ns" instead of a guessed window.
+const exposedRateLimitHeaders = [
+  'Retry-After',
+  'RateLimit-Reset',
+  'RateLimit-Remaining',
+  'RateLimit-Limit',
+  'RateLimit-Policy',
+];
 app.use(
   cors(
     corsOrigins.length > 0
-      ? { origin: corsOrigins, credentials: true }
-      : undefined
+      ? { origin: corsOrigins, credentials: true, exposedHeaders: exposedRateLimitHeaders }
+      : { exposedHeaders: exposedRateLimitHeaders }
   )
 );
 
