@@ -6,6 +6,7 @@ const { query } = require('../config/database');
 const { authenticate, requireBarber, requireOwner } = require('../middleware/auth');
 const { v4: uuidv4 } = require('uuid');
 const { localTodayStr } = require('../utils/date');
+const realtime = require('../services/realtime');
 
 const router = express.Router();
 
@@ -527,6 +528,15 @@ router.put('/availability', authenticate, requireBarber, async (req, res) => {
       [barberId]
     );
 
+    // ⚡ Real-time: the rota (hours AND break) changed — dashboards and
+    // calendars on other devices refetch instantly instead of waiting for
+    // their next poll. Emitted after the write so a refetch can't race it.
+    try {
+      realtime.emit('availability:changed', { barberId });
+    } catch (rtErr) {
+      console.warn('Realtime emit failed (availability):', rtErr.message);
+    }
+
     res.json({
       success: true,
       data: result.rows,
@@ -836,8 +846,7 @@ router.get('/:id/revenue-data', authenticate, async (req, res) => {
     const monthEndStr = `${year}-${String(month+1).padStart(2,'0')}-${String(daysInMonth).padStart(2,'0')}`;
 
     const monthResult = await query(
-      `SELECT EXTRACT(DAY FROM date)::int AS day_num, COALESCE(SUM(service_price), 0)::int AS revenue
-       FROM appointmentsn       WHERE barber_id = $1 AND date >= $2 AND date <= $3 AND status = 'completed'
+      `SELECT EXTRACT(DAY FROM date)::int AS day_num, COALESCE(SUM(service_price), 0)::int AS revenue       FROM appointments WHERE barber_id = $1 AND date >= $2 AND date <= $3 AND status = 'completed'
        GROUP BY EXTRACT(DAY FROM date) ORDER BY day_num`,
       [id, monthStartStr, monthEndStr]
     );

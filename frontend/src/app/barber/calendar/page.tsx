@@ -309,6 +309,10 @@ function BarberCalendarContent() {
   const [walkInNotes, setWalkInNotes] = useState('');
   const [submittingWalkIn, setSubmittingWalkIn] = useState(false);
   const [walkInSlots, setWalkInSlots] = useState<any[]>([]);
+  // The width of the gap the barber tapped, when they arrived from the
+  // dashboard. Held in a ref rather than state: the services fetch that needs it
+  // resolves after this is set, and a ref cannot be stale by then.
+  const walkInGapMinutes = useRef<number | null>(null);
   const [walkInSlotsLoading, setWalkInSlotsLoading] = useState(false);
 
   // Waiting list state
@@ -517,7 +521,21 @@ function BarberCalendarContent() {
         const data = await res.json();
         if (data.success && Array.isArray(data.data)) {
           setServices(data.data);
-          if (data.data.length > 0) setWalkInServiceId(data.data[0].id);
+          if (data.data.length > 0) {
+            // Arrived from a gap on the dashboard? Then the slot is a fixed
+            // width, and defaulting to the first service would offer one that
+            // does not fit it — a 15-minute hole would come up holding a
+            // 60-minute service, with the requested hour greyed out as taken.
+            // Prefer the longest service that still fits, so the prefilled time
+            // is genuinely bookable.
+            const offered = walkInGapMinutes.current;
+            const fitting = offered
+              ? data.data
+                  .filter((s: any) => (s.duration_minutes || 30) <= offered)
+                  .sort((a: any, b: any) => (b.duration_minutes || 30) - (a.duration_minutes || 30))[0]
+              : null;
+            setWalkInServiceId((fitting || data.data[0]).id);
+          }
         }
       } catch (error) {
         console.error('Error fetching services:', error);
@@ -526,13 +544,21 @@ function BarberCalendarContent() {
     fetchServices();
   }, []);
 
-  // Auto-open walk-in modal when navigated from dashboard (?walkin=true)
+  // Auto-open walk-in modal when navigated from dashboard (?walkin=true), with
+  // the tapped gap's hour and width attached (?time=HH:MM&minutes=N).
   useEffect(() => {
-    if (searchParams.get('walkin') === 'true') {
-      setShowWalkIn(true);
-      // Clean the URL so the modal doesn't re-open on refresh
-      router.replace('/barber/calendar');
+    if (searchParams.get('walkin') !== 'true') return;
+    const requestedTime = searchParams.get('time');
+    const requestedMinutes = Number(searchParams.get('minutes'));
+    // Only trust a well-formed time; anything else falls back to the usual
+    // next-half-hour default rather than blanking the slot grid.
+    if (requestedTime && /^\d{2}:\d{2}$/.test(requestedTime)) setWalkInTime(requestedTime);
+    if (Number.isFinite(requestedMinutes) && requestedMinutes > 0) {
+      walkInGapMinutes.current = requestedMinutes;
     }
+    setShowWalkIn(true);
+    // Clean the URL so the modal doesn't re-open on refresh
+    router.replace('/barber/calendar');
   }, [searchParams, router]);
 
   // Auto-refresh: keep appointments / time-offs / waiting list fresh without reloading.
@@ -543,9 +569,9 @@ function BarberCalendarContent() {
   }, [selectedDate, barberId, fetchAppointments, fetchTimeOffs, fetchWaitingList]);
 
   // ⚡ Real-time: the server pushes an event the moment anything changes
-  // (new booking, status change, waiting-list offer, walk-in, time-off).
+  // (new booking, status change, waiting-list offer, walk-in, time-off, rota).
   useRealtime(
-    ['appointment:changed', 'waiting:offer', 'waiting:changed', 'timeoff:changed'],
+    ['appointment:changed', 'waiting:offer', 'waiting:changed', 'timeoff:changed', 'availability:changed'],
     reloadCalendar,
     { pollMs: 60000 } // 60s silent fallback only if the stream drops
   );

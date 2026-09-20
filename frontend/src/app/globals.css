@@ -1952,6 +1952,41 @@ html.dark .barber-portal .border-amber-200 { border-color: rgba(16,185,129,0.18)
 .barber-portal .from-amber-50.to-gold-50 { background: linear-gradient(to right, rgba(16,185,129,0.06), rgba(16,185,129,0.04)) !important; }
 
 /* ============================================================
+   MESSAGES — "no conversation open" pane (base = client portal)
+
+   The client pane used `from-gold-50/40 to-amber-50/30` — the mirror image of
+   the barber bug described below: two gradient ends from two different ramps,
+   so dark mode resolved it to a warm near-black fading into near-white. The
+   fix is the same shape as the barber's: one deliberate aura, brightest
+   behind the icon tile, gone before the copy. The base rule here carries the
+   client portal's gold; `.barber-portal .msg-empty` below overrides it with
+   emerald (higher specificity, same class).
+   ============================================================ */
+.msg-empty {
+  background-image:
+    radial-gradient(90% 60% at 50% -12%, rgba(184, 146, 78, 0.15), rgba(184, 146, 78, 0) 70%),
+    radial-gradient(70% 45% at 50% 112%, rgba(184, 146, 78, 0.05), rgba(184, 146, 78, 0) 70%);
+}
+
+html.dark .msg-empty {
+  background-image:
+    radial-gradient(90% 60% at 50% -12%, rgba(224, 200, 110, 0.20), rgba(224, 200, 110, 0) 70%),
+    radial-gradient(70% 45% at 50% 112%, rgba(236, 216, 126, 0.06), rgba(236, 216, 126, 0) 70%);
+}
+
+.barber-portal .msg-empty {
+  background-image:
+    radial-gradient(90% 60% at 50% -12%, rgba(16, 185, 129, 0.15), rgba(16, 185, 129, 0) 70%),
+    radial-gradient(70% 45% at 50% 112%, rgba(16, 185, 129, 0.05), rgba(16, 185, 129, 0) 70%);
+}
+
+html.dark .barber-portal .msg-empty {
+  background-image:
+    radial-gradient(90% 60% at 50% -12%, rgba(16, 185, 129, 0.20), rgba(16, 185, 129, 0) 70%),
+    radial-gradient(70% 45% at 50% 112%, rgba(52, 211, 153, 0.06), rgba(52, 211, 153, 0) 70%);
+}
+
+/* ============================================================
    BARBER PORTAL — GREEN IDENTITY
 
    The amber → emerald block above left the portal half-green: the emerald
@@ -2814,5 +2849,21 @@ html.dark {
   }
   .sheen::after {
     display: none;
+  }
+}
+
+/* ============================================================
+   iOS INPUT ZOOM — Safari on iPhone zooms the page in whenever an
+   input with font-size < 16px is focused, and it never zooms back
+   out. The consoles' 14px inputs (settings, profile, register) turned
+   every form edit on a phone into a page that stayed zoomed until
+   reload. 16px on coarse pointers satisfies Safari and is otherwise
+   invisible: desktop keeps the designed 14px.
+   ============================================================ */
+@media (pointer: coarse) {
+  input,
+  select,
+  textarea {
+    font-size: 16px !important;
   }
 }

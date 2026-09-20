@@ -34,6 +34,9 @@ interface RealtimeOptions {
 //  - Cap retries at MAX_RETRIES (10) → after that, stay closed (polling takes over).
 //  - If the token changes (login / logout), reset retries and reconnect.
 //  - Track connection health so the polling fallback activates when SSE is down.
+//  - A reconnect builds a NEW EventSource, so the registry re-attaches the
+//    mounted pages' listeners to it; without that, one dropped connection
+//    would silently end push for the rest of the page's life.
 // ────────────────────────────────────────────────────────────────────────────
 
 const MAX_RETRIES = 10;
@@ -45,6 +48,23 @@ let sharedToken: string | null = null;
 let retryCount = 0;
 let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
 let connected = false; // tracks whether SSE is actively open
+
+// Listeners registered by mounted pages. They live here, NOT on the socket,
+// because the socket is replaced on every reconnect — a listener attached to
+// the old EventSource would simply never fire again, and the page would go on
+// looking healthy while quietly falling back to the slow poll.
+type ListenerEntry = { event: string; handler: (e: MessageEvent) => void };
+const listenerRegistry = new Set<ListenerEntry>();
+
+function subscribe(entry: ListenerEntry) {
+  listenerRegistry.add(entry);
+  if (sharedES) sharedES.addEventListener(entry.event, entry.handler);
+}
+
+function unsubscribe(entry: ListenerEntry) {
+  listenerRegistry.delete(entry);
+  if (sharedES) sharedES.removeEventListener(entry.event, entry.handler);
+}
 
 /** Exponential backoff with jitter, capped at MAX_DELAY_MS */
 function backoff(attempt: number): number {
@@ -98,6 +118,11 @@ function getSharedES(): EventSource | null {
 
   const es = new EventSource(`${API_URL}/api/v1/events?token=${encodeURIComponent(token)}`);
   sharedES = es;
+
+  // Carry every page's subscriptions onto the fresh socket, so a reconnect
+  // restores push for pages that are already mounted and will never re-run
+  // their subscribe effect.
+  for (const entry of listenerRegistry) es.addEventListener(entry.event, entry.handler);
 
   es.onopen = () => {
     connected = true;
@@ -177,12 +202,17 @@ export function useRealtime(
 
   // 1) SSE push — the instant the server says data changed
   useEffect(() => {
-    const es = getSharedES();
-    if (!es || typeof EventSource === 'undefined') return;
-    const handler = (e: MessageEvent) => fireRef.current(e);
-    eventsRef.current.forEach((evt) => es.addEventListener(evt, handler));
+    if (typeof EventSource === 'undefined') return;
+    getSharedES(); // open/reuse the connection (may be null while retrying)
+    const entries = eventsRef.current.map((event) => ({
+      event,
+      handler: (e: MessageEvent) => fireRef.current(e),
+    }));
+    // Subscribing through the registry rather than the socket is what makes the
+    // subscription outlive a reconnect.
+    entries.forEach(subscribe);
     return () => {
-      eventsRef.current.forEach((evt) => es.removeEventListener(evt, handler));
+      entries.forEach(unsubscribe);
       // NOTE: intentionally NOT closing the shared connection here — other
       // pages may still be listening. The socket dies with the tab.
     };

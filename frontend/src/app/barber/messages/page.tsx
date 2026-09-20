@@ -463,9 +463,14 @@ export default function BarberMessagesPage() {
         </div>
 
         {/* ============ Chat Pane ============ */}
+        {/* No conversation open — the state that offers the "new message"
+            button. Its surface is `msg-empty` (see globals.css): the old
+            `from-amber-50/40 to-gold-50/30` gradient pulled its two ends from
+            two different ramps, so in dark mode it was a 40% white wash fading
+            into near-black green across one corner of the card. */}
         <div className={`${mobilePane === 'chat' ? 'flex' : 'hidden'} md:flex flex-col flex-1 min-w-0`}>
           {!activeConv ? (
-            <div className="flex-1 flex flex-col items-center justify-center p-8 text-center bg-gradient-to-br from-amber-50/40 to-gold-50/30">
+            <div className="msg-empty flex-1 flex flex-col items-center justify-center p-8 text-center">
               <span className="w-20 h-20 rounded-3xl bg-white border border-amber-100 text-amber-600 flex items-center justify-center shadow-sm">
                 <IconMessage width={32} height={32} />
               </span>
