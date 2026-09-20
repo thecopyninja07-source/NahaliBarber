@@ -7,6 +7,10 @@ import { useState, useRef, useEffect } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import LanguageSwitcher from '@/components/LanguageSwitcher';
+import ThemeToggle from '@/components/ThemeToggle';
+import FlowField from '@/components/FlowField';
+import useSceneCamera from '@/components/useSceneCamera';
+import CursorGlow from '@/components/CursorGlow';
 import { useI18n } from '@/lib/i18n';
 import { BRAND } from '@/lib/brand';
 import { reportError } from '@/lib/errorLogger';
@@ -25,6 +29,47 @@ import {
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000';
 
+// Account-type tiles. Both roles share the brand ramp now — the old
+// emerald "owner" accent made the two options read as different products.
+const ACCOUNT_TYPES = [
+  {
+    key: 'client',
+    label: 'auth.client',
+    icon: IconUser,
+    active: 'border-blue-500 bg-blue-50 text-blue-800 ring-2 ring-blue-500/20 dark:bg-blue-500/10 dark:text-blue-300',
+    idle: 'border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800/60 text-gray-500 dark:text-gray-400 hover:border-blue-300 dark:hover:border-blue-600',
+  },
+  {
+    key: 'owner',
+    label: 'auth.owner',
+    icon: IconStore,
+    active: 'border-blue-500 bg-blue-50 text-blue-800 ring-2 ring-blue-500/20 dark:bg-blue-500/10 dark:text-blue-300',
+    idle: 'border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800/60 text-gray-500 dark:text-gray-400 hover:border-blue-300 dark:hover:border-blue-600',
+  },
+];
+
+// 0–4 password score: length bands plus character-class variety. Purely
+// advisory — the meter is aria-hidden decoration, the real rule stays the
+// 6-character minimum the API enforces.
+const passwordScore = (pwd: string): number => {
+  if (!pwd) return 0;
+  let score = 0;
+  if (pwd.length >= 6) score = 1;
+  if (pwd.length >= 10) score = 2;
+  if (score > 0 && /[A-Z]/.test(pwd) && /[0-9]/.test(pwd)) score += 1;
+  if (score > 0 && /[^A-Za-z0-9]/.test(pwd)) score += 1;
+  return Math.min(score, 4);
+};
+
+const PWD_STRENGTH_COLORS = [
+  'bg-red-400',
+  'bg-amber-400',
+  'bg-blue-500',
+  'bg-emerald-500',
+];
+
+const PWD_STRENGTH_LABELS = ['register.pwdWeak', 'register.pwdFair', 'register.pwdGood', 'register.pwdStrong'];
+
 export default function RegisterPage() {
   const router = useRouter();
   const { t, dir } = useI18n();
@@ -34,17 +79,47 @@ export default function RegisterPage() {
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+  const [ownerSecret, setOwnerSecret] = useState('');
   const [userType, setUserType] = useState('client');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
 
   const nameRef = useRef<HTMLInputElement>(null);
+  const formCardRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (nameRef.current) {
       nameRef.current.focus();
     }
+  }, []);
+
+  // The brand panel is one 3D scene — the pointer orbits it exactly like
+  // the landing hero, so the two pages feel like one product.
+  useSceneCamera(true);
+
+  // Spotlight: the form card lights up under the cursor while fields are
+  // filled in, echoing the landing's body cards without rotating a form.
+  useEffect(() => {
+    const card = formCardRef.current;
+    if (!card) return;
+    if (!window.matchMedia('(pointer: fine)').matches) return;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+
+    const onMove = (e: PointerEvent) => {
+      const rect = card.getBoundingClientRect();
+      card.style.setProperty('--spot-x', `${(((e.clientX - rect.left) / rect.width) * 100).toFixed(1)}%`);
+      card.style.setProperty('--spot-y', `${(((e.clientY - rect.top) / rect.height) * 100).toFixed(1)}%`);
+      card.style.setProperty('--spot-o', '1');
+    };
+    const onLeave = () => card.style.setProperty('--spot-o', '0');
+
+    card.addEventListener('pointermove', onMove, { passive: true });
+    card.addEventListener('pointerleave', onLeave);
+    return () => {
+      card.removeEventListener('pointermove', onMove);
+      card.removeEventListener('pointerleave', onLeave);
+    };
   }, []);
 
   // ✅ Helper function to translate error messages from API
@@ -123,13 +198,15 @@ export default function RegisterPage() {
       };
 
       if (userType === 'owner') {
-        const secret = prompt(t('auth.ownerSecretPrompt'));
-        if (!secret) {
+        // Owner registration is gated by a shared secret. It lives in an
+        // inline field now — the native prompt() this replaces was the one
+        // window-modal left in the flow, unstylable and untranslated.
+        if (!ownerSecret.trim()) {
           setError(t('auth.ownerSecretRequired'));
           setLoading(false);
           return;
         }
-        headers['x-owner-secret'] = secret;
+        headers['x-owner-secret'] = ownerSecret.trim();
       }
 
       const response = await fetch(`${API_URL}/api/v1/auth/register`, {
@@ -177,33 +254,38 @@ export default function RegisterPage() {
   };
 
   // Only Client and Owner options (Barber removed)
-  const accountTypes = [
-    { key: 'client', label: 'auth.client', icon: IconUser, active: 'border-gold-500 bg-gold-50 text-gold-800',                    idle: 'border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-500 dark:text-gray-400 hover:border-gold-300 dark:hover:border-gold-600' },
-    { key: 'owner', label: 'auth.owner', icon: IconStore, active: 'border-emerald-500 bg-emerald-50 text-emerald-800',                    idle: 'border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-500 dark:text-gray-400 hover:border-emerald-300 dark:hover:border-emerald-600' },
-  ];
+  const accountTypes = ACCOUNT_TYPES;
 
   const isRTL = dir === 'rtl';
 
   return (
     <div className="cool-portal min-h-dvh flex bg-gray-50 dark:bg-gray-950 relative">
-      <div className="absolute top-4 end-4 z-50">
+      <CursorGlow />
+      <div className="absolute top-4 end-4 z-50 flex items-center gap-2">
+        <ThemeToggle compact />
         <LanguageSwitcher />
       </div>
       {/* ---------- LEFT BRAND PANEL ---------- */}
       <div className="panel-deep hidden lg:flex w-[45%] relative overflow-hidden text-white flex-col justify-between p-12">
-        {/* The same drifting backdrop as the landing hero. */}
+        {/* The whole panel is one 3D scene: this wrapper carries the camera
+            (useSceneCamera orbits .scene-3d) while the panel itself keeps
+            overflow-hidden for the blurred aurora lobes. */}
+        <div className="scene-3d scene-3d--fill">
         <div className="aurora" aria-hidden="true">
           <span />
           <span />
           <span />
         </div>
+        <FlowField onDark />
+        <div className="grid-floor" aria-hidden="true" />
+        </div>
 
         <Link href="/" className="relative flex items-center gap-2.5">
-          <span className="brand-mark w-9 h-9 rounded-xl bg-gradient-to-br from-gold-400 to-gold-600 flex items-center justify-center shadow-lg">
+          <span className="brand-mark w-9 h-9 rounded-xl bg-gradient-to-br from-blue-400 to-blue-600 flex items-center justify-center shadow-lg">
             <IconScissors width={17} height={17} />
           </span>
           <span className="font-[var(--font-display)] text-2xl font-bold tracking-tight">
-            {BRAND.shortName} <span className="text-gold-400">{BRAND.name.split(' ').slice(1).join(' ')}</span>
+            {BRAND.shortName} <span className="text-blue-400">{BRAND.name.split(' ').slice(1).join(' ')}</span>
           </span>
         </Link>
 
@@ -211,7 +293,7 @@ export default function RegisterPage() {
           <h2 className="font-[var(--font-display)] text-4xl font-bold leading-tight tracking-tight">
             {t('register.brandTitle1')}
             <br />
-            <span className="text-gold-400">{t('register.brandTitle2')}</span>
+            <span className="text-blue-400">{t('register.brandTitle2')}</span>
           </h2>
           <p className="mt-5 text-gray-400 leading-relaxed max-w-sm">
             {t('register.brandSub')}
@@ -224,7 +306,7 @@ export default function RegisterPage() {
               'register.feature3',
             ].map((key, i) => (
               <div key={i} className="flex items-center gap-3 text-sm text-gray-300">
-                <span className="w-6 h-6 rounded-full bg-gold-500/20 text-gold-400 flex items-center justify-center flex-shrink-0">
+                <span className="w-6 h-6 rounded-full bg-blue-500/20 text-blue-400 flex items-center justify-center flex-shrink-0">
                   <IconCheck width={13} height={13} />
                 </span>
                 {t(key)}
@@ -247,7 +329,7 @@ export default function RegisterPage() {
 
           {/* Mobile brand */}
           <div className="lg:hidden flex items-center justify-center gap-2.5 mb-6">
-            <span className="brand-mark w-9 h-9 rounded-xl bg-gradient-to-br from-gold-500 to-gold-700 flex items-center justify-center text-white">
+            <span className="brand-mark w-9 h-9 rounded-xl bg-gradient-to-br from-blue-500 to-blue-700 flex items-center justify-center text-white">
               <IconScissors width={17} height={17} />
             </span>
             <span className="font-[var(--font-display)] text-2xl font-bold text-gray-900 dark:text-gray-100">
@@ -262,7 +344,8 @@ export default function RegisterPage() {
             <p className="mt-2 text-gray-500 dark:text-gray-400">{t('register.subtitle')}</p>
           </div>
 
-          <div className="mt-7 card p-7 sm:p-8">
+          <div className="card-beam-wrap">
+          <div ref={formCardRef} className="card border-beam spot-card p-7 sm:p-8">
             {error && (
               <div className="mb-5 p-3.5 bg-red-50 dark:bg-red-950/50 border border-red-100 dark:border-red-900/50 rounded-xl text-red-600 dark:text-red-400 text-sm whitespace-pre-line flex gap-2.5">
                 <span>⚠</span>
@@ -276,7 +359,7 @@ export default function RegisterPage() {
               </div>
             )}
 
-            <form onSubmit={handleRegister} className="space-y-4">
+            <form onSubmit={handleRegister} className="auth-form space-y-4">
               {/* Account Type - Only Client and Owner (Barber removed) */}
               <div>
                 <label className="label">{t('auth.accountType')}</label>
@@ -296,6 +379,28 @@ export default function RegisterPage() {
                   ))}
                 </div>
               </div>
+
+              {/* Owner registration is gated by a shared secret. Inline and
+                  translated — the native prompt() this replaces was
+                  unstylable and unreachable to screen readers. */}
+              {userType === 'owner' && (
+                <div>
+                  <label className="label">{t('auth.ownerSecretLabel')}</label>
+                  <div className="relative">
+                    <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400">
+                      <IconLock width={16} height={16} />
+                    </span>
+                    <input
+                      type="password"
+                      value={ownerSecret}
+                      onChange={(e) => setOwnerSecret(e.target.value)}
+                      placeholder={t('auth.ownerSecretPlaceholder')}
+                      className="input !pl-10"
+                      autoComplete="off"
+                    />
+                  </div>
+                </div>
+              )}
 
               {/* Name */}
               <div>
@@ -379,6 +484,26 @@ export default function RegisterPage() {
                       {showPassword ? <IconEyeOff width={15} height={15} /> : <IconEye width={15} height={15} />}
                     </button>
                   </div>
+                  {/* Live strength meter — advisory only. */}
+                  {password && (
+                    <div className="mt-2 flex items-center gap-2" aria-hidden="true">
+                      <div className="flex flex-1 gap-1">
+                        {[0, 1, 2, 3].map((i) => (
+                          <span
+                            key={i}
+                            className={`h-1 flex-1 rounded-full transition-colors duration-300 ${
+                              i < Math.max(passwordScore(password), 1)
+                                ? PWD_STRENGTH_COLORS[passwordScore(password) - 1]
+                                : 'bg-gray-200 dark:bg-gray-700'
+                            }`}
+                          />
+                        ))}
+                      </div>
+                      <span className="text-[11px] font-medium text-gray-500 dark:text-gray-400">
+                        {t(PWD_STRENGTH_LABELS[Math.max(passwordScore(password), 1) - 1])}
+                      </span>
+                    </div>
+                  )}
                 </div>
                 <div>
                   <label className="label">{t('auth.confirmPassword')}</label>
@@ -398,7 +523,7 @@ export default function RegisterPage() {
                 </div>
               </div>
 
-              <button type="submit" disabled={loading} className="btn-primary w-full !py-3 mt-1">
+              <button type="submit" disabled={loading} className="btn-primary btn-shine w-full !py-3 mt-1">
                 {loading ? (
                   <span className="flex items-center justify-center gap-2">
                     <svg className="animate-spin -ml-1 h-4 w-4" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
@@ -416,10 +541,11 @@ export default function RegisterPage() {
               </button>
             </form>
           </div>
+          </div>
 
           <p className={`mt-6 text-center text-sm text-gray-500 dark:text-gray-400 ${isRTL ? 'text-right' : ''}`}>
             {t('auth.alreadyHave')}{' '}
-            <Link href="/login" className="font-semibold text-gold-700 dark:text-gold-400 hover:text-gold-800 dark:hover:text-gold-300">
+            <Link href="/login" className="font-semibold text-blue-700 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-300">
               {t('auth.signIn')}
             </Link>
           </p>

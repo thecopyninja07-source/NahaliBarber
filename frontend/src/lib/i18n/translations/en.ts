@@ -130,7 +130,13 @@ const en: Record<string, string> = {
   'auth.accountDeactivated': 'Your account has been deactivated. Please contact the administrator.',
   'auth.emailExists': 'Email already registered. Please use a different email address.',
   'auth.ownerSecretPrompt': 'Enter owner registration secret:',
+  'auth.ownerSecretLabel': 'Owner registration secret',
+  'auth.ownerSecretPlaceholder': 'Shared secret key',
   'auth.ownerSecretRequired': 'Owner registration requires a secret key',
+  'register.pwdWeak': 'Weak',
+  'register.pwdFair': 'Fair',
+  'register.pwdGood': 'Good',
+  'register.pwdStrong': 'Strong',
   'auth.ownerSecretRestricted': 'Owner registration is restricted. Please contact support.',
 
   // API error translations (backend errors shown to users)
@@ -293,6 +299,7 @@ const en: Record<string, string> = {
   'home.heroTitle1': 'Your Chair.',
   'home.heroTitle2': 'Booked in Seconds.',
   'home.heroSub': '{BRAND} connects you with master barbers, manages your appointments, and rewards your loyalty — all in one elegant experience.',
+  'home.scrollCue': 'Scroll to explore',
   'home.createFree': 'Create Free Account',
   'home.imBarber': "I'm a Barber",
   'home.avgRating': 'Average rating',

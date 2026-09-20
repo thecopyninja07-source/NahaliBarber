@@ -127,7 +127,13 @@ const fr: Record<string, string> = {
   'auth.accountDeactivated': 'Votre compte a été désactivé. Veuillez contacter l\'administrateur.',
   'auth.emailExists': 'Cet e-mail est déjà enregistré. Veuillez utiliser une autre adresse e-mail.',
   'auth.ownerSecretPrompt': 'Saisissez la clé secrète d\'inscription propriétaire :',
+  'auth.ownerSecretLabel': 'Clé secrète d\'inscription propriétaire',
+  'auth.ownerSecretPlaceholder': 'Clé secrète partagée',
   'auth.ownerSecretRequired': 'L\'inscription propriétaire nécessite une clé secrète',
+  'register.pwdWeak': 'Faible',
+  'register.pwdFair': 'Correct',
+  'register.pwdGood': 'Bon',
+  'register.pwdStrong': 'Fort',
   'auth.ownerSecretRestricted': 'L\'inscription propriétaire est restreinte. Veuillez contacter le support.',
 
   // Traductions des erreurs API (erreurs backend affichées aux utilisateurs)
@@ -289,6 +295,7 @@ const fr: Record<string, string> = {
   'home.heroTitle1': 'Votre Chaise.',
   'home.heroTitle2': 'Réservée en quelques secondes.',
   'home.heroSub': '{BRAND} vous connecte aux meilleurs barbiers, gère vos rendez-vous et récompense votre fidélité — le tout dans une expérience élégante.',
+  'home.scrollCue': 'Faites défiler pour découvrir',
   'home.createFree': 'Créer un compte gratuit',
   'home.imBarber': 'Je suis barbier',
   'home.avgRating': 'Note moyenne',

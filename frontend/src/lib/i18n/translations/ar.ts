@@ -127,7 +127,13 @@ const ar: Record<string, string> = {
   'auth.accountDeactivated': 'تم إلغاء تنشيط حسابك. يرجى الاتصال بالمسؤول.',
   'auth.emailExists': 'البريد الإلكتروني مسجل بالفعل. يرجى استخدام بريد إلكتروني آخر.',
   'auth.ownerSecretPrompt': 'أدخل مفتاح تسجيل المالك السري:',
+  'auth.ownerSecretLabel': 'مفتاح تسجيل المالك السري',
+  'auth.ownerSecretPlaceholder': 'المفتاح السري المشترك',
   'auth.ownerSecretRequired': 'يتطلب تسجيل المالك مفتاحاً سرياً',
+  'register.pwdWeak': 'ضعيف',
+  'register.pwdFair': 'مقبول',
+  'register.pwdGood': 'جيد',
+  'register.pwdStrong': 'قوي',
   'auth.ownerSecretRestricted': 'تسجيل المالك مقيد. يرجى التواصل مع الدعم.',
 
   // ترجمات أخطاء API (أخطاء الخادم المعروضة للمستخدمين)
@@ -289,6 +295,7 @@ const ar: Record<string, string> = {
   'home.heroTitle1': 'كرسيك.',
   'home.heroTitle2': 'محجوز في ثوانٍ.',
   'home.heroSub': 'يربطك {BRAND} بأفضل الحلاقين، ويدير مواعيدك ويكافئ ولاءك — كل ذلك في تجربة أنيقة واحدة.',
+  'home.scrollCue': 'مرر للاستكشاف',
   'home.createFree': 'أنشئ حساباً مجانياً',
   'home.imBarber': 'أنا حلاق',
   'home.avgRating': 'متوسط التقييم',
