@@ -126,6 +126,20 @@ export default function PortalShell({ role, roleLabel, navItems, accent, classNa
     { pollMs: 0, chrome: true }
   );
 
+  // The barber portal re-themes its whole subtree from the `barber-portal`
+  // class (see globals.css): green-charcoal dark canvas instead of the
+  // console's navy. Popovers and modals — the language switcher, the install
+  // prompt, the avatar uploader — render through a portal to <body>, i.e.
+  // OUTSIDE that subtree, so they would keep the navy treatment. Mirroring the
+  // class onto <body> while a barber route is mounted brings them along; the
+  // cleanup drops it on unmount, so switching portals restores the other
+  // surfaces on the next paint.
+  useEffect(() => {
+    if (role !== 'barber') return;
+    document.body.classList.add('barber-portal');
+    return () => document.body.classList.remove('barber-portal');
+  }, [role]);
+
   const unreadBadge = (item: NavItem) => {
     if (!item.href.includes('/messages') || unread <= 0) return null;
     return (

@@ -71,10 +71,17 @@ function applyTheme(resolved: 'light' | 'dark', animate = false) {
 
   // Apply body styles via inline — Tailwind v4's CSS layers prevent
   // class-based overrides from reaching <body> with enough specificity.
+  //
+  // The background reads the `--surface-page` token rather than repeating the
+  // literal: an inline style is the one thing a scoped override cannot beat,
+  // so it has to point AT the token to follow a portal that re-declares it
+  // (the barber portal paints a green-charcoal canvas). The token is declared
+  // before this ever runs, and a var() reference re-resolves when it changes,
+  // so a portal that adds its class later still gets the right colour.
   const body = document.body;
   if (body) {
     if (resolved === 'dark') {
-      body.style.backgroundColor = '#0b101c';
+      body.style.backgroundColor = 'var(--surface-page, #0b101c)';
       body.style.color = '#f5f3ef';
       body.style.backgroundImage = 'none';
     } else {

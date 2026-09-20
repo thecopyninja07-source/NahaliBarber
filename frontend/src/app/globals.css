@@ -1935,19 +1935,313 @@ html.dark .eyebrow {
 .barber-portal .hover\:text-amber-700:hover { color: #059669 !important; }
 .barber-portal .hover\:scale-105:hover { transform: scale(1.05); }
 
-/* Dark mode barber portal */
-.barber-portal.dark .bg-amber-50 { background-color: rgba(16,185,129,0.06) !important; }
-.barber-portal.dark .bg-amber-100 { background-color: rgba(16,185,129,0.08) !important; }
-.barber-portal.dark .bg-amber-600 { background-color: #10b981 !important; }
-.barber-portal.dark .bg-amber-700 { background-color: #059669 !important; }
-.barber-portal.dark .text-amber-600 { color: #34d399 !important; }
-.barber-portal.dark .text-amber-700 { color: #6ee7b7 !important; }
-.barber-portal.dark .text-amber-900 { color: #d1fae5 !important; }
-.barber-portal.dark .border-amber-100 { border-color: rgba(16,185,129,0.12) !important; }
-.barber-portal.dark .border-amber-200 { border-color: rgba(16,185,129,0.18) !important; }
+/* Dark mode barber portal. The `dark` class lives on <html>, so these have to
+   be reached through `html.dark` — a compound `.barber-portal.dark` never
+   matched anything (it needs both classes on the *same* element). */
+html.dark .barber-portal .bg-amber-50 { background-color: rgba(16,185,129,0.06) !important; }
+html.dark .barber-portal .bg-amber-100 { background-color: rgba(16,185,129,0.08) !important; }
+html.dark .barber-portal .bg-amber-600 { background-color: #10b981 !important; }
+html.dark .barber-portal .bg-amber-700 { background-color: #059669 !important; }
+html.dark .barber-portal .text-amber-600 { color: #34d399 !important; }
+html.dark .barber-portal .text-amber-700 { color: #6ee7b7 !important; }
+html.dark .barber-portal .text-amber-900 { color: #d1fae5 !important; }
+html.dark .barber-portal .border-amber-100 { border-color: rgba(16,185,129,0.12) !important; }
+html.dark .barber-portal .border-amber-200 { border-color: rgba(16,185,129,0.18) !important; }
 
 /* Shared calendar card fixes for barber portal */
 .barber-portal .from-amber-50.to-gold-50 { background: linear-gradient(to right, rgba(16,185,129,0.06), rgba(16,185,129,0.04)) !important; }
+
+/* ============================================================
+   BARBER PORTAL — GREEN IDENTITY
+
+   The amber → emerald block above left the portal half-green: the emerald
+   accents sat next to the brand's brass wordmark and a navy dark canvas.
+   Two gaps are closed here, both scoped to `.barber-portal` so the owner
+   console, the client portal and the public pages are untouched.
+
+   1. THE ACCENT RAMP. `gold-*` (and the `blue-*` family, which globally
+      resolves to gold) is re-pointed at emerald. That covers every utility
+      class; the component classes that bake literal colours through @apply
+      are repainted by hand further down, exactly as `.cool-portal` does.
+
+   2. DARK MODE IS NO LONGER NAVY. The dashboard and settings pages ship
+      their own green palettes (#080e0b canvas, #10b981 accent), so the navy
+      shell around them read as "blue background with green cards". The
+      surface/text/hairline tokens are re-declared as a green-charcoal ramp,
+      and the global dark bridge — which paints hardcoded light-mode classes
+      with literal navy hexes, out of reach of any token — is restated to
+      match. Same shape as the owner console's override block below.
+   ============================================================ */
+.barber-portal {
+  --color-gold-50:  #ecfdf5;
+  --color-gold-100: #d1fae5;
+  --color-gold-200: #a7f3d0;
+  --color-gold-300: #6ee7b7;
+  --color-gold-400: #34d399;
+  --color-gold-500: #10b981;
+  --color-gold-600: #059669;
+  --color-gold-700: #047857;
+  --color-gold-800: #065f46;
+  --color-gold-900: #064e3b;
+
+  /* `blue-*` is globally remapped to the brand ramp; point it at the same
+     emerald family rather than leaving blue-on-green in the portal. */
+  --color-blue-50:  #ecfdf5;
+  --color-blue-100: #d1fae5;
+  --color-blue-200: #a7f3d0;
+  --color-blue-300: #6ee7b7;
+  --color-blue-400: #34d399;
+  --color-blue-500: #10b981;
+  --color-blue-600: #059669;
+  --color-blue-700: #047857;
+  --color-blue-800: #065f46;
+  --color-blue-900: #064e3b;
+
+  /* Warm brass shadows and gradients become the emerald ones. */
+  --shadow-gold:    0 8px 24px rgb(16 185 129 / 0.28);
+  --grad-gold:      linear-gradient(135deg, #10b981, #059669);
+  --grad-primary:   linear-gradient(135deg, #10b981, #059669);
+  --shadow-primary: 0 8px 24px rgb(16 185 129 / 0.28);
+
+  --wordmark-1: #047857;
+  --wordmark-2: #10b981;
+  --wordmark-3: #059669;
+}
+
+/* ── Green-charcoal dark canvas ──
+   Surfaces stay layered (page < card < elevated) so cards still lift off the
+   page, but the ramp is neutral-warm-green instead of blue. Text carries a
+   faint green cast too — the pages' own palettes do the same (#e8f5ee), so
+   the shell and the content finally agree. */
+html.dark .barber-portal {
+  --color-gray-50:  #080e0b;   /* page canvas — the pages' own dark.bg */
+  --color-gray-100: #0f1a14;   /* elevated surfaces / sidebar */
+  --color-gray-200: #16211b;   /* cards */
+  --color-gray-300: #26332c;   /* borders, dividers */
+  --color-gray-400: #4d5f55;   /* faint text */
+  --color-gray-500: #71857a;   /* muted text */
+  --color-gray-600: #99aca1;   /* body text */
+  --color-gray-700: #bfcec6;   /* strong text */
+  --color-gray-800: #e2ebe6;   /* headings */
+  --color-gray-900: #f1f6f3;   /* primary text */
+  --color-gray-950: #f8fbf9;   /* brightest */
+
+  --surface-page:    #080e0b;
+  --surface-card:    rgba(18, 25, 21, 0.6);
+  --surface-raised:  rgba(25, 36, 30, 0.7);
+  --surface-sunken:  rgba(8, 14, 11, 0.7);
+  --hairline:        rgba(148, 180, 163, 0.12);
+  --hairline-strong: rgba(148, 180, 163, 0.22);
+  --text-strong:     #f1f6f3;
+  --text-body:       #bfcec6;
+  --text-muted:      #8b9c93;
+  --text-faint:      #7d8f85;
+
+  /* Emerald ramp, brightened for the dark canvas. */
+  --color-gold-50:  #08160f;
+  --color-gold-100: #0d2117;
+  --color-gold-200: #143526;
+  --color-gold-300: #1d5138;
+  --color-gold-400: #34d399;
+  --color-gold-500: #10b981;
+  --color-gold-600: #6ee7b7;
+  --color-gold-700: #a7f3d0;
+  --color-gold-800: #cdf7e5;
+  --color-gold-900: #e3fdf1;
+
+  --color-blue-50:  #08160f;
+  --color-blue-100: #0d2117;
+  --color-blue-200: #143526;
+  --color-blue-300: #1d5138;
+  --color-blue-400: #34d399;
+  --color-blue-500: #10b981;
+  --color-blue-600: #6ee7b7;
+  --color-blue-700: #a7f3d0;
+  --color-blue-800: #cdf7e5;
+  --color-blue-900: #e3fdf1;
+
+  --shadow-card:    0 4px 20px rgba(3, 10, 7, 0.5);
+  --shadow-card-lg: 0 10px 30px rgba(3, 10, 7, 0.7);
+  --shadow-gold:    0 8px 24px rgb(16 185 129 / 0.18);
+
+  /* Emerald accents are bright, so ink on top of them is dark. */
+  --on-accent: #04120c;
+
+  /* Page glow, aurora, sheen and the skeleton shimmer all take the green note
+     — they are read from inside gradients, so they have to be tokens. */
+  --glow: rgb(16 185 129 / 0.1);
+  --aurora-1: rgb(16 185 129 / 0.18);
+  --aurora-2: rgb(52 211 153 / 0.13);
+  --aurora-3: rgb(6 78 59 / 0.3);
+  --sheen: rgb(255 255 255 / 0.06);
+  --skeleton-base:  rgba(18, 25, 21, 0.8);
+  --skeleton-shine: rgba(25, 36, 30, 0.9);
+
+  --wordmark-1: #6ee7b7;
+  --wordmark-2: #34d399;
+  --wordmark-3: #10b981;
+}
+
+/* ── Dark bridge, restated for the barber subtree ──
+   The global block above paints hardcoded light-mode classes with literal
+   navy hexes, so re-pointing the tokens cannot reach them. These mirror it
+   with the green-charcoal ramp; unlayered and one class more specific, so
+   no !important is needed. */
+html.dark .barber-portal { background-color: #080e0b; }
+html.dark .barber-portal .bg-white { background-color: rgba(18, 25, 21, 0.6); }
+html.dark .barber-portal .bg-white\/85 { background-color: rgba(15, 26, 20, 0.85); }
+html.dark .barber-portal .bg-white\/95 { background-color: rgba(15, 26, 20, 0.95); }
+html.dark .barber-portal .bg-gray-50 { background-color: #080e0b; }
+html.dark .barber-portal .bg-gray-50\/80 { background-color: rgba(8, 14, 11, 0.8); }
+html.dark .barber-portal .bg-gray-50\/95 { background-color: rgba(8, 14, 11, 0.95); }
+html.dark .barber-portal .bg-gray-100 { background-color: rgba(18, 25, 21, 0.5); }
+html.dark .barber-portal .bg-gray-200 { background-color: rgba(25, 36, 30, 0.8); }
+html.dark .barber-portal .bg-gray-300 { background-color: rgba(38, 51, 44, 0.8); }
+html.dark .barber-portal .bg-gray-700 { background-color: rgba(38, 51, 44, 0.8); }
+html.dark .barber-portal .bg-gray-800 { background-color: rgba(18, 25, 21, 0.5); }
+html.dark .barber-portal .bg-gray-900 { background-color: #080e0b; }
+html.dark .barber-portal .bg-gray-900\/80 { background-color: rgba(8, 14, 11, 0.8); }
+html.dark .barber-portal .bg-gray-950 { background-color: #080e0b; }
+html.dark .barber-portal .bg-gray-950\/50 { background-color: rgba(8, 14, 11, 0.5); }
+html.dark .barber-portal .bg-gray-950\/80 { background-color: rgba(8, 14, 11, 0.8); }
+html.dark .barber-portal .bg-gray-950\/90 { background-color: rgba(8, 14, 11, 0.9); }
+html.dark .barber-portal .text-gray-900 { color: #f1f6f3; }
+html.dark .barber-portal .text-gray-950 { color: #f8fbf9; }
+html.dark .barber-portal .text-gray-800 { color: #e2ebe6; }
+html.dark .barber-portal .text-gray-700 { color: #bfcec6; }
+html.dark .barber-portal .text-gray-600 { color: #99aca1; }
+html.dark .barber-portal .text-gray-500 { color: #71857a; }
+html.dark .barber-portal .text-gray-400 { color: #4d5f55; }
+html.dark .barber-portal .text-gray-300 { color: #3a4a42; }
+html.dark .barber-portal .text-gray-200 { color: #e2ebe6; }
+html.dark .barber-portal .border-gray-200 { border-color: rgba(56, 74, 64, 0.4); }
+html.dark .barber-portal .border-gray-200\/60 { border-color: rgba(56, 74, 64, 0.45); }
+html.dark .barber-portal .border-gray-200\/70 { border-color: rgba(56, 74, 64, 0.5); }
+html.dark .barber-portal .border-gray-100 { border-color: rgba(38, 51, 44, 0.4); }
+html.dark .barber-portal .border-gray-50 { border-color: rgba(18, 25, 21, 0.5); }
+html.dark .barber-portal .border-gray-300 { border-color: rgba(38, 51, 44, 0.6); }
+html.dark .barber-portal .border-gray-400 { border-color: rgba(77, 95, 85, 0.6); }
+html.dark .barber-portal .border-b-gray-100 { border-bottom-color: rgba(148, 180, 163, 0.1); }
+html.dark .barber-portal .border-t-gray-200 { border-top-color: rgba(148, 180, 163, 0.14); }
+html.dark .barber-portal .divide-gray-200 > :not([hidden]) ~ :not([hidden]) { border-color: rgba(56, 74, 64, 0.4); }
+
+/* Hover counterparts */
+html.dark .barber-portal .hover\:bg-gray-50:hover { background-color: rgba(18, 25, 21, 0.5); }
+html.dark .barber-portal .hover\:bg-gray-100:hover { background-color: rgba(25, 36, 30, 0.8); }
+html.dark .barber-portal .hover\:bg-gray-200:hover { background-color: rgba(38, 51, 44, 0.8); }
+html.dark .barber-portal .hover\:text-gray-900:hover { color: #f1f6f3; }
+html.dark .barber-portal .hover\:text-gray-600:hover { color: #99aca1; }
+html.dark .barber-portal .hover\:text-gray-700:hover { color: #bfcec6; }
+
+/* Component classes carry their own dark colours, so they are restated too */
+html.dark .barber-portal .card {
+  background-color: rgba(18, 25, 21, 0.6);
+  border-color: rgba(56, 74, 64, 0.4);
+}
+html.dark .barber-portal .card-hover:hover {
+  border-color: rgba(16, 185, 129, 0.4);
+  background-color: rgba(25, 36, 30, 0.8);
+  box-shadow: 0 0 30px rgb(16 185 129 / 0.1);
+}
+html.dark .barber-portal .btn-secondary {
+  background-color: rgba(18, 25, 21, 0.5);
+  color: #bfcec6;
+  border-color: rgba(56, 74, 64, 0.4);
+}
+html.dark .barber-portal .btn-secondary:hover {
+  border-color: rgba(16, 185, 129, 0.4);
+  color: #34d399;
+  background-color: rgba(25, 36, 30, 0.7);
+}
+html.dark .barber-portal .btn-ghost { color: #99aca1; }
+html.dark .barber-portal .btn-ghost:hover { color: #f1f6f3; background-color: rgba(18, 25, 21, 0.5); }
+html.dark .barber-portal .input {
+  background-color: rgba(8, 14, 11, 0.7);
+  border-color: var(--hairline-strong);
+  color: #f1f6f3;
+}
+html.dark .barber-portal .input::placeholder { color: #7d8f85; }
+html.dark .barber-portal select.input,
+html.dark .barber-portal textarea.input { background-color: rgba(18, 25, 21, 0.5); }
+html.dark .barber-portal .label { color: #99aca1; }
+html.dark .barber-portal .badge-gray { background-color: rgba(18, 25, 21, 0.5); color: #99aca1; }
+html.dark .barber-portal .page-title,
+html.dark .barber-portal .section-title { color: #f1f6f3; }
+html.dark .barber-portal .page-subtitle { color: #99aca1; }
+html.dark .barber-portal .nav-link { color: #99aca1; }
+html.dark .barber-portal .nav-link:hover { background-color: rgba(18, 25, 21, 0.5); color: #f1f6f3; }
+html.dark .barber-portal .modal-overlay { background-color: rgba(4, 8, 6, 0.8); }
+html.dark .barber-portal .modal-panel {
+  background-color: #121a16;
+  border: 1px solid rgba(56, 74, 64, 0.4);
+}
+html.dark .barber-portal .empty-icon { background-color: rgba(18, 25, 21, 0.5); color: #71857a; }
+html.dark .barber-portal .ring-white { --tw-ring-color: #121a16; }
+html.dark .barber-portal .ring-offset-2 { --tw-ring-offset-color: #121a16; }
+
+/* The dark bridge's brass class overrides, re-inked green */
+html.dark .barber-portal .text-gold-50 { color: #ecfdf5; }
+html.dark .barber-portal .text-gold-100 { color: #d1fae5; }
+html.dark .barber-portal .text-gold-400 { color: #34d399; }
+html.dark .barber-portal .text-gold-500 { color: #10b981; }
+html.dark .barber-portal .text-gold-600 { color: #6ee7b7; }
+html.dark .barber-portal .text-gold-700 { color: #a7f3d0; }
+html.dark .barber-portal .text-gold-800 { color: #cdf7e5; }
+html.dark .barber-portal .bg-gold-50 { background-color: rgb(16 185 129 / 0.06); }
+html.dark .barber-portal .bg-gold-100 { background-color: rgb(16 185 129 / 0.1); }
+html.dark .barber-portal .bg-gold-200 { background-color: rgb(16 185 129 / 0.16); }
+html.dark .barber-portal .bg-gold-500 { background-color: #10b981; }
+html.dark .barber-portal .bg-gold-600 { background-color: #059669; }
+html.dark .barber-portal .border-gold-100 { border-color: rgb(16 185 129 / 0.12); }
+html.dark .barber-portal .border-gold-200 { border-color: rgb(16 185 129 / 0.18); }
+html.dark .barber-portal .border-gold-300 { border-color: #1d5138; }
+html.dark .barber-portal .border-gold-400 { border-color: #2b6b4d; }
+html.dark .barber-portal .border-gold-500 { border-color: #10b981; }
+html.dark .barber-portal .ring-gold-100 { --tw-ring-color: rgb(16 185 129 / 0.15); }
+html.dark .barber-portal .ring-gold-400\/60 { --tw-ring-color: rgb(52 211 153 / 0.3); }
+html.dark .barber-portal .ring-gold-400\/70 { --tw-ring-color: rgb(52 211 153 / 0.4); }
+html.dark .barber-portal .hover\:text-gold-700:hover { color: #34d399; }
+html.dark .barber-portal .hover\:border-gold-300:hover { border-color: #1d5138; }
+html.dark .barber-portal .hover\:bg-gold-50:hover { background-color: rgb(16 185 129 / 0.08); }
+html.dark .barber-portal .from-gold-100 { --tw-gradient-from: rgb(16 185 129 / 0.16); }
+html.dark .barber-portal .from-gold-200 { --tw-gradient-from: rgb(16 185 129 / 0.14); }
+html.dark .barber-portal .to-gold-50 { --tw-gradient-to: rgb(16 185 129 / 0.04); }
+html.dark .barber-portal .to-gold-100 { --tw-gradient-to: rgb(16 185 129 / 0.1); }
+html.dark .barber-portal .to-gold-200 { --tw-gradient-to: rgb(16 185 129 / 0.06); }
+html.dark .barber-portal .from-blue-100 { --tw-gradient-from: rgb(16 185 129 / 0.16); }
+html.dark .barber-portal .to-blue-200 { --tw-gradient-to: rgb(16 185 129 / 0.06); }
+
+/* ── Green primary actions ──
+   `.btn-primary` and friends compile their gradient through @apply, so the
+   token re-point above cannot reach them — the same reason `.cool-portal`
+   repaints them. These apply in both themes: the barber portal wears emerald
+   in light as well as dark. */
+.barber-portal .btn-primary {
+  background-image: linear-gradient(to right in oklab, #10b981, #059669);
+  box-shadow: 0 8px 24px rgb(16 185 129 / 0.28);
+}
+.barber-portal .btn-primary:hover {
+  background-image: linear-gradient(to right in oklab, #059669, #047857);
+  box-shadow: 0 10px 30px rgb(4 120 87 / 0.35);
+}
+.barber-portal .btn-primary:focus-visible,
+.barber-portal .btn-secondary:focus-visible,
+.barber-portal .btn-ghost:focus-visible,
+.barber-portal .btn:focus-visible {
+  --tw-ring-color: rgb(52 211 153 / 0.7);
+}
+.barber-portal .btn-secondary:hover {
+  border-color: #a7f3d0;
+  color: #047857;
+  background-color: rgb(209 250 229 / 0.45);
+}
+.barber-portal .card-hover:hover { border-color: #a7f3d0; }
+.barber-portal .input:focus { --tw-ring-color: rgb(52 211 153 / 0.6); }
+.barber-portal .badge-blue { background-color: #d1fae5; color: #047857; }
+.barber-portal .focus-visible\:ring-gold-400\/70:focus-visible { --tw-ring-color: rgb(52 211 153 / 0.7); }
+.barber-portal .shadow-\[var\(--shadow-gold\)\] { box-shadow: 0 8px 24px rgb(16 185 129 / 0.28) !important; }
+.barber-portal ::selection { background: #a7f3d0; color: #04120c; }
+html.dark .barber-portal ::selection { background: #10b981; color: #04120c; }
 
 /* ============================================================
    OWNER PORTAL — Cool blue console
