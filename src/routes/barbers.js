@@ -378,21 +378,13 @@ router.get('/:id/available-slots', async (req, res) => {
       });
     }
 
-    // Get ALL booked appointments for this date (ALL statuses except cancelled)
-    const bookedResult = await query(
-      `SELECT time, duration_minutes FROM appointments 
-       WHERE barber_id = $1 AND date = $2 
-       AND status != 'cancelled'`,
-      [id, date]
-    );
+    // Everything the day is committed to: real appointments, plus the slots
+    // held by reschedule proposals still waiting on the client's answer. A time
+    // being offered to one client is not free for another.
+    const { bookedRanges } = require('../services/rescheduleService');
+    const bookedTimes = await bookedRanges(id, date);
 
-    console.log('📊 Booked appointments found:', bookedResult.rows.length);
-
-    // Convert booked appointments to minutes
-    const bookedTimes = bookedResult.rows.map(b => ({
-      start: timeToMinutes(b.time),
-      end: timeToMinutes(b.time) + (b.duration_minutes || 30)
-    }));
+    console.log('📊 Booked/hold ranges found:', bookedTimes.length);
 
     console.log('📊 Booked time ranges:', bookedTimes);
 

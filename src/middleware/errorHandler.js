@@ -10,6 +10,25 @@ const log = createLogger('ERROR');
 function errorHandler(err, req, res, next) {
   log.error(`${req.method} ${req.originalUrl} → ${err.statusCode || 500}: ${err.message}`);
 
+  // Mirror real server faults into the owner's error page. Only 5xx/429 are
+  // faults — a 400 validation miss or a 409 conflict is a normal business
+  // answer, not an outage. `setImmediate` keeps recording off the response
+  // path; the recorder itself is fire-and-forget and deduplicates per minute.
+  const finalStatus = err.statusCode || 500;
+  if (finalStatus >= 500 || finalStatus === 429) {
+    const { recordBackendError } = require('../utils/backendMonitor');
+    setImmediate(() =>
+      recordBackendError({
+        status: finalStatus,
+        method: req.method,
+        path: req.originalUrl,
+        message: err.message || 'Internal server error',
+        stack: err.stack,
+        severity: finalStatus === 429 ? 'warning' : 'error',
+      })
+    );
+  }
+
   // Default error response
   let statusCode = err.statusCode || 500;
   let errorMessage = err.message || 'Internal server error';

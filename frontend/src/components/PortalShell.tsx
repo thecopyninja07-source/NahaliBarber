@@ -277,7 +277,7 @@ export default function PortalShell({ role, roleLabel, navItems, accent, classNa
   // ============================================================
   if (isClient) {
     return (
-      <div className="min-h-dvh bg-gray-50 dark:bg-gray-950 flex flex-col">
+      <div className={`min-h-dvh bg-gray-50 dark:bg-gray-950 flex flex-col ${className || ''}`}>
         <nav className="sticky top-0 z-40 bg-white/85 dark:bg-gray-100/85 backdrop-blur-xl border-b border-gray-200/70 dark:border-gray-200/10 shadow-sm">
           <div className="pt-[env(safe-area-inset-top)]">
             <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">

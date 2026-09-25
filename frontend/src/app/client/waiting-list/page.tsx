@@ -25,7 +25,7 @@ import { fetchWithRetry } from '@/lib/fetchWithRetry';
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000';
 
 export default function ClientWaitingListPage() {
-  const { t } = useI18n();
+  const { t, dateLocale } = useI18n();
   const router = useRouter();
 
   const [entries, setEntries] = useState<any[]>([]);
@@ -244,7 +244,7 @@ export default function ClientWaitingListPage() {
   const fmtDate = (d: string) => {
     if (!d) return '';
     const date = new Date(d + 'T00:00:00');
-    return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+    return date.toLocaleDateString(dateLocale, { month: 'short', day: 'numeric' });
   };
 
   if (loading) {

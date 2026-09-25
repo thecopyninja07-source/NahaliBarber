@@ -49,6 +49,9 @@ const { sendReminders } = require('./src/services/reminderService');
 
 // Import waiting list sweep (expires offers, releases holds)
 const { sweepExpiredOffers } = require('./src/services/waitingListService');
+// Import proposal sweep (expires unanswered reschedule proposals, releasing
+// the slot they were holding)
+const { sweepExpiredProposals } = require('./src/services/rescheduleService');
 
 // Import error handlers
 const { errorHandler, notFound } = require('./src/middleware/errorHandler');
@@ -186,6 +189,36 @@ const errorReportLimiter = rateLimit({
 app.use(express.json({ limit: '1mb' }));
 app.use(express.urlencoded({ extended: true }));
 
+// Response interceptor — watch every JSON answer and mirror the server faults
+// (5xx, 429) into the owner's error page. Most routes answer errors inline
+// with res.status(500).json(...) and never reach the global error handler, so
+// without this an entire class of outages stayed invisible to monitoring.
+// One hook at res.json covers every route at once — no call-site changes.
+app.use((req, res, next) => {
+  const originalJson = res.json.bind(res);
+  res.json = (body) => {
+    try {
+      const status = res.statusCode;
+      if ((status >= 500 || status === 429) && !res.locals.backendRecorded) {
+        res.locals.backendRecorded = true;
+        const { recordBackendError } = require('./src/utils/backendMonitor');
+        setImmediate(() =>
+          recordBackendError({
+            status,
+            method: req.method,
+            path: req.originalUrl,
+            message: (body && (body.error || body.message)) || `HTTP ${status}`,
+            stack: (body && body.stack) || null,
+            severity: status === 429 ? 'warning' : 'error',
+          })
+        );
+      }
+    } catch { /* monitoring must never break the response */ }
+    return originalJson(body);
+  };
+  next();
+});
+
 // Request/response logging — every request is logged with timing
 app.use(requestLogger);
 
@@ -211,6 +244,7 @@ if (CRON_EXTERNAL) {
   cron.schedule('* * * * *', () => {
     sendReminders();
     sweepExpiredOffers();
+    sweepExpiredProposals();
   });
   console.log('⏰ Reminder scheduler started (runs every minute)');
 }
@@ -260,8 +294,8 @@ async function runExternalCron(req, res) {
   }
   try {
     // Same work as the in-process scheduler (both idempotent).
-    await Promise.all([sendReminders(), sweepExpiredOffers()]);
-    res.json({ ok: true, ran: 'reminders+offers', at: new Date().toISOString() });
+    await Promise.all([sendReminders(), sweepExpiredOffers(), sweepExpiredProposals()]);
+    res.json({ ok: true, ran: 'reminders+offers+proposals', at: new Date().toISOString() });
   } catch (error) {
     console.error('❌ External cron run error:', error.message);
     res.status(500).json({ ok: false, error: error.message });
@@ -566,10 +600,34 @@ process.on('SIGINT', () => {
 
 process.on('unhandledRejection', (reason) => {
   console.error('⚠️  Unhandled promise rejection:', reason);
+  // The owner's error page must hear about escapes, not just the console.
+  try {
+    const { recordBackendError } = require('./src/utils/backendMonitor');
+    const err = reason instanceof Error ? reason : new Error(String(reason));
+    recordBackendError({
+      status: null,
+      method: null,
+      path: 'process:unhandledRejection',
+      message: err.message,
+      stack: err.stack,
+      severity: 'fatal',
+    });
+  } catch { /* monitoring must never escalate the fault */ }
 });
 
 process.on('uncaughtException', (err) => {
   console.error('⚠️  Uncaught exception:', err);
+  try {
+    const { recordBackendError } = require('./src/utils/backendMonitor');
+    recordBackendError({
+      status: null,
+      method: null,
+      path: 'process:uncaughtException',
+      message: err.message || String(err),
+      stack: err.stack,
+      severity: 'fatal',
+    });
+  } catch { /* monitoring must never escalate the fault */ }
 });
 
 module.exports = app;

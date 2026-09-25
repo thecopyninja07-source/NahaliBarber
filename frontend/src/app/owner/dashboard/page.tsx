@@ -131,10 +131,12 @@ const MetricCell = ({ icon, value, unit, label, context, accent, ratio }: any) =
 // ============================================
 // REVENUE TREND — area chart
 // ============================================
-const SHORT_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+// Chart month labels are formatted through Intl with the active dateLocale,
+// not a hardcoded English array — a French or Arabic console gets local month
+// names like "sept." or "سبتمبر" on the same axis.
 
 const RevenueChart = ({ data, labels, timeRange, viz }: any) => {
-  const { t } = useI18n();
+  const { t, dateLocale } = useI18n();
 
   const chartData = (data || []).map((value: number, index: number) => {
     const raw = labels[index] || '';
@@ -143,8 +145,8 @@ const RevenueChart = ({ data, labels, timeRange, viz }: any) => {
       const d = new Date(raw + 'T00:00:00');
       name =
         timeRange === 'monthly'
-          ? SHORT_MONTHS[d.getMonth()]
-          : d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+          ? d.toLocaleDateString(dateLocale, { month: 'short' })
+          : d.toLocaleDateString(dateLocale, { month: 'short', day: 'numeric' });
     }
     return { name, value };
   });
@@ -393,7 +395,7 @@ const STATUS_ACCENT: Record<string, string> = {
 };
 
 const ActivityRow = ({ activity }: any) => {
-  const { t } = useI18n();
+  const { t, dateLocale } = useI18n();
   const accent = STATUS_ACCENT[activity.status] || ACCENT.sky;
   const statusLabel = t(`owner.${activity.status}`);
 
@@ -407,7 +409,7 @@ const ActivityRow = ({ activity }: any) => {
     const parsed = new Date(/^\d{4}-\d{2}-\d{2}$/.test(rawDate) ? `${rawDate}T00:00:00` : rawDate);
     if (Number.isNaN(parsed.getTime())) return hhmm || rawDate.slice(0, 10);
 
-    const day = parsed.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+    const day = parsed.toLocaleDateString(dateLocale, { month: 'short', day: 'numeric' });
     return hhmm ? `${day} · ${hhmm}` : day;
   })();
 
@@ -481,7 +483,7 @@ const TopServiceRow = ({ service, index, total }: any) => {
 // MAIN DASHBOARD
 // ============================================
 export default function OwnerDashboardPage() {
-  const { t } = useI18n();
+  const { t, dateLocale } = useI18n();
   const router = useRouter();
   const { resolvedTheme } = useTheme();
   const [loading, setLoading] = useState(true);
@@ -601,7 +603,7 @@ export default function OwnerDashboardPage() {
   const kpis = [
     {
       icon: IconWallet,
-      value: (stats.revenue?.total || 0).toLocaleString('en-US'),
+      value: (stats.revenue?.total || 0).toLocaleString(dateLocale, { maximumFractionDigits: 0 }),
       unit: '€',
       label: t('owner.revenue'),
       context: kpiLabel,

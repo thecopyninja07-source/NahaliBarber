@@ -49,6 +49,16 @@ async function runMigrations() {
     await client.query("ALTER TABLE waiting_list ADD COLUMN IF NOT EXISTS offer_expires_at TIMESTAMPTZ");
     await client.query("ALTER TABLE waiting_list ADD COLUMN IF NOT EXISTS offer_count INTEGER DEFAULT 0");
     await client.query("ALTER TABLE appointments ADD COLUMN IF NOT EXISTS offer_expires_at TIMESTAMPTZ");
+
+    // Reschedule proposals: a barber's new time is offered, not imposed. The
+    // agreed slot stays in `date`/`time` (the appointment never moves on its
+    // own); the proposal lives alongside it and holds the slot it proposes.
+    await client.query("ALTER TABLE appointments ADD COLUMN IF NOT EXISTS proposed_date DATE");
+    await client.query("ALTER TABLE appointments ADD COLUMN IF NOT EXISTS proposed_time TIME");
+    await client.query("ALTER TABLE appointments ADD COLUMN IF NOT EXISTS proposal_expires_at TIMESTAMPTZ");
+    await client.query("ALTER TABLE appointments ADD COLUMN IF NOT EXISTS proposal_by UUID");
+    // Looked up on every availability check for the day, so it needs an index.
+    await client.query("CREATE INDEX IF NOT EXISTS idx_appointments_proposal ON appointments (barber_id, proposed_date) WHERE proposed_time IS NOT NULL");
     await client.query("CREATE UNIQUE INDEX IF NOT EXISTS idx_appointments_slot_unique ON appointments (barber_id, date, time) WHERE status != 'cancelled'");
 
     // Client-side error reports (from frontend error boundaries)
@@ -66,6 +76,13 @@ async function runMigrations() {
       severity TEXT DEFAULT 'error',
       created_at TIMESTAMPTZ DEFAULT NOW()
     )`);
+
+    // What failed: 'client' (the page itself crashed) or 'api' (a request it
+    // made came back 5xx/429 or never arrived). Lets the owner tell an app bug
+    // from a backend outage at a glance.
+    await client.query("ALTER TABLE client_errors ADD COLUMN IF NOT EXISTS source TEXT NOT NULL DEFAULT 'client'");
+    // Every stats query on that table is time-windowed.
+    await client.query('CREATE INDEX IF NOT EXISTS idx_client_errors_created_at ON client_errors (created_at DESC)');
 
     await client.query('COMMIT');
   } catch (err) {

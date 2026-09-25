@@ -3,7 +3,7 @@
 
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { useI18n } from '@/lib/i18n';
 import { translateApiError } from '@/lib/translateError';
@@ -19,9 +19,10 @@ import {
   IconScissors,
   IconArrowRight,
   IconUsers,
-  IconClock,
 } from '@/components/icons';
-import { localDateStr, localTodayStr } from '@/lib/dates';
+import { localTodayStr } from '@/lib/dates';
+import BookingModal from '@/components/BookingModal';
+import ProposalNotice, { isLiveProposal, useProposalClock } from '@/components/RescheduleProposal';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000';
 
@@ -109,7 +110,7 @@ const BarberCard = ({ barber, onPress }: any) => {
 // ============================================
 // UPCOMING APPOINTMENT CARD
 // ============================================
-const UpcomingAppointment = ({ appointment, onConfirm }: any) => {
+const UpcomingAppointment = ({ appointment, onConfirm, onAnswerProposal, answering, proposalNow }: any) => {
   const { t } = useI18n();
 
   const getStatusLabel = (status: string) => {
@@ -170,6 +171,19 @@ const UpcomingAppointment = ({ appointment, onConfirm }: any) => {
             <p className="text-sm text-gray-500 mt-0.5">{appointment.date}</p>
           </div>
         </div>
+
+        {/* The barber's offer, if the shop has sent one. The times above stay
+            as agreed — nothing moves unless the client accepts — so the notice
+            has to carry the whole question, answers and deadline included. */}
+        {isLiveProposal(appointment, proposalNow) && (
+          <ProposalNotice
+            appointment={appointment}
+            onAnswer={onAnswerProposal}
+            busy={answering === appointment.id}
+            tone="dark"
+            now={proposalNow}
+          />
+        )}
 
         <button
           onClick={() => onConfirm(appointment)}
@@ -283,391 +297,6 @@ const IconClockMini = () => (
 );
 
 // ============================================
-// BOOKING MODAL
-// ============================================
-const BookingModal = ({ visible, onClose, onConfirm, selectedBarber, token }: any) => {
-  const { t, locale } = useI18n();
-  const router = useRouter();
-  const [services, setServices] = useState<any[]>([]);
-  const [joiningWait, setJoiningWait] = useState(false);
-  const [joinedWaiting, setJoinedWaiting] = useState(false);
-  const [selectedService, setSelectedService] = useState<any>(null);
-  const [selectedDate, setSelectedDate] = useState(() => localTodayStr());
-  const [selectedTime, setSelectedTime] = useState('');
-  const [notes, setNotes] = useState('');
-  const [loading, setLoading] = useState(false);
-  const [availableSlots, setAvailableSlots] = useState<any[]>([]);
-  const [fetchingSlots, setFetchingSlots] = useState(false);
-  const [barberAvailability, setBarberAvailability] = useState<any[]>([]);
-
-  const fetchServices = useCallback(async () => {
-    try {
-      const response = await fetchWithRetry(`${API_URL}/api/v1/services`, {
-        headers: { 'Authorization': `Bearer ${token}` },
-      });
-      const data = await response.json();
-      if (data.success) {
-        setServices(data.data || []);
-      }
-    } catch (error) {
-      console.error('Error fetching services:', error);
-    }
-  }, [token]);
-
-  const fetchBarberAvailability = useCallback(async () => {
-    if (!selectedBarber?.id) return;
-    try {
-      const response = await fetchWithRetry(`${API_URL}/api/v1/barbers/${selectedBarber.id}/availability`, {
-        headers: { 'Authorization': `Bearer ${token}` },
-      });
-      const data = await response.json();
-      if (data.success) {
-        setBarberAvailability(data.data || []);
-      }
-    } catch (error) {
-      console.error('Error fetching barber availability:', error);
-    }
-  }, [selectedBarber, token]);
-
-  const isDayWorking = (dateStr: string) => {
-    const dayOfWeek = new Date(dateStr + 'T00:00:00').getDay();
-    const dayData = barberAvailability.find((d: any) => d.day_of_week === dayOfWeek);
-    return dayData?.is_working ?? false;
-  };
-
-  const fetchAvailableSlots = useCallback(async () => {
-    if (!selectedBarber?.id || !selectedService) return;
-
-    setFetchingSlots(true);
-    try {
-      const timestamp = Date.now();
-      const response = await fetchWithRetry(
-        `${API_URL}/api/v1/barbers/${selectedBarber.id}/available-slots?date=${selectedDate}&duration=${selectedService.duration_minutes}&_=${timestamp}`,
-        {
-          headers: { 'Authorization': `Bearer ${token}` },
-          cache: 'no-store',
-        },
-        { retries: 1 }
-      );
-      const data = await response.json();
-      if (data.success) {
-        const available = data.data.slots
-          .filter((slot: any) => slot.available)
-          .map((slot: any) => slot.time);
-        setAvailableSlots(available);
-        setSelectedTime((prev) => (prev && !available.includes(prev) ? '' : prev));
-      }
-    } catch (error) {
-      console.error('Error fetching slots:', error);
-    } finally {
-      setFetchingSlots(false);
-    }
-  }, [selectedBarber, selectedService, selectedDate, token]);
-
-  useEffect(() => {
-    if (visible) setJoinedWaiting(false);
-  }, [visible]);
-
-  useEffect(() => {
-    if (visible && token) {
-      fetchServices();
-      if (selectedBarber?.id) {
-        fetchBarberAvailability();
-      }
-    }
-  }, [visible, token, selectedBarber, fetchServices, fetchBarberAvailability]);
-
-  useEffect(() => {
-    if (visible && selectedService && selectedDate && selectedBarber?.id) {
-      fetchAvailableSlots();
-    }
-  }, [visible, selectedService, selectedDate, selectedBarber, fetchAvailableSlots]);
-
-  if (!visible) return null;
-
-  const joinWaitingList = async () => {
-    if (!selectedBarber?.id || !selectedDate) return;
-    setJoiningWait(true);
-    try {
-      const response = await fetch(`${API_URL}/api/v1/waiting-list/join`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`,
-        },
-        body: JSON.stringify({
-          barber_id: selectedBarber.id,
-          preferred_date: selectedDate,
-          preferred_time: selectedTime || null,
-          service_id: selectedService?.id || null,
-        }),
-      });
-      const data = await response.json();
-      if (data.success) {
-        // Stay in the booking modal — joining the list must not interrupt the
-        // booking flow. Show the joined state; the client can keep booking or
-        // open the waiting list via the link below.
-        setJoinedWaiting(true);
-      } else {
-        alert(translateApiError(t, data, 'client.waitingList.joinError'));
-      }
-    } catch (error) {
-      console.error('Error joining waiting list:', error);
-      alert(t('client.waitingList.joinError'));
-    } finally {
-      setJoiningWait(false);
-    }
-  };
-
-  const handleConfirm = async () => {
-    if (!selectedService || !selectedDate || !selectedTime) {
-      alert(t('client.dashboard.selectServiceDate'));
-      return;
-    }
-
-    setLoading(true);
-    try {
-      const response = await fetch(`${API_URL}/api/v1/appointments`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`,
-        },
-        body: JSON.stringify({
-          barber_id: selectedBarber?.id,
-          service_id: selectedService.id,
-          date: selectedDate,
-          time: selectedTime,
-          notes: notes.trim(),
-        }),
-      });
-      const data = await response.json();
-      if (data.success) {
-        onConfirm(selectedService, selectedDate, selectedTime, notes, selectedBarber);
-        onClose();
-      } else {
-        alert(translateApiError(t, data, 'client.dashboard.bookFailed'));
-      }
-    } catch (error) {
-      console.error('Error booking:', error);
-      alert(t('client.dashboard.bookFailed'));
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const generateDays = () => {
-    const days = [];
-    for (let i = 0; i < 7; i++) {
-      const d = new Date();
-      d.setDate(d.getDate() + i);
-      const dateStr = localDateStr(d);
-      // Locale-aware SHORT day name (Sun, Mon… / dim., lun.… / الأحد، الاثنين…)
-      // so long names like "Wednesday" never wrap inside the small pills.
-      const dayName = d.toLocaleDateString(
-        locale === 'fr' ? 'fr-FR' : locale === 'ar' ? 'ar' : 'en-US',
-        { weekday: 'short' }
-      );
-      const dayNum = d.getDate();
-      const isToday = i === 0;
-      const isWorking = isDayWorking(dateStr);
-
-      days.push({
-        date: dateStr,
-        dayName,
-        dayNum,
-        isToday,
-        isWorking,
-      });
-    }
-    return days;
-  };
-
-  const days = generateDays();
-
-  return (
-    <div className="modal-overlay">
-      <div className="modal-panel !max-w-md">
-        <div className="flex items-center justify-between mb-5">
-          <div>
-            <h3 className="section-title !text-xl">
-              {selectedBarber ? t('client.bookWith', { name: selectedBarber.name }) : t('client.bookAppointment')}
-            </h3>
-            <p className="text-xs text-gray-400 mt-0.5">{t('client.chooseServiceAndTime')}</p>
-          </div>
-          <button onClick={onClose} aria-label={t('common.close')} className="w-9 h-9 flex items-center justify-center rounded-xl bg-gray-100 text-gray-500 hover:bg-gray-200 transition-colors">
-            <IconX width={16} height={16} />
-          </button>
-        </div>
-
-        <div className="space-y-4">
-          <div>
-            <label className="label">{t('client.service')} *</label>
-            <select
-              value={selectedService?.id || ''}
-              onChange={(e) => {
-                const service = services.find(s => s.id === e.target.value);
-                setSelectedService(service || null);
-                setSelectedTime('');
-              }}
-              className="input"
-            >
-              <option value="">{t('client.selectService')}</option>
-              {services.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name} - {s.duration_minutes || s.duration}min - {s.price}€
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div>
-            <label className="label">{t('client.date')} *</label>
-            <div className="grid grid-cols-7 gap-1">
-              {days.map((d) => (
-                <button
-                  key={d.date}
-                  onClick={() => {
-                    setSelectedDate(d.date);
-                    setSelectedTime('');
-                  }}
-                  className={`py-2 rounded-xl text-sm font-medium transition-colors ${
-                    selectedDate === d.date
-                      ? 'bg-gradient-to-b from-gold-500 to-gold-600 text-white shadow-sm'
-                      : d.isToday
-                      ? 'bg-gold-50 text-gold-700 border border-gold-200'
-                      : d.isWorking
-                      ? 'bg-gray-50 text-gray-700 hover:bg-gray-100'
-                      : 'bg-gray-100 text-gray-400 cursor-not-allowed opacity-60'
-                  }`}
-                  disabled={!d.isWorking}
-                >
-                  <span className="block text-[10px]">{d.dayName}</span>
-                  <span className="block text-base font-bold">{d.dayNum}</span>
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div>
-            <label className="label">
-              {t('appointment.chooseTime')} *
-              {fetchingSlots && <span className="text-xs text-gray-400 ml-2 font-normal">{t('common.loading')}</span>}
-            </label>
-            {availableSlots.length > 0 ? (
-              <>
-                <div className="grid grid-cols-4 gap-1.5">
-                  {availableSlots.map((t) => (
-                    <button
-                      key={t}
-                      onClick={() => setSelectedTime(t)}
-                      className={`py-2 rounded-xl text-sm font-medium transition-colors ${
-                        selectedTime === t
-                          ? 'bg-gradient-to-b from-gold-500 to-gold-600 text-white shadow-sm'
-                          : 'bg-gray-50 text-gray-700 hover:bg-gray-100'
-                      }`}
-                    >
-                      {t}
-                    </button>
-                    ))}
-                  </div>
-                  {/* Join the waiting list — under the time grid, solid amber
-                      button (matches the day-full variant) */}
-                  {joinedWaiting ? (
-                    <div className="mt-3 flex items-center justify-between gap-2 rounded-xl bg-emerald-50 border border-emerald-200 px-3 py-2.5">
-                      <p className="text-xs font-semibold text-emerald-700 flex items-center gap-1.5 min-w-0">
-                        <IconCheck width={13} height={13} />
-                        <span className="truncate">{t('client.waitingList.joinedForDay', { date: selectedDate })}</span>
-                      </p>
-                      <button
-                        onClick={() => router.push('/client/waiting-list')}
-                        className="text-xs font-medium text-emerald-700 hover:text-emerald-800 underline underline-offset-2 shrink-0"
-                      >
-                        {t('client.waitingList.viewList')}
-                      </button>
-                    </div>
-                  ) : (
-                    <button
-                      onClick={joinWaitingList}
-                      disabled={joiningWait}
-                      className="mt-3 w-full py-2.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-sm font-semibold transition-colors disabled:opacity-50 flex items-center justify-center gap-2 shadow-[var(--shadow-gold)]"
-                    >
-                      <IconUsers width={15} height={15} />
-                      {joiningWait ? t('common.saving') : t('client.waitingList.joinLink')}
-                    </button>
-                  )}
-              </>
-            ) : fetchingSlots ? (
-              <p className="text-sm text-gray-400 bg-gray-50 rounded-xl px-4 py-3">
-                {t('client.checkingAvailability')}
-              </p>
-            ) : selectedService ? (
-              <div className="bg-amber-50 border border-amber-200 rounded-xl px-4 py-4 animate-pop">
-                <p className="text-sm font-bold text-amber-800 flex items-center gap-1.5">
-                  <IconClock width={14} height={14} />
-                  {t('client.waitingList.dayFull')}
-                </p>
-                <p className="text-xs text-amber-700/80 mt-0.5">{t('client.waitingList.dayFullSub')}</p>
-                {joinedWaiting ? (
-                  <div className="mt-3 flex items-center justify-between gap-2 rounded-xl bg-emerald-50 border border-emerald-200 px-3 py-2.5">
-                    <p className="text-xs font-semibold text-emerald-700 flex items-center gap-1.5 min-w-0">
-                      <IconCheck width={13} height={13} />
-                      <span className="truncate">{t('client.waitingList.joinedForDay', { date: selectedDate })}</span>
-                    </p>
-                    <button
-                      onClick={() => router.push('/client/waiting-list')}
-                      className="text-xs font-medium text-emerald-700 hover:text-emerald-800 underline underline-offset-2 shrink-0"
-                    >
-                      {t('client.waitingList.viewList')}
-                    </button>
-                  </div>
-                ) : (
-                  <button
-                    onClick={joinWaitingList}
-                    disabled={joiningWait}
-                    className="mt-3 w-full py-2.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-sm font-semibold transition-colors disabled:opacity-50 flex items-center justify-center gap-2 shadow-[var(--shadow-gold)]"
-                  >
-                    <IconUsers width={15} height={15} />
-                    {joiningWait ? t('common.saving') : t('client.waitingList.joinLink')}
-                  </button>
-                )}
-              </div>
-            ) : (
-              <p className="text-sm text-gray-400 bg-gray-50 rounded-xl px-4 py-3">
-                {t('client.selectService')}
-              </p>
-            )}
-          </div>
-
-          <div>
-            <label className="label">{t('client.notes')}</label>
-            <textarea
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-              placeholder={t('appointment.specialRequests')}
-              className="input resize-none h-20"
-            />
-          </div>
-        </div>
-
-        <div className="flex gap-3 mt-6">
-          <button onClick={onClose} className="btn-secondary flex-1">
-            {t('common.cancel')}
-          </button>
-          <button
-            onClick={handleConfirm}
-            disabled={loading || !selectedService || !selectedDate || !selectedTime}
-            className="btn-primary flex-1"
-          >
-            {loading ? t('appointment.booking') : t('appointment.bookNow')}
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-};
-
-// ============================================
 // MAIN DASHBOARD
 // ============================================
 export default function ClientDashboardPage() {
@@ -684,7 +313,16 @@ export default function ClientDashboardPage() {
   const [selectedBarber, setSelectedBarber] = useState<any>(null);
   const [profileVisible, setProfileVisible] = useState(false);
   const [bookingVisible, setBookingVisible] = useState(false);
-  const [alertData, setAlertData] = useState<{ title: string; message: string } | null>(null);
+  // `ok: false` renders the same notice in red — the dashboard's notice used to
+  // be success-only, which meant any failure either needed a native alert() or
+  // got shown with a green tick.
+  const [alertData, setAlertData] = useState<{ title: string; message: string; ok?: boolean } | null>(null);
+  const [answeringProposal, setAnsweringProposal] = useState<string | null>(null);
+  // One write per action at a time. The `answering` flag is React state: two
+  // taps in the same tick both read the stale value and both fire. A ref updates
+  // synchronously, so the second tap is refused before the first has answered —
+  // the same guard the barber dashboard uses for moves.
+  const writeInFlight = useRef<Set<string>>(new Set());
   const [waitingEntries, setWaitingEntries] = useState<any[]>([]);
 
   const fetchData = useCallback(async () => {
@@ -729,7 +367,12 @@ export default function ClientDashboardPage() {
             if (a.time > b.time) return 1;
             return 0;
           });
-        setUpcomingAppointment(upcoming[0] || null);
+        // An unanswered proposal outranks "what's next": it is the only thing on
+        // this screen with a deadline, and a client who never opens the
+        // appointments page would otherwise never learn the time moved. Once
+        // answered (or lapsed) the card returns to the nearest appointment.
+        const asking = upcoming.find((a: any) => isLiveProposal(a));
+        setUpcomingAppointment(asking || upcoming[0] || null);
       }
 
       if (credResult.status === 'fulfilled' && credResult.value?.success) {
@@ -757,6 +400,12 @@ export default function ClientDashboardPage() {
     { pollMs: 60000 }
   );
 
+  // The offered time carries a deadline, so the card has to tick it down — and
+  // only while something is actually counting down.
+  const proposalNow = useProposalClock(
+    Boolean(upcomingAppointment && isLiveProposal(upcomingAppointment))
+  );
+
   const handleBarberPress = (barber: any) => {
     setSelectedBarber(barber);
     setProfileVisible(true);
@@ -777,6 +426,9 @@ export default function ClientDashboardPage() {
   };
 
   const handleConfirmArrival = async (appointment: any) => {
+    // This one had no guard at all — every tap was its own PUT /status.
+    if (writeInFlight.current.has(`arrival-${appointment.id}`)) return;
+    writeInFlight.current.add(`arrival-${appointment.id}`);
     try {
       const token = localStorage.getItem('token');
       const response = await fetch(`${API_URL}/api/v1/appointments/${appointment.id}/status`, {
@@ -794,10 +446,63 @@ export default function ClientDashboardPage() {
           message: t('client.arrivalConfirmedMsg', { time: appointment.time }),
         });
         fetchData();
+      } else {
+        setAlertData({
+          title: t('common.error'),
+          message: translateApiError(t, data, 'client.dashboard.arrivalFailed'),
+          ok: false,
+        });
       }
     } catch (error) {
       console.error('Error confirming arrival:', error);
-      alert(t('client.dashboard.arrivalFailed'));
+      setAlertData({ title: t('common.error'), message: t('client.dashboard.arrivalFailed'), ok: false });
+    } finally {
+      writeInFlight.current.delete(`arrival-${appointment.id}`);
+    }
+  };
+
+  /**
+   * Answering the barber's proposed time. Both outcomes are successes from the
+   * client's side ("moved" and "kept" are equally fine), so both report through
+   * the same notice; a refusal is the server's honest one — the slot went while
+   * the offer was open, or its deadline passed — and the refetch shows reality.
+   */
+  const handleAnswerProposal = async (appointment: any, accept: boolean) => {
+    if (writeInFlight.current.has(`answer-${appointment.id}`)) return;
+    writeInFlight.current.add(`answer-${appointment.id}`);
+    setAnsweringProposal(appointment.id);
+    try {
+      const token = localStorage.getItem('token');
+      const response = await fetch(`${API_URL}/api/v1/appointments/${appointment.id}/reschedule/respond`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`,
+        },
+        body: JSON.stringify({ accept }),
+      });
+      const data = await response.json();
+      if (response.ok && data.success) {
+        setAlertData({
+          title: t(accept ? 'toast.rescheduled' : 'client.proposal.keptTitle'),
+          message: t(accept ? 'client.proposal.accepted' : 'client.proposal.declined', {
+            time: (data.data && data.data.time) || appointment.time,
+          }),
+        });
+      } else {
+        setAlertData({
+          title: t('common.error'),
+          message: translateApiError(t, data, 'client.proposal.failed'),
+          ok: false,
+        });
+      }
+      await fetchData();
+    } catch (error) {
+      console.error('Error answering the proposal:', error);
+      setAlertData({ title: t('common.error'), message: t('client.proposal.failed'), ok: false });
+    } finally {
+      writeInFlight.current.delete(`answer-${appointment.id}`);
+      setAnsweringProposal(null);
     }
   };
 
@@ -819,6 +524,9 @@ export default function ClientDashboardPage() {
           <UpcomingAppointment
             appointment={upcomingAppointment}
             onConfirm={handleConfirmArrival}
+            onAnswerProposal={handleAnswerProposal}
+            answering={answeringProposal}
+            proposalNow={proposalNow}
           />
         </div>
 
@@ -895,16 +603,19 @@ export default function ClientDashboardPage() {
           setSelectedBarber(null);
         }}
         onConfirm={handleBookingConfirm}
+        /* Booking failures must read above the open modal, so they ride to the
+           page's styled notice (z-60) rather than a native alert() behind it. */
+        onNotice={(notice: { title: string; message: string; ok?: boolean } | null) => setAlertData(notice)}
         selectedBarber={selectedBarber}
         token={typeof window !== 'undefined' ? localStorage.getItem('token') || undefined : undefined}
       />
 
       {alertData && (
-        <div className="fixed bottom-24 left-4 right-4 max-w-md mx-auto z-50">
-          <div className="relative rounded-2xl bg-white border border-emerald-200 shadow-2xl p-5 animate-pop">
+        <div className="fixed bottom-24 left-4 right-4 max-w-md mx-auto z-[60]">
+          <div className={`relative rounded-2xl bg-white border shadow-2xl p-5 animate-pop ${alertData.ok === false ? 'border-red-200' : 'border-emerald-200'}`}>
             <div className="flex items-start gap-3">
-              <span className="w-10 h-10 rounded-xl bg-emerald-100 text-emerald-600 flex items-center justify-center flex-shrink-0">
-                <IconCheck width={18} height={18} />
+              <span className={`w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0 ${alertData.ok === false ? 'bg-red-100 text-red-600' : 'bg-emerald-100 text-emerald-600'}`}>
+                {alertData.ok === false ? <IconX width={18} height={18} /> : <IconCheck width={18} height={18} />}
               </span>
               <div>
                 <p className="font-bold text-gray-900">{alertData.title}</p>

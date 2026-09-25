@@ -41,6 +41,34 @@ const MESSAGES = {
       title: '✅ Appointment Confirmed!',
       body: "{client}'s {service} appointment on {date} at {time} has been confirmed.",
     },
+    'appointment.reschedule.proposed.client': {
+      title: '🕐 New time proposed',
+      body: '{barber} suggests {date} at {time} for your {service}. Tap to accept it, or keep your current time.',
+    },
+    'appointment.reschedule.accepted.barber': {
+      title: '✅ New time accepted',
+      body: '{client} accepted the new time — {date} at {time}.',
+    },
+    'appointment.reschedule.declined.barber': {
+      title: '↩️ New time declined',
+      body: '{client} declined the new time. The appointment stays on {date} at {time}.',
+    },
+    'appointment.reschedule.expired.barber': {
+      title: '⌛ No answer on the new time',
+      body: '{client} did not answer. The appointment stays on {date} at {time}.',
+    },
+    'appointment.reschedule.client': {
+      title: '🔁 Client rescheduled',
+      body: '{client} moved their {service} appointment to {date} at {time}.',
+    },
+    'appointment.cancelled.client': {
+      title: '❌ Appointment Cancelled',
+      body: 'Your {service} appointment on {date} at {time} was cancelled by the shop. Tap to book another time.',
+    },
+    'appointment.cancelled.barber': {
+      title: '❌ Appointment Cancelled',
+      body: '{client} cancelled their {service} appointment on {date} at {time}.',
+    },
     'message.new': {
       title: '💬 New message from {sender}',
       body: '{snippet}',
@@ -144,6 +172,34 @@ const MESSAGES = {
       title: '✅ Rendez-vous confirmé !',
       body: 'Le rendez-vous {service} de {client} le {date} à {time} est confirmé.',
     },
+    'appointment.reschedule.proposed.client': {
+      title: '🕐 Nouvel horaire proposé',
+      body: '{barber} propose le {date} à {time} pour votre {service}. Touchez pour accepter, ou gardez votre horaire actuel.',
+    },
+    'appointment.reschedule.accepted.barber': {
+      title: '✅ Nouvel horaire accepté',
+      body: '{client} a accepté le nouvel horaire — {date} à {time}.',
+    },
+    'appointment.reschedule.declined.barber': {
+      title: '↩️ Nouvel horaire refusé',
+      body: "{client} a refusé le nouvel horaire. Le rendez-vous reste le {date} à {time}.",
+    },
+    'appointment.reschedule.expired.barber': {
+      title: '⌛ Sans réponse',
+      body: "{client} n'a pas répondu. Le rendez-vous reste le {date} à {time}.",
+    },
+    'appointment.reschedule.client': {
+      title: '🔁 Rendez-vous déplacé par le client',
+      body: '{client} a déplacé son rendez-vous {service} au {date} à {time}.',
+    },
+    'appointment.cancelled.client': {
+      title: '❌ Rendez-vous annulé',
+      body: 'Votre rendez-vous {service} du {date} à {time} a été annulé par le salon. Touchez pour reprendre un créneau.',
+    },
+    'appointment.cancelled.barber': {
+      title: '❌ Rendez-vous annulé',
+      body: '{client} a annulé son rendez-vous {service} du {date} à {time}.',
+    },
     'message.new': {
       title: '💬 Nouveau message de {sender}',
       body: '{snippet}',
@@ -246,6 +302,34 @@ const MESSAGES = {
     'appointment.confirmed.barber': {
       title: '✅ تم تأكيد الموعد!',
       body: 'تم تأكيد موعد {service} للعميل {client} بتاريخ {date} الساعة {time}.',
+    },
+    'appointment.reschedule.proposed.client': {
+      title: '🕐 تم اقتراح وقت جديد',
+      body: '{barber} يقترح {date} الساعة {time} لموعد {service}. اضغط للقبول أو للاحتفاظ بوقتك الحالي.',
+    },
+    'appointment.reschedule.accepted.barber': {
+      title: '✅ تم قبول الوقت الجديد',
+      body: 'قبل {client} الوقت الجديد — {date} الساعة {time}.',
+    },
+    'appointment.reschedule.declined.barber': {
+      title: '↩️ تم رفض الوقت الجديد',
+      body: 'رفض {client} الوقت الجديد. يبقى الموعد في {date} الساعة {time}.',
+    },
+    'appointment.reschedule.expired.barber': {
+      title: '⌛ لا يوجد ردّ',
+      body: 'لم يجب {client}. يبقى الموعد في {date} الساعة {time}.',
+    },
+    'appointment.reschedule.client': {
+      title: '🔁 العميل غيّر الموعد',
+      body: 'نقل {client} موعد {service} إلى {date} الساعة {time}.',
+    },
+    'appointment.cancelled.client': {
+      title: '❌ تم إلغاء الموعد',
+      body: 'تم إلغاء موعدك {service} بتاريخ {date} الساعة {time} من طرف الصالون. اضغط لحجز وقت آخر.',
+    },
+    'appointment.cancelled.barber': {
+      title: '❌ تم إلغاء الموعد',
+      body: 'ألغى {client} موعد {service} بتاريخ {date} الساعة {time}.',
     },
     'message.new': {
       title: '💬 رسالة جديدة من {sender}',

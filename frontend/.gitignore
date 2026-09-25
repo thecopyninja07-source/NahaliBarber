@@ -15,6 +15,9 @@
 
 # next.js
 /.next/
+# Isolated build produced when verifying the service worker in production mode
+# while a dev server is running (NEXT_DIST_DIR, see next.config.ts).
+/.next-verify/
 /out/
 
 # production

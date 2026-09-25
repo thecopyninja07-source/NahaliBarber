@@ -16,6 +16,10 @@ type I18nContextType = {
   setLocale: (l: Locale) => void;
   t: (key: string, vars?: Record<string, string | number>) => string;
   dir: 'ltr' | 'rtl';
+  /** BCP-47 tag for Intl date/number formatting, kept in step with the UI locale.
+   * Centralised so no page re-derives it (or forgets to) and ships an en-US date
+   * inside an Arabic or French interface. */
+  dateLocale: string;
 };
 
 const I18nContext = createContext<I18nContextType | null>(null);
@@ -104,9 +108,11 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
     [locale]
   );
 
+  const dateLocale = locale === 'fr' ? 'fr-FR' : locale === 'ar' ? 'ar' : 'en-US';
+
   return (
     <I18nContext.Provider
-      value={{ locale, setLocale, t, dir: locale === 'ar' ? 'rtl' : 'ltr' }}
+      value={{ locale, setLocale, t, dir: locale === 'ar' ? 'rtl' : 'ltr', dateLocale }}
     >
       {children}
     </I18nContext.Provider>

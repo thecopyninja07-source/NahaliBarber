@@ -67,6 +67,14 @@ export interface WriteNotice {
   apiError?: { error?: string; errorCode?: string } | null;
   /** For `throttled`: epoch ms when the refusal window resets, if known. */
   retryAt?: number | null;
+  /**
+   * Overrides the "Saved" headline and the "your change went through" line.
+   * Not every accepted write is a completed change: a reschedule proposal is
+   * *received* by the server while the appointment deliberately has not moved
+   * yet, and saying "your change went through" there would be a lie.
+   */
+  successTitle?: string;
+  successHint?: string;
   /** Re-runs the whole action (request + success handling). */
   retry?: () => void;
   /** A retry fired from this notice is in flight. */
@@ -172,7 +180,10 @@ export function reportWriteFailure(input: {
  * the card) and, unless silenced, shows a brief confirmation — which is what
  * finally replaces `alert(t('owner.settings.updated'))` on the owner console.
  */
-export function reportWriteSuccess(action: string, opts?: { silent?: boolean }) {
+export function reportWriteSuccess(
+  action: string,
+  opts?: { silent?: boolean; title?: string; hint?: string }
+) {
   if (typeof window === 'undefined') return;
 
   // A write that lands disproves an "offline"/"unreachable" banner, which
@@ -190,7 +201,14 @@ export function reportWriteSuccess(action: string, opts?: { silent?: boolean }) 
     return;
   }
 
-  const notice: WriteNotice = { id: makeId(), action, status: 'success', at: Date.now() };
+  const notice: WriteNotice = {
+    id: makeId(),
+    action,
+    status: 'success',
+    successTitle: opts?.title,
+    successHint: opts?.hint,
+    at: Date.now(),
+  };
   push(notice);
 
   successTimers.set(
@@ -272,7 +290,14 @@ export interface WriteResult {
 export async function writeRequest(
   action: string,
   request: () => Promise<Response>,
-  opts?: { retry?: () => void; silentSuccess?: boolean }
+  opts?: {
+    retry?: () => void;
+    silentSuccess?: boolean;
+    /** i18n key for the success headline (defaults to `write.savedTitle`). */
+    successTitle?: string;
+    /** i18n key for the success sub-line (defaults to `write.savedHint`). */
+    successHint?: string;
+  }
 ): Promise<WriteResult> {
   let res: Response;
 
@@ -330,7 +355,11 @@ export async function writeRequest(
     return { ok: false, data, res };
   }
 
-  reportWriteSuccess(action, { silent: opts?.silentSuccess });
+  reportWriteSuccess(action, {
+    silent: opts?.silentSuccess,
+    title: opts?.successTitle,
+    hint: opts?.successHint,
+  });
   return { ok: true, data, res };
 }
 

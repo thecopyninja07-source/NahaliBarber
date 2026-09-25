@@ -91,7 +91,7 @@ const Avatar = ({
 
 export default function ClientMessagesPage() {
   const router = useRouter();
-  const { t, dir } = useI18n();
+  const { t, dir, dateLocale } = useI18n();
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [barbers, setBarbers] = useState<any[]>([]);
   const [activeConv, setActiveConv] = useState<Conversation | null>(null);
@@ -299,7 +299,7 @@ export default function ClientMessagesPage() {
 
   const formatTime = (iso: string) => {
     if (!iso) return '';
-    return new Date(iso).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
+    return new Date(iso).toLocaleTimeString(dateLocale, { hour: '2-digit', minute: '2-digit' });
   };
 
   const filteredConversations = conversations.filter((c) =>

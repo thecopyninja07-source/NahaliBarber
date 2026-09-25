@@ -293,7 +293,7 @@ const BarberCard = ({ barber, onEdit, onToggleStatus, onRemove, onContact, onVie
 // REVIEW ANALYTICS MODAL
 // ============================================
 const ReviewAnalyticsModal = ({ visible, barber, onClose }: any) => {
-  const { t } = useI18n();
+  const { t, dateLocale } = useI18n();
   const [loading, setLoading] = useState(true);
   const [data, setData] = useState<BarberReviewsData | null>(null);
   const [error, setError] = useState('');
@@ -468,7 +468,7 @@ const ReviewAnalyticsModal = ({ visible, barber, onClose }: any) => {
                         </div>
                         <div className="flex items-center gap-2">
                           <StarDisplay rating={review.rating} />
-                          <span className="text-xs text-gray-500">{new Date(review.created_at).toLocaleDateString()}</span>
+                          <span className="text-xs text-gray-500">{new Date(review.created_at).toLocaleDateString(dateLocale)}</span>
                         </div>
                       </div>
                       {review.comment && (

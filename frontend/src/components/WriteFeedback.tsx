@@ -153,14 +153,18 @@ function Card({ notice }: { notice: WriteNotice }) {
 
         <div className="min-w-0 flex-1">
           <p className="text-[13px] font-semibold leading-tight">
-            {failed ? t('write.notSavedTitle') : t('write.savedTitle')}
+            {failed
+              ? t('write.notSavedTitle')
+              : t(notice.successTitle || 'write.savedTitle')}
           </p>
           {/* Naming the action matters when several writes are in flight: the
               user needs to know WHICH change didn't land. */}
           <p className="mt-0.5 text-xs leading-snug font-medium opacity-90">
             {t(notice.action)}
           </p>
-          <p className="mt-0.5 text-xs leading-snug opacity-75">{reason}</p>
+          <p className="mt-0.5 text-xs leading-snug opacity-75">
+            {!failed && notice.successHint ? t(notice.successHint) : reason}
+          </p>
 
           {failed && notice.retry && (
             <div className="mt-2 flex items-center gap-2">

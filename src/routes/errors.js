@@ -31,6 +31,9 @@ const MAX_ERRORS = 200;
  *   userRole    – current user role
  *   timestamp   – client-side ISO timestamp
  *   severity    – 'fatal' | 'error' | 'warning'
+ *   source      – 'client' (a browser crash) | 'api' (a failed request) |
+ *                 'backend' (a server fault — written only by the backend
+ *                 recorder, never accepted from the wire)
  */
 router.post('/', async (req, res) => {
   try {
@@ -45,7 +48,14 @@ router.post('/', async (req, res) => {
       userRole = null,
       timestamp = new Date().toISOString(),
       severity = 'error',
+      source = 'client',
     } = req.body || {};
+
+    // Only the two browser origins are accepted from the wire — 'backend' rows
+    // are written exclusively by the server's own recorder (which sets the
+    // column directly), and anything else is a client bug or an attempt to
+    // write junk into the owner's monitoring page.
+    const origin = source === 'api' ? 'api' : 'client';
 
     // Truncate long fields to keep logs readable
     const truncate = (s, max = 2048) =>
@@ -62,6 +72,7 @@ router.post('/', async (req, res) => {
       userRole,
       clientTimestamp: timestamp,
       severity,
+      source: origin,
       receivedAt: new Date().toISOString(),
       ip: req.headers['x-forwarded-for'] || req.socket?.remoteAddress || '',
     };
@@ -83,8 +94,8 @@ router.post('/', async (req, res) => {
     try {
       const { query } = require('../config/database');
       await query(
-        `INSERT INTO client_errors (message, stack, digest, component_stack, url, user_agent, user_id, user_role, client_timestamp, severity)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+        `INSERT INTO client_errors (message, stack, digest, component_stack, url, user_agent, user_id, user_role, client_timestamp, severity, source)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
         [
           report.message,
           report.stack,
@@ -96,6 +107,7 @@ router.post('/', async (req, res) => {
           userRole || null,
           report.clientTimestamp,
           severity,
+          origin,
         ]
       );
     } catch (dbErr) {
@@ -141,30 +153,32 @@ router.get('/stats', authenticate, requireOwner, async (req, res) => {
 
     const { query } = require('../config/database');
 
-    // 1) Total count + counts by severity
+    // 1) Total count + counts by severity and by source
     const severityRows = await query(
-      `SELECT severity, COUNT(*)::int AS count
+      `SELECT severity, source, COUNT(*)::int AS count
        FROM client_errors
        WHERE created_at >= $1
-       GROUP BY severity
-       ORDER BY count DESC`,
+       GROUP BY severity, source`,
       [since]
     );
 
     const totalErrors = severityRows.rows.reduce((sum, r) => sum + r.count, 0);
     const bySeverity = {};
+    const bySource = { client: 0, api: 0, backend: 0 };
     for (const r of severityRows.rows) {
-      bySeverity[r.severity] = r.count;
+      bySeverity[r.severity] = (bySeverity[r.severity] || 0) + r.count;
+      if (r.source === 'backend' || r.source === 'api') bySource[r.source] += r.count;
+      else bySource.client += r.count;
     }
 
     // 2) Top recurring errors (grouped by message + digest, last N)
     const topRows = await query(
-      `SELECT message, digest, severity, COUNT(*)::int AS count,
+      `SELECT message, digest, severity, source, COUNT(*)::int AS count,
               MAX(created_at) AS last_seen,
               ARRAY_AGG(DISTINCT user_role) FILTER (WHERE user_role IS NOT NULL) AS affected_roles
        FROM client_errors
        WHERE created_at >= $1
-       GROUP BY message, digest, severity
+       GROUP BY message, digest, severity, source
        ORDER BY count DESC
        LIMIT 20`,
       [since]
@@ -206,10 +220,12 @@ router.get('/stats', authenticate, requireOwner, async (req, res) => {
         period: `${days}d`,
         totalErrors,
         bySeverity,
+        bySource,
         topErrors: topRows.rows.map((r) => ({
           message: r.message,
           digest: r.digest,
           severity: r.severity,
+          source: r.source,
           count: r.count,
           lastSeen: r.last_seen,
           affectedRoles: r.affected_roles,
@@ -232,6 +248,7 @@ router.get('/stats', authenticate, requireOwner, async (req, res) => {
           period: '7d',
           totalErrors: 0,
           bySeverity: {},
+          bySource: { client: 0, api: 0, backend: 0 },
           topErrors: [],
           timeline: [],
           affectedUsers: 0,

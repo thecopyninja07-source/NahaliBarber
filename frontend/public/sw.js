@@ -5,9 +5,13 @@
 // INSTALL & ACTIVATE
 // ============================================
 
-const CACHE_NAME = 'yourshop-v2';
+const CACHE_NAME = 'yourshop-v3';
+// Shown for a navigation that was never visited while offline. Precache it so
+// the very first offline visit already has something real to show.
+const OFFLINE_URL = '/offline.html';
 const urlsToCache = [
   '/',
+  OFFLINE_URL,
   '/manifest.webmanifest',
   '/icon-192.png',
   '/icon-512.png',
@@ -206,6 +210,33 @@ self.addEventListener('notificationclick', (event) => {
 });
 
 // ============================================
+// OFFLINE FALLBACK
+// ============================================
+
+/**
+ * Last resort for a navigation the cache cannot answer: the precached offline
+ * page, or — if even that is missing (install precache failed) — an inline
+ * equivalent. Deliberately returns HTML, never the empty 503 this used to be,
+ * so the user always lands somewhere they can act.
+ */
+async function offlinePage() {
+  const cached = await caches.match(OFFLINE_URL);
+  if (cached) return cached;
+
+  return new Response(
+    '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
+      '<title>Offline</title>' +
+      '<body style="margin:0;display:grid;place-items:center;min-height:100vh;background:#0b1220;color:#e6ecf7;' +
+      'font:15px/1.6 system-ui,sans-serif;text-align:center;padding:24px">' +
+      '<div><h1 style="font-size:18px;margin:0 0 8px">You are offline</h1>' +
+      '<p style="margin:0 0 20px;opacity:.75">Reconnect to the internet and try again.</p>' +
+      '<button onclick="location.reload()" style="border:0;border-radius:12px;padding:10px 18px;' +
+      'background:#2563eb;color:#fff;font:inherit;font-weight:600;cursor:pointer">Try again</button></div></body>',
+    { status: 503, statusText: 'Service Unavailable', headers: { 'Content-Type': 'text/html; charset=utf-8' } }
+  );
+}
+
+// ============================================
 // ✅ FIXED: FETCH EVENT - Skip non-HTTP/HTTPS requests
 // ============================================
 
@@ -219,6 +250,38 @@ self.addEventListener('fetch', (event) => {
 
   // Only handle GETs
   if (request.method !== 'GET') return;
+
+  // ⛔ The API and the realtime stream are NEVER intercepted.
+  //
+  //   · `/api/v1/events` is an endless SSE stream. Wrapping it in
+  //     fetch(request).then(...) leaves that promise unresolved for the life of
+  //     the tab and pins one of the browser's six connections to the API origin,
+  //     so every later API call queues behind it and never comes back.
+  //   · API responses are per-user (appointments, messages, notifications) and
+  //     arrived with the caller's token; caching them grows Cache Storage
+  //     without bound and leaves one user's data on the device after logout.
+  //
+  // Returning without respondWith() hands the request straight to the browser
+  // as a plain network call — no interception, no wrapping, no cache.
+  const url = new URL(request.url);
+  if (url.pathname.startsWith('/api/') || request.url.includes('/api/v1/events')) return;
+
+  // Anything that is not the app's own origin (the API host, uploaded avatars…)
+  // is passed through for the same two reasons.
+  if (url.origin !== self.location.origin) return;
+
+  // ⛔ Next.js router payloads are NEVER intercepted either.
+  //
+  //   An App Router navigation or prefetch is an ordinary GET to the same URL
+  //   with `RSC: 1` (plus `?_rsc=` / `Next-Router-Prefetch: 1`), carrying a
+  //   serialised payload rather than a static asset. Left unhandled it fell
+  //   into the cache-first branch below, so a payload could be served — and
+  //   replayed to a different session — long after the server had moved on.
+  if (
+    request.headers.get('RSC') === '1' ||
+    request.headers.get('Next-Router-Prefetch') === '1' ||
+    url.searchParams.has('_rsc')
+  ) return;
 
   // Detect dev mode: Turbopack uses /_next/static/chunks/ with hashed filenames
   // that change on every rebuild. Caching these causes ChunkLoadError.
@@ -268,44 +331,17 @@ self.addEventListener('fetch', (event) => {
           }
           return response;
         })
-        .catch(() =>
-          caches.match(request).then(
-            (cached) =>
-              cached ||
-              new Response('Offline', {
-                status: 503,
-                statusText: 'Service Unavailable',
-              })
-          )
-        )
-    );
-    return;
-  }
+        .catch(async () => {
+          // This page was visited before → hand back the copy we cached.
+          const cached = await caches.match(request);
+          if (cached) return cached;
 
-  // API requests: ALWAYS network-first when online. The app is real-time now
-  // (SSE push), so the server is the source of truth — a cache-first strategy
-  // would serve stale data on the first push after a change. Fall back to the
-  // cache only when offline (keeps the PWA usable).
-  if (request.url.includes('/api/')) {
-    event.respondWith(
-      fetch(request)
-        .then((response) => {
-          if (response.ok) {
-            const copy = response.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
-          }
-          return response;
+          // Never visited while offline (or HTML caching is off in dev).
+          // A bare "Offline" string — the old behaviour — left the user on a
+          // dead end with no way back into the app; the offline page at least
+          // explains the situation and offers a retry.
+          return offlinePage();
         })
-        .catch(() =>
-          caches.match(request).then(
-            (cached) =>
-              cached ||
-              new Response('Offline', {
-                status: 503,
-                statusText: 'Service Unavailable',
-              })
-          )
-        )
     );
     return;
   }

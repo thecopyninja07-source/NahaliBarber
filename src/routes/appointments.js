@@ -39,6 +39,11 @@ function formatAppointmentRows(rows) {
     ...r,
     date: localDateStr(r.date),
     time: r.time ? String(r.time).substring(0, 5) : r.time,
+    // A proposed slot is a slot like any other and needs the same treatment:
+    // pg hands back a DATE as local midnight, and every screen that renders it
+    // compares it against 'YYYY-MM-DD' strings.
+    proposed_date: r.proposed_date ? localDateStr(r.proposed_date) : null,
+    proposed_time: r.proposed_time ? String(r.proposed_time).substring(0, 5) : null,
   }));
 }
 
@@ -57,6 +62,25 @@ function timeToMinutes(timeStr) {
  * row. We create one flagged is_walkin=true with a throwaway email/password
  * (they can never log in) so bookings, credibility and loyalty work normally.
  */
+/**
+ * Is this booking a walk-in — i.e. is there nobody who could answer a
+ * proposal about it?
+ *
+ * Two flags can say yes and both are honoured. The appointment's own
+ * `is_walkin` marks a booking taken at the counter; the client account's
+ * `is_walkin` marks a customer created at the counter with a throwaway email
+ * and a random password, so anything sent to that inbox can never be answered.
+ * Checking only one of the two would miss half the cases — the seeded history
+ * flags the appointment while a live walk-in sets both.
+ */
+async function isWalkInAppointment(appointment) {
+  if (!appointment) return false;
+  if (appointment.is_walkin === true) return true;
+  if (!appointment.client_id) return false;
+  const result = await query('SELECT is_walkin FROM users WHERE id = $1', [appointment.client_id]);
+  return result.rows[0]?.is_walkin === true;
+}
+
 async function getOrCreateWalkInClient(name, phone) {
   const id = uuidv4();
   const safeName = name && String(name).trim() ? String(name).trim() : 'Walk-in Client';
@@ -91,30 +115,19 @@ async function isSlotAvailable(barberId, date, time, durationMinutes, excludeApp
   const [hours, minutes] = time.split(':').map(Number);
   const startMinutes = hours * 60 + minutes;
   const endMinutes = startMinutes + durationMinutes;
-  
-  let sql = `
-    SELECT time, duration_minutes FROM appointments 
-    WHERE barber_id = $1 AND date = $2 AND status != 'cancelled'
-  `;
-  const params = [barberId, date];
-  
-  if (excludeAppointmentId) {
-    sql += ` AND id != $3`;
-    params.push(excludeAppointmentId);
-  }
-  
-  const result = await query(sql, params);
-  
-  for (const appt of result.rows) {
-    const [h, m] = appt.time.split(':').map(Number);
-    const apptStart = h * 60 + m;
-    const apptEnd = apptStart + appt.duration_minutes;
-    
-    if (startMinutes < apptEnd && endMinutes > apptStart) {
+
+  // Everything the day is committed to, including the slots that live
+  // reschedule proposals are holding. A time offered to one client cannot be
+  // sold to another, so the hold has to be visible to the booking path too.
+  const { bookedRanges } = require('../services/rescheduleService');
+  const ranges = await bookedRanges(barberId, date, excludeAppointmentId);
+
+  for (const range of ranges) {
+    if (startMinutes < range.end && endMinutes > range.start) {
       return false;
     }
   }
-  
+
   return true;
 }
 
@@ -864,6 +877,55 @@ router.put('/:id/cancel', authenticate, async (req, res) => {
       ['cancelled', id]
     );
 
+    // A cancellation also kills any proposal still riding on the appointment:
+    // nobody should be asked to accept a time that no longer exists.
+    await query(
+      `UPDATE appointments
+          SET proposed_date = NULL, proposed_time = NULL,
+              proposal_expires_at = NULL, proposal_by = NULL
+        WHERE id = $1`,
+      [id]
+    );
+
+    // Whoever did NOT cancel gets told. Until now a barber could cancel a
+    // booked client in silence, and a client could cancel without the barber
+    // ever learning the slot had gone.
+    try {
+      const { notifyUser } = require('../services/notify');
+      const who = await query(
+        `SELECT u1.name AS client_name, u2.name AS barber_name
+           FROM appointments a
+           LEFT JOIN users u1 ON u1.id = a.client_id
+           LEFT JOIN users u2 ON u2.id = a.barber_id
+          WHERE a.id = $1`,
+        [id]
+      );
+      const names = who.rows[0] || {};
+      const when = {
+        service: appointment.service_name,
+        date: localDateStr(appointment.date),
+        time: String(appointment.time).substring(0, 5),
+      };
+
+      if (userRole === 'client') {
+        notifyUser(
+          appointment.barber_id,
+          'appointment.cancelled.barber',
+          { ...when, client: names.client_name || 'Your client' },
+          '/barber/dashboard'
+        ).catch(() => {});
+      } else {
+        notifyUser(
+          appointment.client_id,
+          'appointment.cancelled.client',
+          { ...when, barber: names.barber_name || 'the shop' },
+          '/client/calendar'
+        ).catch(() => {});
+      }
+    } catch (notifyError) {
+      console.error('❌ Error notifying about the cancellation:', notifyError.message);
+    }
+
     // ✅ CREDIBILITY IMPACT: no-show (time passed) / late / early cancellation
     // Only when the CLIENT cancels — barber/owner cancels don't penalize the client.
     if (userRole === 'client') {
@@ -1105,11 +1167,67 @@ router.put('/:id/reschedule', authenticate, async (req, res) => {
       });
     }
 
+    // ── Who is moving it decides what "moving it" means ───────────────────
+    // A client moving their own booking is the owner of that commitment, so it
+    // applies at once (and the barber is told). A barber moving someone else's
+    // booking is asking, not deciding: the new time is offered to the client,
+    // who accepts or declines. Until they answer, the appointment keeps the
+    // slot it has and the proposed slot is held for them.
+    //
+    // A walk-in is the exception, because there is nobody to ask. The customer
+    // is standing in the shop, and the account behind the booking cannot log in
+    // at all — so a proposal would not be an offer, it would be a dead end: the
+    // appointment would stay where it was and the offered slot would sit
+    // unsellable until it expired. The barber's new time is simply the time.
+    const isWalkIn = await isWalkInAppointment(appointment);
+    const proposedByBarber = userRole !== 'client' && !isWalkIn;
+
+    if (proposedByBarber) {
+      const { createProposal, loadAppointment } = require('../services/rescheduleService');
+      const full = await loadAppointment(id);
+      // Idempotent by target: a repeat of the offer already on the table comes
+      // back as that proposal (`unchanged`), so one gesture cannot produce two
+      // proposals or two client notifications. `null` means the appointment was
+      // gone before anything could be offered.
+      const proposal = await createProposal(full || appointment, date, time, userId);
+      if (!proposal) {
+        return res.status(409).json({
+          success: false,
+          error: 'The appointment changed before the new time could be offered',
+        });
+      }
+
+      return res.json({
+        success: true,
+        message: 'New time sent to the client for approval',
+        // The client's answer decides whether this becomes a move, so the
+        // response says so explicitly — the console renders a proposal, not a
+        // rescheduled appointment.
+        proposal,
+        data: {
+          ...formatAppointmentRows([full || appointment])[0],
+          ...proposal,
+        },
+      });
+    }
+
+    // A client's own move drops back to 'pending' so the barber re-confirms a
+    // time they did not pick. A walk-in the barber moved themselves is already
+    // confirmed and nothing about it is in question — it simply happens
+    // somewhere else now, so it keeps the status it had.
+    //
+    // Any proposal still standing dies with the move: the client just chose
+    // their own slot, so the old offer is meaningless — and its hold must be
+    // released the same instant, or it would sit on the calendar as a phantom
+    // until the sweep noticed. Same instant, same statement.
     await query(
       `UPDATE appointments 
-       SET date = $1, time = $2, status = 'pending', updated_at = CURRENT_TIMESTAMP 
-       WHERE id = $3`,
-      [date, time, id]
+       SET date = $1, time = $2, status = $3,
+           proposed_date = NULL, proposed_time = NULL,
+           proposal_expires_at = NULL, proposal_by = NULL,
+           updated_at = CURRENT_TIMESTAMP 
+       WHERE id = $4`,
+      [date, time, isWalkIn ? appointment.status : 'pending', id]
     );
 
     // ⚡ Real-time reminder: if the rescheduled time is close (e.g. within
@@ -1144,6 +1262,32 @@ router.put('/:id/reschedule', authenticate, async (req, res) => {
       console.error('❌ Error triggering waiting-list refill on reschedule:', refillError.message);
     }
 
+    // The barber used to learn about a client's move by reading the calendar.
+    // Only a client's own move is news: when the barber moves a walk-in they are
+    // the actor, and telling them about their own change would be noise.
+    if (userRole === 'client') {
+      try {
+        const full = await query(
+          `SELECT u.name AS client_name FROM users u WHERE u.id = $1`,
+          [appointment.client_id]
+        );
+        const { notifyUser } = require('../services/notify');
+        notifyUser(
+          appointment.barber_id,
+          'appointment.reschedule.client',
+          {
+            client: full.rows[0]?.client_name || 'Your client',
+            service: appointment.service_name,
+            date: localDateStr(date),
+            time: String(time).substring(0, 5),
+          },
+          '/barber/dashboard'
+        ).catch(() => {});
+      } catch (notifyError) {
+        console.error('❌ Error notifying barber of client reschedule:', notifyError.message);
+      }
+    }
+
     // ⚡ Real-time: old slot freed, new slot taken
     try {
       const realtime = require('../services/realtime');
@@ -1161,6 +1305,89 @@ router.put('/:id/reschedule', authenticate, async (req, res) => {
     res.status(500).json({
       success: false,
       error: 'Failed to reschedule appointment: ' + error.message
+    });
+  }
+});
+
+// =============================================
+// PUT /api/appointments/:id/reschedule/respond
+// The client's answer to a proposed new time
+// =============================================
+router.put('/:id/reschedule/respond', authenticate, requireClient, async (req, res) => {
+  try {
+    const { id } = req.params;
+    const accept = req.body?.accept === true;
+    const { loadAppointment, respondToProposal } = require('../services/rescheduleService');
+
+    const appointment = await loadAppointment(id);
+    if (!appointment) {
+      return res.status(404).json({ success: false, error: 'Appointment not found' });
+    }
+    if (appointment.client_id !== req.userId) {
+      return res.status(403).json({
+        success: false,
+        error: 'You can only answer proposals for your own appointments'
+      });
+    }
+
+    const result = await respondToProposal(appointment, accept);
+    if (!result.ok) {
+      return res.status(result.status || 400).json({ success: false, error: result.error });
+    }
+
+    const fresh = await loadAppointment(id);
+    res.json({
+      success: true,
+      message: accept ? 'Appointment rescheduled successfully' : 'New time declined',
+      data: formatAppointmentRows([fresh])[0],
+    });
+
+  } catch (error) {
+    console.error('Error answering reschedule proposal:', error);
+    res.status(500).json({
+      success: false,
+      error: 'Failed to answer the new time: ' + error.message
+    });
+  }
+});
+
+// =============================================
+// DELETE /api/appointments/:id/reschedule
+// The barber withdraws a proposal the client has not answered yet
+// =============================================
+router.delete('/:id/reschedule', authenticate, requireBarberOrOwner, async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { loadAppointment, withdrawProposal, hasLiveProposal } = require('../services/rescheduleService');
+
+    const appointment = await loadAppointment(id);
+    if (!appointment) {
+      return res.status(404).json({ success: false, error: 'Appointment not found' });
+    }
+    if (req.userRole === 'barber' && appointment.barber_id !== req.userId) {
+      return res.status(403).json({
+        success: false,
+        error: 'You can only withdraw proposals for your own appointments'
+      });
+    }
+    if (!hasLiveProposal(appointment)) {
+      return res.status(409).json({ success: false, error: 'There is no open time proposal' });
+    }
+
+    await withdrawProposal(appointment);
+
+    const fresh = await loadAppointment(id);
+    res.json({
+      success: true,
+      message: 'Proposal withdrawn',
+      data: formatAppointmentRows([fresh])[0],
+    });
+
+  } catch (error) {
+    console.error('Error withdrawing reschedule proposal:', error);
+    res.status(500).json({
+      success: false,
+      error: 'Failed to withdraw the proposal: ' + error.message
     });
   }
 });

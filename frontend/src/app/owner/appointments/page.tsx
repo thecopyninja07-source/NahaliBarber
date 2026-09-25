@@ -135,7 +135,7 @@ const FilterChip = ({ label, count, active, onClick }: any) => (
 // APPOINTMENT CARD - Mobile Optimized with side by side layout
 // ============================================
 const AppointmentCard = ({ appointment, onStatusUpdate, onContact }: any) => {
-  const { t } = useI18n();
+  const { t, dateLocale } = useI18n();
   const [clientImageError, setClientImageError] = useState(false);
   const [barberImageError, setBarberImageError] = useState(false);
 
@@ -158,7 +158,7 @@ const AppointmentCard = ({ appointment, onStatusUpdate, onContact }: any) => {
 
     if (date.toDateString() === today.toDateString()) return t('owner.today');
     if (date.toDateString() === tomorrow.toDateString()) return t('owner.tomorrow');
-    return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+    return date.toLocaleDateString(dateLocale, { month: 'short', day: 'numeric' });
   };
 
   const getClientAvatarUrl = () => {
@@ -682,7 +682,7 @@ const StatsBar = ({ stats }: { stats: Stats }) => {
 // MAIN COMPONENT
 // ============================================
 export default function OwnerAppointmentsPage() {
-  const { t } = useI18n();
+  const { t, dateLocale } = useI18n();
   const router = useRouter();
   const [loading, setLoading] = useState(true);
   const [appointments, setAppointments] = useState<Appointment[]>([]);
@@ -927,7 +927,7 @@ export default function OwnerAppointmentsPage() {
     const date = new Date(dateStr + 'T00:00:00');
     const today = new Date();
     if (date.toDateString() === today.toDateString()) return t('owner.today') || 'Today';
-    return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+    return date.toLocaleDateString(dateLocale, { month: 'short', day: 'numeric', year: 'numeric' });
   };
 
   // ============================================

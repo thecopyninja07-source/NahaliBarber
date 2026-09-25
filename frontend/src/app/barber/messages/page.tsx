@@ -101,7 +101,7 @@ const Avatar = ({
 
 export default function BarberMessagesPage() {
   const router = useRouter();
-  const { t, dir } = useI18n();
+  const { t, dir, dateLocale } = useI18n();
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [clients, setClients] = useState<any[]>([]);
   const [activeConv, setActiveConv] = useState<Conversation | null>(null);
@@ -331,7 +331,7 @@ export default function BarberMessagesPage() {
   const formatTime = (iso: string) => {
     if (!iso) return '';
     const d = new Date(iso);
-    return d.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
+    return d.toLocaleTimeString(dateLocale, { hour: '2-digit', minute: '2-digit' });
   };
 
   const filteredConversations = conversations.filter((c) =>

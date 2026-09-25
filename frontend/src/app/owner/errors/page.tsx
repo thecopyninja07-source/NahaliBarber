@@ -21,6 +21,8 @@ interface TopError {
   message: string;
   digest: string | null;
   severity: string;
+  /** 'client' = the page crashed · 'api' = a request it made failed */
+  source: string | null;
   count: number;
   lastSeen: string;
   affectedRoles: string[];
@@ -36,6 +38,7 @@ interface ErrorStats {
   period: string;
   totalErrors: number;
   bySeverity: Record<string, number>;
+  bySource: { client: number; api: number; backend: number };
   topErrors: TopError[];
   timeline: TimelineBucket[];
   affectedUsers: number;
@@ -48,6 +51,17 @@ const SEVERITY_CONFIG: Record<string, { color: string; bg: string; label: string
   error:   { color: '#EA580C', bg: 'bg-orange-100 text-orange-700', label: 'Error' },
   warning: { color: '#CA8A04', bg: 'bg-yellow-100 text-yellow-700', label: 'Warning' },
 };
+
+// What failed — the page itself, a request it made, or the backend behind it.
+// Three very different problems (an app bug, a network/endpoint problem, a
+// server outage), so they are told apart on the row itself rather than by
+// reading the message.
+const SOURCE_CONFIG: Record<string, { i18nKey: string; bg: string; dot: string }> = {
+  client:  { i18nKey: 'owner.errors.sourceClient',  bg: 'bg-gray-100 text-gray-600',  dot: '#9CA3AF' },
+  api:     { i18nKey: 'owner.errors.sourceApi',     bg: 'bg-sky-100 text-sky-700',    dot: '#0284C7' },
+  backend: { i18nKey: 'owner.errors.sourceBackend', bg: 'bg-rose-100 text-rose-700',  dot: '#E11D48' },
+};
+const SOURCE_KEYS = ['client', 'api', 'backend'] as const;
 
 // ── Summary stat card ────────────────────────────────────
 const StatCard = ({
@@ -65,6 +79,7 @@ const StatCard = ({
     error: 'bg-orange-100 text-orange-700',
     warning: 'bg-yellow-100 text-yellow-700',
     emerald: 'bg-emerald-100 text-emerald-700',
+    rose: 'bg-rose-100 text-rose-700',
   };
   return (
     <div className="card p-3 sm:p-5 animate-fade-up">
@@ -139,7 +154,9 @@ const ErrorRow = ({
   expanded: boolean;
   onToggle: () => void;
 }) => {
+  const { t } = useI18n();
   const sev = SEVERITY_CONFIG[error.severity] || SEVERITY_CONFIG.error;
+  const source = SOURCE_CONFIG[error.source || 'client'] || SOURCE_CONFIG.client;
   const timeAgo = getTimeAgo(error.lastSeen);
 
   return (
@@ -160,6 +177,9 @@ const ErrorRow = ({
           <div className="flex items-center gap-2 mt-1 flex-wrap">
             <span className={`text-[10px] sm:text-xs font-semibold px-1.5 py-0.5 rounded ${sev.bg}`}>
               {sev.label}
+            </span>
+            <span className={`text-[10px] sm:text-xs font-semibold px-1.5 py-0.5 rounded ${source.bg}`}>
+              {t(source.i18nKey)}
             </span>
             <span className="text-[10px] sm:text-xs text-gray-400">
               {error.count}×
@@ -199,7 +219,10 @@ const ErrorRow = ({
             </div>
           )}
           <p className="text-[10px] sm:text-xs text-gray-500">
-            First seen {getTimeAgo(error.lastSeen)} ago · {error.count} occurrences
+            {t('owner.errors.lastSeenAgo', {
+              time: getTimeAgo(error.lastSeen),
+              count: error.count,
+            })}
           </p>
         </div>
       )}
@@ -253,6 +276,7 @@ export default function OwnerErrorsPage() {
     period: '7d',
     totalErrors: 0,
     bySeverity: {},
+    bySource: { client: 0, api: 0, backend: 0 },
     topErrors: [],
     timeline: [],
     affectedUsers: 0,
@@ -262,6 +286,7 @@ export default function OwnerErrorsPage() {
   // Filters
   const [days, setDays] = useState(7);
   const [severityFilter, setSeverityFilter] = useState<string | null>(null);
+  const [sourceFilter, setSourceFilter] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [expandedIndex, setExpandedIndex] = useState<number | null>(null);
 
@@ -311,6 +336,9 @@ export default function OwnerErrorsPage() {
     if (severityFilter) {
       list = list.filter((e) => e.severity === severityFilter);
     }
+    if (sourceFilter) {
+      list = list.filter((e) => (e.source || 'client') === sourceFilter);
+    }
     if (searchQuery.trim()) {
       const q = searchQuery.toLowerCase();
       list = list.filter(
@@ -320,7 +348,7 @@ export default function OwnerErrorsPage() {
       );
     }
     return list;
-  }, [stats.topErrors, severityFilter, searchQuery]);
+  }, [stats.topErrors, severityFilter, sourceFilter, searchQuery]);
 
   const maxUrlCount = Math.max(...stats.topUrls.map((u) => u.count), 1);
 
@@ -374,7 +402,7 @@ export default function OwnerErrorsPage() {
       </div>
 
       {/* Summary cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-4">
+      <div className="grid grid-cols-2 lg:grid-cols-5 gap-2 sm:gap-4">
         <StatCard value={stats.totalErrors} label={t('owner.errors.total')} tone="default" />
         <StatCard
           value={stats.bySeverity.fatal || 0}
@@ -385,6 +413,11 @@ export default function OwnerErrorsPage() {
           value={stats.bySeverity.error || 0}
           label={t('owner.errors.errors')}
           tone="error"
+        />
+        <StatCard
+          value={stats.bySource?.backend ?? 0}
+          label={t('owner.errors.serverFaults')}
+          tone="rose"
         />
         <StatCard
           value={stats.affectedUsers}
@@ -458,6 +491,37 @@ export default function OwnerErrorsPage() {
                   </button>
                 ))}
               </div>
+            </div>
+            {/* Origin filter — the page itself, its requests, or the backend */}
+            <div className="flex gap-0.5 bg-gray-100 rounded-lg p-0.5 mt-2 w-fit">
+              <button
+                onClick={() => setSourceFilter(null)}
+                className={`px-2 py-1 rounded text-[10px] sm:text-xs font-medium transition-all ${
+                  sourceFilter === null
+                    ? 'bg-white text-gray-900 shadow-sm'
+                    : 'text-gray-500 hover:text-gray-700'
+                }`}
+              >
+                {t('owner.errors.all')}
+              </button>
+              {SOURCE_KEYS.map((s) => (
+                <button
+                  key={s}
+                  onClick={() => setSourceFilter(sourceFilter === s ? null : s)}
+                  className={`px-2 py-1 rounded text-[10px] sm:text-xs font-medium transition-all flex items-center gap-1 ${
+                    sourceFilter === s
+                      ? 'bg-white text-gray-900 shadow-sm'
+                      : 'text-gray-500 hover:text-gray-700'
+                  }`}
+                >
+                  <span
+                    className="inline-block w-1.5 h-1.5 rounded-full"
+                    style={{ backgroundColor: SOURCE_CONFIG[s].dot }}
+                  />
+                  {t(SOURCE_CONFIG[s].i18nKey)}
+                  <span className="text-gray-400">{stats.bySource?.[s] ?? 0}</span>
+                </button>
+              ))}
             </div>
           </div>
 

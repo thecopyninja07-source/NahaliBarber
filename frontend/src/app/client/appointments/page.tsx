@@ -3,7 +3,7 @@
 
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { useI18n } from '@/lib/i18n';
 import { translateApiError } from '@/lib/translateError';
@@ -20,8 +20,12 @@ import {
   IconChevronRight,
   IconUser,
 } from '@/components/icons';
-import { localTodayStr } from '@/lib/dates';
+import { formatDisplayDate, localTodayStr } from '@/lib/dates';
+import ProposalNotice, { isLiveProposal, useProposalClock } from '@/components/RescheduleProposal';
 import { fetchWithRetry } from '@/lib/fetchWithRetry';
+import BookingModal from '@/components/BookingModal';
+import DayPicker, { buildDayWindow } from '@/components/DayPicker';
+import SlotPicker from '@/components/SlotPicker';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000';
 
@@ -58,13 +62,67 @@ const StarPicker = ({ value, onChange }: { value: number; onChange: (v: number) 
   );
 };
 
+// ============================================
+// BARBER PICKER ROW
+// ============================================
+// The first step of booking, which the dashboard gets for free from its barber
+// cards. Booking from this page needs the same "who cuts?" decision.
+const BarberPickerRow = ({ barber, onSelect }: { barber: any; onSelect: (b: any) => void }) => {
+  const [imageError, setImageError] = useState(false);
+  const avatarUrl = barber?.avatar_url ? getAvatarUrl(barber.avatar_url) : null;
+  const specialties = Array.isArray(barber?.specialties)
+    ? barber.specialties
+    : barber?.specialties?.split(',') || [];
+
+  return (
+    <button
+      type="button"
+      onClick={() => onSelect(barber)}
+      className="w-full flex items-center gap-3 p-3 rounded-2xl border border-gray-200 bg-white hover:border-emerald-300 hover:bg-emerald-50/50 transition-colors text-left"
+    >
+      <div className="w-11 h-11 rounded-full bg-gradient-to-br from-gold-400 to-gold-600 text-white flex items-center justify-center font-bold overflow-hidden flex-shrink-0">
+        {avatarUrl && !imageError ? (
+          <img
+            src={avatarUrl}
+            alt={barber.name || 'Barber'}
+            className="w-full h-full object-cover"
+            style={{ objectFit: 'cover', width: '100%', height: '100%', display: 'block' }}
+            onError={() => setImageError(true)}
+          />
+        ) : (
+          <span>{barber?.name?.charAt(0)?.toUpperCase() || 'B'}</span>
+        )}
+      </div>
+      <div className="flex-1 min-w-0">
+        <p className="font-semibold text-gray-900 text-sm truncate">{barber.name}</p>
+        <p className="text-xs text-gray-500 flex items-center gap-1.5 mt-0.5">
+          <IconStar className="text-amber-400" width={11} height={11} />
+          <span>{barber.rating || 0}</span>
+          {specialties.length > 0 && (
+            <>
+              <span className="w-1 h-1 rounded-full bg-gray-300 shrink-0" />
+              <span className="truncate">{specialties.join(', ')}</span>
+            </>
+          )}
+        </p>
+      </div>
+      <IconArrowRight width={15} height={15} className="text-gray-300 shrink-0" />
+    </button>
+  );
+};
+
 export default function ClientAppointmentsPage() {
-  const { t } = useI18n();
+  const { t, locale, dateLocale } = useI18n();
   const router = useRouter();
   const [appointments, setAppointments] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState<(typeof FILTERS)[number]>('all');
   const [actingId, setActingId] = useState<string | null>(null);
+  // One request per action at a time. The `acting` flags below are React state:
+  // two taps in the same tick both read the stale `null` and both fire. A ref
+  // updates synchronously, so the second tap is refused before the first has
+  // even answered — the same guard the barber dashboard uses for moves.
+  const writeInFlight = useRef<Set<string>>(new Set());
   const [toast, setToast] = useState<{ title: string; message: string; ok?: boolean } | null>(null);
   const [filterDropdownOpen, setFilterDropdownOpen] = useState(false);
   const [imageError, setImageError] = useState<Record<string, boolean>>({});
@@ -74,6 +132,28 @@ export default function ClientAppointmentsPage() {
   const [newDate, setNewDate] = useState('');
   const [newTime, setNewTime] = useState('');
   const [rescheduling, setRescheduling] = useState(false);
+  // The reschedule modal's slot pills, fetched from the same endpoint the
+  // booking flow uses — so what the client sees is exactly what the server
+  // will accept, proposal-held slots included.
+  const [slotState, setSlotState] = useState<{ loading: boolean; slots: any[]; error: boolean }>({
+    loading: false,
+    slots: [],
+    error: false,
+  });
+  // The barber's rota, so the day pills can grey out the days the shop is shut
+  // instead of offering them and answering with an empty list.
+  const [barberAvailability, setBarberAvailability] = useState<any[]>([]);
+  // Increasing token: only the newest slot request may write its answer, so a
+  // slow reply for Monday cannot land under the user already looking at
+  // Tuesday's pills.
+  const slotRequestSeq = useRef(0);
+
+  // A proposed new time is a question, not a change: the appointment keeps its
+  // slot until the client answers. The notice and its deadline live in
+  // RescheduleProposal, shared with the dashboard, so the two screens can never
+  // disagree about what was offered or when it lapses.
+  const hasProposal = appointments.some((appt: any) => isLiveProposal(appt));
+  const proposalNow = useProposalClock(hasProposal);
 
   // Review modal
   const [reviewTarget, setReviewTarget] = useState<any>(null);
@@ -82,9 +162,53 @@ export default function ClientAppointmentsPage() {
   const [comment, setComment] = useState('');
   const [submittingReview, setSubmittingReview] = useState(false);
 
+  // Booking — the shared modal the dashboard also mounts. This page only has to
+  // supply the one thing the dashboard gets from its barber cards: who cuts.
+  const [barbers, setBarbers] = useState<any[]>([]);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [pickerLoading, setPickerLoading] = useState(false);
+  const [pickerError, setPickerError] = useState(false);
+  const [bookBarber, setBookBarber] = useState<any>(null);
+  const [bookingVisible, setBookingVisible] = useState(false);
+
   const authHeaders = () => {
     const token = localStorage.getItem('token');
     return { 'Authorization': `Bearer ${token}` };
+  };
+
+  const answerProposal = async (appt: any, accept: boolean) => {
+    setActingId(appt.id);
+    try {
+      const res = await fetch(`${API_URL}/api/v1/appointments/${appt.id}/reschedule/respond`, {
+        method: 'PUT',
+        headers: { ...authHeaders(), 'Content-Type': 'application/json' },
+        body: JSON.stringify({ accept }),
+      });
+      const data = await res.json();
+
+      if (res.ok && data.success) {
+        setToast({
+          title: t(accept ? 'toast.rescheduled' : 'client.proposal.keptTitle'),
+          message: t(accept ? 'client.proposal.accepted' : 'client.proposal.declined', {
+            time: (data.data && data.data.time) || appt.time,
+          }),
+        });
+      } else {
+        // The refusal is usually the honest one — the slot went while the
+        // proposal was open, or the deadline passed. The refetch shows reality.
+        setToast({
+          title: t('common.error'),
+          message: translateApiError(t, data, 'client.proposal.failed'),
+          ok: false,
+        });
+      }
+      await fetchAppointments();
+    } catch (error) {
+      console.error('Error answering the proposal:', error);
+      setToast({ title: t('common.error'), message: t('client.proposal.failed'), ok: false });
+    } finally {
+      setActingId(null);
+    }
   };
 
   const fetchAppointments = useCallback(async () => {
@@ -124,6 +248,8 @@ export default function ClientAppointmentsPage() {
 
   const cancelAppointment = async (appt: any) => {
     if (!confirm(t('client.appointments.cancelConfirm', { service: appt.service_name, date: appt.date, time: appt.time }))) return;
+    if (writeInFlight.current.has(`cancel-${appt.id}`)) return;
+    writeInFlight.current.add(`cancel-${appt.id}`);
     setActingId(appt.id);
     try {
       const res = await fetch(`${API_URL}/api/v1/appointments/${appt.id}/cancel`, {
@@ -141,22 +267,96 @@ export default function ClientAppointmentsPage() {
       console.error('Error cancelling:', error);
       setToast({ title: t('common.error'), message: t('client.appointments.cancelFailed'), ok: false });
     } finally {
+      writeInFlight.current.delete(`cancel-${appt.id}`);
       setActingId(null);
     }
   };
 
+  // The barber's working days, for the day pills. A failed lookup leaves the
+  // days enabled rather than blocking the move — the server still decides.
+  const fetchBarberAvailability = useCallback(async (barberId: string) => {
+    if (!barberId) return;
+    try {
+      const res = await fetchWithRetry(`${API_URL}/api/v1/barbers/${barberId}/availability`, { cache: 'no-store' });
+      const data = await res.json();
+      if (data.success) setBarberAvailability(data.data || []);
+    } catch (error) {
+      console.error('Error fetching barber availability:', error);
+    }
+  }, []);
+
+  const isDayWorking = useCallback((dateStr: string) => {
+    if (!barberAvailability.length) return true;
+    const dayOfWeek = new Date(dateStr + 'T00:00:00').getDay();
+    const dayData = barberAvailability.find((d: any) => d.day_of_week === dayOfWeek);
+    return dayData?.is_working ?? true;
+  }, [barberAvailability]);
+
+  // The same pill row the booking flow draws, widened to a month: a reschedule
+  // can move further out than the next week, and the row scrolls.
+  const rescheduleDays = useMemo(
+    () => buildDayWindow({ locale, count: 30, isWorking: isDayWorking }),
+    [locale, isDayWorking]
+  );
+
   const openReschedule = (appt: any) => {
     setRescheduleTarget(appt);
-    setNewDate('');
+    // A day is always selected — today — so the modal opens on a real slate of
+    // times instead of an empty one the client has to fill in first.
+    setNewDate(localTodayStr());
     setNewTime('');
+    setSlotState({ loading: false, slots: [], error: false });
+    setBarberAvailability([]);
+    fetchBarberAvailability(appt.barber_id);
     setToast(null);
   };
+
+  // Free times for the modal's chosen day. This is the barber's availability
+  // endpoint — the same truth the booking flow and the server's own booking
+  // check use — so a slot shown here is a slot the PUT will accept, including
+  // the ones live reschedule proposals hold (that endpoint marks them taken).
+  const fetchSlots = useCallback(async (barberId: string, date: string, duration: number) => {
+    const seq = ++slotRequestSeq.current;
+    setSlotState({ loading: true, slots: [], error: false });
+    try {
+      const token = localStorage.getItem('token');
+      if (!token) return;
+      const res = await fetchWithRetry(
+        `${API_URL}/api/v1/barbers/${barberId}/available-slots?date=${date}&duration=${duration}`,
+        { headers: { 'Authorization': `Bearer ${token}` }, cache: 'no-store' },
+        { retries: 1 }
+      );
+      const data = await res.json();
+      if (slotRequestSeq.current !== seq) return; // superseded by a newer date
+      setSlotState({ loading: false, slots: data.success ? data.data.slots : [], error: !data.success });
+    } catch {
+      if (slotRequestSeq.current !== seq) return;
+      setSlotState({ loading: false, slots: [], error: true });
+    }
+  }, []);
+
+  // Any date change refetches that day's slots.
+  useEffect(() => {
+    if (!rescheduleTarget || !newDate) return;
+    fetchSlots(rescheduleTarget.barber_id, newDate, Number(rescheduleTarget.duration_minutes) || 30);
+  }, [rescheduleTarget, newDate, fetchSlots]);
+
+  // A picked time must survive the refetch: if the day changed under it and
+  // the slot is no longer on offer, the stale selection would send a time the
+  // server refuses — the exact thing these pills exist to prevent.
+  useEffect(() => {
+    if (slotState.loading || !newTime) return;
+    const stillFree = slotState.slots.some((s: any) => s.time === newTime && s.available);
+    if (slotState.slots.length && !stillFree) setNewTime('');
+  }, [slotState, newTime]);
 
   const submitReschedule = async () => {
     if (!newDate || !newTime) {
       setToast({ title: t('common.error'), message: t('client.appointments.pickDateTime'), ok: false });
       return;
     }
+    if (writeInFlight.current.has(`reschedule-${rescheduleTarget.id}`)) return;
+    writeInFlight.current.add(`reschedule-${rescheduleTarget.id}`);
     setRescheduling(true);
     try {
       const res = await fetch(`${API_URL}/api/v1/appointments/${rescheduleTarget.id}/reschedule`, {
@@ -176,6 +376,7 @@ export default function ClientAppointmentsPage() {
       console.error('Error rescheduling:', error);
       setToast({ title: t('common.error'), message: t('client.appointments.rescheduleFailed'), ok: false });
     } finally {
+      writeInFlight.current.delete(`reschedule-${rescheduleTarget.id}`);
       setRescheduling(false);
     }
   };
@@ -189,6 +390,8 @@ export default function ClientAppointmentsPage() {
 
   const submitReview = async () => {
     if (!reviewTarget) return;
+    if (writeInFlight.current.has(`review-${reviewTarget.id}`)) return;
+    writeInFlight.current.add(`review-${reviewTarget.id}`);
     setSubmittingReview(true);
     try {
       const res = await fetch(`${API_URL}/api/v1/reviews`, {
@@ -213,6 +416,7 @@ export default function ClientAppointmentsPage() {
       console.error('Error submitting review:', error);
       setToast({ title: t('common.error'), message: t('client.appointments.reviewFailed'), ok: false });
     } finally {
+      writeInFlight.current.delete(`review-${reviewTarget.id}`);
       setSubmittingReview(false);
     }
   };
@@ -247,21 +451,54 @@ export default function ClientAppointmentsPage() {
     return labels[status] || status;
   };
 
-  // Format date for display
-  const formatDisplayDate = (dateStr: string) => {
-    if (!dateStr) return '';
-    const date = new Date(dateStr + 'T00:00:00');
-    const today = new Date();
-    const tomorrow = new Date(today);
-    tomorrow.setDate(tomorrow.getDate() + 1);
-
-    if (date.toDateString() === today.toDateString()) return t('owner.today') || 'Today';
-    if (date.toDateString() === tomorrow.toDateString()) return t('owner.tomorrow') || 'Tomorrow';
-    return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-  };
-
   const handleImageError = (appointmentId: string) => {
     setImageError(prev => ({ ...prev, [appointmentId]: true }));
+  };
+
+  // Who can cut today — the public list the dashboard's barber row uses, so the
+  // two screens can never disagree about who is available.
+  const fetchBarbers = useCallback(async () => {
+    setPickerLoading(true);
+    setPickerError(false);
+    try {
+      const res = await fetchWithRetry(`${API_URL}/api/v1/barbers`, { cache: 'no-store' });
+      const data = await res.json();
+      if (data.success) {
+        setBarbers(data.data || []);
+      } else {
+        setPickerError(true);
+      }
+    } catch (error) {
+      console.error('Error fetching barbers:', error);
+      setPickerError(true);
+    } finally {
+      setPickerLoading(false);
+    }
+  }, []);
+
+  const openBooking = () => {
+    setToast(null);
+    setPickerOpen(true);
+    fetchBarbers();
+  };
+
+  const selectBarber = (barber: any) => {
+    setPickerOpen(false);
+    setBookBarber(barber);
+    setBookingVisible(true);
+  };
+
+  const handleBookingConfirm = (service: any, date: string, time: string, notes: string, barber: any) => {
+    setToast({
+      title: t('client.bookingConfirmed'),
+      message: t('client.bookingConfirmedMsg', { date, time, service: service.name, barber: barber?.name || 'Barber' }),
+    });
+    setBookingVisible(false);
+    setBookBarber(null);
+    // The new appointment belongs at the top of this list right away — the
+    // realtime event would get there, but a client who just booked shouldn't
+    // have to wait a round trip to see it.
+    fetchAppointments();
   };
 
   if (loading) {
@@ -330,17 +567,25 @@ export default function ClientAppointmentsPage() {
             {getFilterLabel(f)}
           </button>
         ))}
+        <button onClick={openBooking} className="ml-auto btn-primary !px-4 !py-2">
+          <IconCalendar width={14} height={14} />
+          {t('client.book')}
+        </button>
         <button
           onClick={() => { setLoading(true); fetchAppointments(); }}
-          className="ml-auto btn-secondary !px-3.5 !py-2"
+          className="btn-secondary !px-3.5 !py-2"
         >
           <IconRefresh width={14} height={14} />
           <span className="hidden sm:inline">{t('common.refresh')}</span>
         </button>
       </div>
 
-      {/* Refresh button for mobile */}
-      <div className="sm:hidden flex justify-end">
+      {/* Book + refresh for mobile */}
+      <div className="sm:hidden flex gap-2">
+        <button onClick={openBooking} className="flex-1 btn-primary !px-3.5 !py-2 text-xs">
+          <IconCalendar width={14} height={14} />
+          {t('client.book')}
+        </button>
         <button
           onClick={() => { setLoading(true); fetchAppointments(); }}
           className="btn-secondary !px-3.5 !py-2 text-xs"
@@ -366,7 +611,7 @@ export default function ClientAppointmentsPage() {
             {filter === 'all' ? t('client.appointments.noAppointmentsSub') : t('client.appointments.nothingHere')}
           </p>
           {filter === 'all' && (
-            <button onClick={() => router.push('/client/dashboard')} className="btn-primary mt-5">
+            <button onClick={openBooking} className="btn-primary mt-5">
               {t('client.book')}
               <IconArrowRight width={15} height={15} />
             </button>
@@ -378,7 +623,7 @@ export default function ClientAppointmentsPage() {
             const statusMeta = STATUS_META[appt.status] || STATUS_META.pending;
             const isUpcoming = appt.status !== 'cancelled' && appt.status !== 'completed' && appt.date >= today;
             const canReview = appt.status === 'completed' && !appt.has_review;
-            const displayDate = formatDisplayDate(appt.date);
+            const displayDate = formatDisplayDate(t, dateLocale, appt.date);
             const avatarUrl = appt.barber_avatar_url ? getAvatarUrl(appt.barber_avatar_url) : null;
             const showImage = avatarUrl && !imageError[appt.id];
             
@@ -434,6 +679,17 @@ export default function ClientAppointmentsPage() {
                     <span>{appt.duration_minutes || 30}m</span>
                   </div>
                 </div>
+
+                {/* The barber's proposal, if there is one. The header above
+                    still shows the agreed time: nothing has moved yet. */}
+                {isUpcoming && isLiveProposal(appt, proposalNow) && (
+                  <ProposalNotice
+                    appointment={appt}
+                    onAnswer={answerProposal}
+                    busy={actingId === appt.id}
+                    now={proposalNow}
+                  />
+                )}
 
                 {/* Bottom: Actions */}
                 {(isUpcoming || canReview) && (
@@ -496,29 +752,47 @@ export default function ClientAppointmentsPage() {
             <div className="space-y-4">
               <div>
                 <label className="label">{t('client.date')} *</label>
-                <input
-                  type="date"
+                {/* The booking flow's day pills. A closed day can no longer be
+                    picked and then refused by an empty slot list. */}
+                <DayPicker
+                  days={rescheduleDays}
                   value={newDate}
-                  min={today}
-                  onChange={(e) => setNewDate(e.target.value)}
-                  className="input"
+                  onChange={(date) => {
+                    setNewDate(date);
+                    setNewTime('');
+                  }}
                 />
               </div>
               <div>
                 <label className="label">{t('appointment.chooseTime')} *</label>
-                <input
-                  type="time"
-                  value={newTime}
-                  onChange={(e) => setNewTime(e.target.value)}
-                  className="input"
-                />
+                {/* The booking flow's slot grid with `showTaken` on: the times
+                    that are already booked (or held by a live reschedule
+                    proposal, inside a break, or in the past) stay visible and
+                    struck through, so the client can read the shape of the day
+                    instead of wondering why 14:30 is missing. */}
+                {slotState.error ? (
+                  <p className="text-xs text-red-700 bg-red-50 border border-red-100 rounded-xl px-3 py-2.5">{t('client.rescheduleSlotsError')}</p>
+                ) : (
+                  <SlotPicker
+                    slots={slotState.slots}
+                    value={newTime}
+                    onSelect={setNewTime}
+                    loading={slotState.loading}
+                    showTaken
+                    scrollable
+                    empty={
+                      <p className="text-xs text-amber-700 bg-amber-50 border border-amber-100 rounded-xl px-3 py-2.5">{t('client.noAvailableSlots')}</p>
+                    }
+                  />
+                )}
               </div>
               <p className="text-xs text-gray-400 bg-amber-50 border border-amber-100 rounded-xl px-4 py-3">
                 {t('client.appointments.rescheduleTip')}
               </p>
             </div>
 
-            <div className="flex gap-3 mt-6">
+            {/* .modal-actions keeps the confirm reachable above the slot pills */}
+            <div className="modal-actions flex gap-3">
               <button onClick={() => setRescheduleTarget(null)} className="btn-secondary flex-1">
                 {t('common.cancel')}
               </button>
@@ -570,7 +844,7 @@ export default function ClientAppointmentsPage() {
               </div>
             </div>
 
-            <div className="flex gap-3 mt-6">
+            <div className="modal-actions flex gap-3">
               <button onClick={() => setReviewTarget(null)} className="btn-secondary flex-1">
                 {t('common.cancel')}
               </button>
@@ -583,9 +857,66 @@ export default function ClientAppointmentsPage() {
         </div>
       )}
 
-      {/* Toast */}
+      {/* ============ Barber picker (first step of booking) ============ */}
+      {pickerOpen && (
+        <div className="modal-overlay">
+          <div className="modal-panel !max-w-md">
+            <div className="flex items-center justify-between mb-5">
+              <div>
+                <h3 className="section-title !text-xl">{t('client.chooseArtist')}</h3>
+                <p className="text-xs text-gray-400 mt-0.5">{t('client.chooseServiceAndTime')}</p>
+              </div>
+              <button
+                onClick={() => setPickerOpen(false)}
+                className="w-9 h-9 flex items-center justify-center rounded-xl bg-gray-100 text-gray-500 hover:bg-gray-200 transition-colors"
+                aria-label={t('common.close')}
+              >
+                <IconX width={16} height={16} />
+              </button>
+            </div>
+
+            <div className="space-y-2 max-h-[50vh] overflow-y-auto">
+              {pickerLoading ? (
+                <div className="flex items-center justify-center gap-2 text-xs text-gray-400 py-6">
+                  <div className="w-4 h-4 border-2 border-gray-300 border-t-emerald-500 rounded-full animate-spin" />
+                  {t('common.loading')}
+                </div>
+              ) : pickerError ? (
+                <p className="text-xs text-red-700 bg-red-50 border border-red-100 rounded-xl px-3 py-2.5">{t('common.error')}</p>
+              ) : barbers.length === 0 ? (
+                <p className="text-sm text-gray-500 bg-gray-50 rounded-xl px-4 py-6 text-center">{t('client.noBarbersYet')}</p>
+              ) : (
+                barbers.map((b: any) => (
+                  <BarberPickerRow key={b.id} barber={b} onSelect={selectBarber} />
+                ))
+              )}
+            </div>
+
+            <div className="modal-actions flex gap-3">
+              <button onClick={() => setPickerOpen(false)} className="btn-secondary flex-1">
+                {t('common.cancel')}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* The shared booking modal — services, day pills, slots, waiting list */}
+      <BookingModal
+        visible={bookingVisible}
+        onClose={() => {
+          setBookingVisible(false);
+          setBookBarber(null);
+        }}
+        onConfirm={handleBookingConfirm}
+        onNotice={(notice) => setToast(notice)}
+        selectedBarber={bookBarber}
+        token={typeof window !== 'undefined' ? localStorage.getItem('token') || undefined : undefined}
+      />
+
+      {/* Toast — z-[60] so a booking failure still reads above the open modal */}
       {toast && (
-        <div className="fixed bottom-6 left-4 right-4 sm:left-1/2 sm:-translate-x-1/2 z-50 animate-pop max-w-md mx-auto">
+        <div className="fixed bottom-6 left-4 right-4 sm:left-1/2 sm:-translate-x-1/2 z-[60] animate-pop max-w-md mx-auto">
           <div
             className={`flex items-center gap-3 rounded-2xl px-4 sm:px-5 py-3.5 shadow-2xl border ${
               toast.ok === false ? 'bg-white border-red-200' : 'bg-white border-emerald-200'
@@ -600,7 +931,7 @@ export default function ClientAppointmentsPage() {
             </span>
             <div className="flex-1 min-w-0">
               <p className="font-bold text-gray-900 text-sm">{toast.title}</p>
-              <p className="text-xs text-gray-500 truncate">{toast.message}</p>
+              <p className="text-xs text-gray-500 whitespace-pre-line">{toast.message}</p>
             </div>
             <button onClick={() => setToast(null)} aria-label={t('common.close')} className="text-gray-300 hover:text-gray-500 ml-1">
               <IconX width={14} height={14} />
