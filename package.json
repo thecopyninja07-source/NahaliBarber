@@ -7,7 +7,16 @@
     "node": ">=18"
   },
   "scripts": {
-    "test": "node --test scripts/sw-policy.test.js",
+    "test": "node --test \"scripts/*.test.js\"",
+    "audit:conditions": "node scripts/__conditions.js",
+    "audit:sse": "node scripts/__sse-scope.js",
+    "audit:api": "node scripts/__audit.js",
+    "audit:concurrency": "node scripts/__concurrency.js",
+    "audit:ui": "node scripts/__ui-audit.js",
+    "audit:responsive": "node scripts/__responsive-audit.js",
+    "workday": "node scripts/__workday.js",
+    "workday:dry": "node scripts/__workday.js --dry-run",
+    "workday:cleanup": "node scripts/__workday.js --cleanup",
     "start": "node server.js",
     "dev": "nodemon server.js",
     "seed": "node src/seed.js",
