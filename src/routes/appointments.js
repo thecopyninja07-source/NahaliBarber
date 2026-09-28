@@ -390,10 +390,14 @@ router.post('/', authenticate, async (req, res) => {
       }
     }
 
-    // ⚡ Real-time: tell every open screen an appointment was created
+    // ⚡ Real-time: the booking's own client, its barber and the owner console
     try {
       const realtime = require('../services/realtime');
-      realtime.emit('appointment:changed', { type: isWalkin ? 'walkin' : 'created', appointmentId: id, barberId: barber_id });
+      realtime.emit(
+        'appointment:changed',
+        { type: isWalkin ? 'walkin' : 'created', appointmentId: id, barberId: barber_id, clientId: bookingClientId },
+        { users: [bookingClientId, barber_id], roles: ['owner'] }
+      );
     } catch (rtErr) { log.warn(`Realtime emit failed: ${rtErr.message}`); }
 
     const booked = result.rows[0];
@@ -533,10 +537,15 @@ router.post('/walk-in', authenticate, requireBarber, async (req, res) => {
 
     console.log(`🚶 Walk-in appointment booked: ${service.name} at ${time} for ${walkInClient.name}`);
 
-    // ⚡ Real-time: walk-in booked — barber & owner screens update instantly
+    // ⚡ Real-time: walk-in booked — the barber whose calendar it lands on, the
+    // walk-in customer themself, and the owner console
     try {
       const realtime = require('../services/realtime');
-      realtime.emit('appointment:changed', { type: 'walkin', appointmentId: id });
+      realtime.emit(
+        'appointment:changed',
+        { type: 'walkin', appointmentId: id, barberId, clientId: walkInClient.id },
+        { users: [walkInClient.id, barberId], roles: ['owner'] }
+      );
     } catch (rtErr) { console.error('❌ Realtime emit failed (walk-in):', rtErr.message); }
 
     res.status(201).json({
@@ -965,11 +974,22 @@ router.put('/:id/cancel', authenticate, async (req, res) => {
       console.error('❌ Error triggering waiting-list refill:', refillError.message);
     }
 
-    // ⚡ Real-time: slot freed + possibly refilled — refresh every open screen
+    // ⚡ Real-time: slot freed + possibly refilled. The cancelled appointment's
+    // own client and barber, plus the owner console. The clients still queued for
+    // that day are NOT told here — a refill reaches them as an offer of their own
+    // (waiting:offer) or not at all, which is the only part that concerns them.
     try {
       const realtime = require('../services/realtime');
-      realtime.emit('appointment:changed', { type: 'cancelled', appointmentId: appointment.id, barberId: appointment.barber_id });
-      realtime.emit('waiting:changed', { type: 'refill', barberId: appointment.barber_id });
+      realtime.emit(
+        'appointment:changed',
+        { type: 'cancelled', appointmentId: appointment.id, barberId: appointment.barber_id, clientId: appointment.client_id },
+        { users: [appointment.client_id, appointment.barber_id], roles: ['owner'] }
+      );
+      realtime.emit(
+        'waiting:changed',
+        { type: 'refill', barberId: appointment.barber_id },
+        { users: [appointment.barber_id], roles: ['owner'] }
+      );
     } catch (rtErr) { console.error('❌ Realtime emit failed (cancel):', rtErr.message); }
 
     res.json({
@@ -1053,10 +1073,14 @@ router.put('/:id/no-show', authenticate, requireBarberOrOwner, async (req, res) 
       console.error('❌ Error notifying no-show:', pushError.message);
     }
 
-    // ⚡ Real-time: status changed
+    // ⚡ Real-time: status changed — the client marked absent and their barber
     try {
       const realtime = require('../services/realtime');
-      realtime.emit('appointment:changed', { type: 'no-show', appointmentId: id });
+      realtime.emit(
+        'appointment:changed',
+        { type: 'no-show', appointmentId: id, barberId: appointment.barber_id, clientId: appointment.client_id },
+        { users: [appointment.client_id, appointment.barber_id], roles: ['owner'] }
+      );
     } catch (rtErr) { console.error('❌ Realtime emit failed (no-show):', rtErr.message); }
 
     res.json({
@@ -1297,11 +1321,20 @@ router.put('/:id/reschedule', authenticate, async (req, res) => {
       }
     }
 
-    // ⚡ Real-time: old slot freed, new slot taken
+    // ⚡ Real-time: old slot freed, new slot taken — both ends of the move
+    // concern the same two people (plus the owner console)
     try {
       const realtime = require('../services/realtime');
-      realtime.emit('appointment:changed', { type: 'rescheduled', appointmentId: id });
-      realtime.emit('waiting:changed', { type: 'refill', barberId: appointment.barber_id });
+      realtime.emit(
+        'appointment:changed',
+        { type: 'rescheduled', appointmentId: id, barberId: appointment.barber_id, clientId: appointment.client_id },
+        { users: [appointment.client_id, appointment.barber_id], roles: ['owner'] }
+      );
+      realtime.emit(
+        'waiting:changed',
+        { type: 'refill', barberId: appointment.barber_id },
+        { users: [appointment.barber_id], roles: ['owner'] }
+      );
     } catch (rtErr) { console.error('❌ Realtime emit failed (reschedule):', rtErr.message); }
 
     res.json({
@@ -1611,10 +1644,15 @@ router.put('/:id/status', authenticate, requireBarberOrOwner, async (req, res) =
 
     const reviewExists = await hasReview(id);
 
-    // ⚡ Real-time: status changed (confirmed / completed / cancelled)
+    // ⚡ Real-time: status changed (confirmed / completed / cancelled) — the
+    // client whose appointment it is and the barber who serves it
     try {
       const realtime = require('../services/realtime');
-      realtime.emit('appointment:changed', { type: 'status', appointmentId: id, status });
+      realtime.emit(
+        'appointment:changed',
+        { type: 'status', appointmentId: id, status, barberId: appointment.barber_id, clientId: appointment.client_id },
+        { users: [appointment.client_id, appointment.barber_id], roles: ['owner'] }
+      );
     } catch (rtErr) { console.error('❌ Realtime emit failed (status):', rtErr.message); }
 
     res.json({

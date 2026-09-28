@@ -222,10 +222,14 @@ async function sendNotification(userId, title, message, type = 'system', data = 
       [id, userId, title, message, type, data ? JSON.stringify(data) : null]
     );
 
-    // Live push to the bell badge: any open screen with the notification bell
-    // updates the instant this row lands (no polling, no reload).
-    const { emit } = require('../services/realtime');
-    emit('notification:new', { userId, type, url: data?.url || '/' });
+    // Live push to the bell badge: the row belongs to ONE user, so only that
+    // user's screens update the instant it lands (no polling, no reload).
+    const realtime = require('../services/realtime');
+    realtime.emit(
+      'notification:new',
+      { userId, type, url: data?.url || '/' },
+      { users: [userId] }
+    );
 
     return true;
   } catch (error) {

@@ -78,9 +78,14 @@ router.post('/register', async (req, res) => {
     const user = await User.create({ email, password, name, phone, role });
     log.info(`User created: ${user.email} (${user.role})`);
 
-    // Real-time: owner barber/client lists should update instantly when a user is created
+    // Real-time: owner barber/client lists should update instantly when a user is
+    // created. A directory listing exists only in the owner portal.
     const realtime = require('../services/realtime');
-    realtime.emit('users:changed', { type: 'created', userId: user.id, role: user.role });
+    realtime.emit(
+      'users:changed',
+      { type: 'created', userId: user.id, role: user.role },
+      { roles: ['owner'] }
+    );
 
     // Generate token
     const token = generateToken(user);
@@ -255,7 +260,11 @@ router.put('/profile', async (req, res) => {
 
     // Real-time: owner lists should show the new name/phone without a reload
     const realtime = require('../services/realtime');
-    realtime.emit('users:changed', { type: 'updated', userId: decoded.id, role: user.role });
+    realtime.emit(
+      'users:changed',
+      { type: 'updated', userId: decoded.id, role: user.role },
+      { roles: ['owner'] }
+    );
 
     res.json({
       success: true,

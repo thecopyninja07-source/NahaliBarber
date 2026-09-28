@@ -283,10 +283,15 @@ router.post('/', authenticate, async (req, res) => {
       // Don't fail the request if push fails
     }
 
-    // ⚡ Real-time: new message — the receiver's chat screen updates instantly
+    // ⚡ Real-time: new message — only the two people in the conversation: the
+    // receiver's chat/badge updates, and the sender's other open screens too
     try {
       const realtime = require('../services/realtime');
-      realtime.emit('message:new', { messageId: id, conversationId: conversation_id, senderId, receiverId: actualReceiverId });
+      realtime.emit(
+        'message:new',
+        { messageId: id, conversationId: conversation_id, senderId, receiverId: actualReceiverId },
+        { users: [senderId, actualReceiverId] }
+      );
     } catch (rtErr) { console.error('❌ Realtime emit failed (message):', rtErr.message); }
 
     res.status(201).json({
@@ -321,9 +326,14 @@ router.put('/conversation/:conversationId/read', authenticate, async (req, res) 
       [conversationId, userId]
     );
 
-    // Real-time: the nav unread badge should clear instantly
+    // Real-time: the nav unread badge should clear instantly — on the reader's
+    // own screens, which is the only place that count lives
     const realtime = require('../services/realtime');
-    realtime.emit('message:read', { userId, conversationId, marked: result.rows.length });
+    realtime.emit(
+      'message:read',
+      { userId, conversationId, marked: result.rows.length },
+      { users: [userId] }
+    );
 
     res.json({
       success: true,

@@ -126,10 +126,11 @@ router.post('/time-off', authenticate, requireBarber, async (req, res) => {
       [id, barberId, date, reason || 'Time off']
     );
 
-    // ⚡ Real-time: availability changed — calendars refresh instantly
+    // ⚡ Real-time: this barber's own calendar refreshes instantly — their days
+    // off are nobody else's business (nobody else is looking at their rota)
     try {
       const realtime = require('../services/realtime');
-      realtime.emit('timeoff:changed', { type: 'added', barberId, date });
+      realtime.emit('timeoff:changed', { type: 'added', barberId, date }, { users: [barberId] });
     } catch (rtErr) { console.error('❌ Realtime emit failed (time-off add):', rtErr.message); }
 
     res.json({
@@ -176,10 +177,10 @@ router.delete('/time-off/:id', authenticate, requireBarber, async (req, res) => 
       });
     }
 
-    // ⚡ Real-time: availability changed — calendars refresh instantly
+    // ⚡ Real-time: this barber's own calendar refreshes instantly
     try {
       const realtime = require('../services/realtime');
-      realtime.emit('timeoff:changed', { type: 'removed', barberId, timeOffId: id });
+      realtime.emit('timeoff:changed', { type: 'removed', barberId, timeOffId: id }, { users: [barberId] });
     } catch (rtErr) { console.error('❌ Realtime emit failed (time-off remove):', rtErr.message); }
 
     res.json({
@@ -529,7 +530,7 @@ router.put('/availability', authenticate, requireBarber, async (req, res) => {
     // calendars on other devices refetch instantly instead of waiting for
     // their next poll. Emitted after the write so a refetch can't race it.
     try {
-      realtime.emit('availability:changed', { barberId });
+      realtime.emit('availability:changed', { barberId }, { users: [barberId] });
     } catch (rtErr) {
       console.warn('Realtime emit failed (availability):', rtErr.message);
     }

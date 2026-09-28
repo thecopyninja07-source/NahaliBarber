@@ -1,29 +1,54 @@
 // src/services/realtime.js
 // Real-time push: an in-memory event bus + a Server-Sent Events (SSE) endpoint.
 //
-// Any part of the backend can call  realtime.emit('appointment:changed', {...})
-// when data changes, and every connected client (barber / client / owner screen)
-// is notified INSTANTLY — no polling, no reload needed. The frontend just
-// refetches the affected data when it receives the event.
+// Any part of the backend can call
+//   realtime.emit('appointment:changed', {...}, { users: [...], roles: [...] })
+// when data changes, and the screens it concerns are notified INSTANTLY — no
+// polling, no reload needed. The frontend just refetches the affected data when
+// it receives the event.
+//
+// ⚠️  THE AUDIENCE IS NOT OPTIONAL. A connection used to receive every event the
+//     server emitted, so one customer's phone sat through every other customer's
+//     bookings, cancellations and messages — ids it can do nothing with, each one
+//     triggering a refetch. An event without an audience is therefore DROPPED
+//     (and logged), never broadcast: a forgotten audience must fail loudly and
+//     privately, never loudly-and-publicly.
 //
 // Endpoint: GET /api/v1/events?token=<jwt>   (native EventSource on the client)
 
 const { EventEmitter } = require('events');
 const jwt = require('jsonwebtoken');
 const User = require('../models/User');
+const { selectClients, encodeEvent } = require('../utils/realtimeAudience');
 
 const bus = new EventEmitter();
-const clients = new Set(); // { res, userId }
+const clients = new Set(); // { res, userId, role }
 
 /**
- * Push an event to the bus AND to every connected SSE client.
+ * Push an event to the bus AND to the connected clients it concerns.
  * @param {string} event - e.g. 'appointment:changed', 'waiting:offer', 'message:new'
  * @param {object} payload - small JSON payload (ids are enough; clients refetch)
+ * @param {{users?: string[], roles?: string[]}} audience - who this concerns;
+ *   omitting it delivers to nobody (see utils/realtimeAudience.js)
  */
-function emit(event, payload = {}) {
+function emit(event, payload = {}, audience) {
   bus.emit(event, payload);
-  const data = `event: ${event}\ndata: ${JSON.stringify(payload)}\n\n`;
-  for (const client of clients) {
+
+  const targets = selectClients(clients, audience);
+  if (targets.length === 0) {
+    // Not fatal: the screens it concerns still pick the change up on their next
+    // focus-refresh or poll. But it is a bug in the caller, so say so loudly.
+    if (!audience) {
+      console.error(
+        `⚠️  realtime.emit('${event}') was called without an audience — dropped ` +
+        `rather than delivered to every open screen`
+      );
+    }
+    return;
+  }
+
+  const data = encodeEvent(event, payload);
+  for (const client of targets) {
     try {
       client.res.write(data);
     } catch (err) {
@@ -71,7 +96,9 @@ async function handleSSE(req, res) {
   });
   res.write('retry: 5000\n\n'); // client reconnects within 5s if dropped
 
-  const client = { res, userId: user.id };
+  // The connection carries its own identity, resolved once at connect time —
+  // that is what lets `emit` address events to a person instead of a socket.
+  const client = { res, userId: user.id, role: user.role };
   clients.add(client);
 
   // Heartbeat keeps proxies from closing idle connections.
@@ -90,4 +117,4 @@ async function handleSSE(req, res) {
   });
 }
 
-module.exports = { emit, handleSSE, bus, clients };
+module.exports = { emit, handleSSE, selectClients, bus, clients };

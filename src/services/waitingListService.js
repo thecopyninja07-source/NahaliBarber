@@ -175,6 +175,30 @@ async function chooseServiceForSlot(barberId, gapMin, preferredServiceId, cancel
   return null;
 }
 
+/**
+ * The clients currently queued for one barber on one date (waiting or offered).
+ *
+ * They are the only clients whose POSITION on the list can move, so they are the
+ * audience of a `waiting:changed` event — a join or a leave renumbers everyone
+ * behind the newcomer/leaver, and telling the rest of the customer base about it
+ * would be nothing but a refetch. A lookup failure must never cost the caller
+ * its own emit, so this degrades to "nobody extra".
+ */
+async function queueClientIds(barberId, date) {
+  if (!barberId || !date) return [];
+  try {
+    const res = await query(
+      `SELECT DISTINCT client_id FROM waiting_list
+       WHERE barber_id = $1 AND preferred_date = $2 AND status IN ('waiting', 'offered')`,
+      [barberId, date]
+    );
+    return res.rows.map((row) => row.client_id);
+  } catch (err) {
+    log.warn(`queueClientIds failed: ${err.message}`);
+    return [];
+  }
+}
+
 // =============================================
 // MODE 2 — BROADCAST (shop closed)
 // =============================================
@@ -354,13 +378,19 @@ async function offerNextWaitingClient(barberId, date, time, cancelledServiceId, 
       // client's waiting-list screen update INSTANTLY (no waiting for a poll)
       try {
         const realtime = require('./realtime');
-        realtime.emit('waiting:offer', {
-          type: 'offer',
-          clientId: candidate.client_id,
-          barberId,
-          date,
-          time: String(time).substring(0, 5),
-        });
+        realtime.emit(
+          'waiting:offer',
+          {
+            type: 'offer',
+            clientId: candidate.client_id,
+            barberId,
+            date,
+            time: String(time).substring(0, 5),
+          },
+          // The offered client is the only client this concerns; the barber sees
+          // the held slot appear on their calendar.
+          { users: [candidate.client_id, barberId], roles: ['owner'] }
+        );
       } catch (rtErr) {    log.warn(`Realtime emit failed: ${rtErr.message}`); }
 
       notifyUser(
@@ -541,7 +571,12 @@ async function acceptOffer(waitingId, clientId) {
   );
 
   log.info(`Offer accepted: ${localDateStr(entry.date)} ${String(entry.time).substring(0,5)}`);
-  return { ok: true, data: { appointment_id: entry.hold_id, date: localDateStr(entry.date), time: String(entry.time).substring(0, 5) } };
+  return {
+    ok: true,
+    data: { appointment_id: entry.hold_id, date: localDateStr(entry.date), time: String(entry.time).substring(0, 5) },
+    // Who the route's real-time emits concern (not part of the HTTP response).
+    audience: { clientId, barberId: entry.barber_id, date: localDateStr(entry.date) },
+  };
 }
 
 // =============================================
@@ -570,7 +605,7 @@ async function declineOffer(waitingId, clientId) {
   // Move to the next client immediately
   await processFreedSlot(entry.barber_id, localDateStr(entry.date), String(entry.time).substring(0, 5), entry.service_id, entry.duration_minutes).catch(() => {});
 
-  return { ok: true };
+  return { ok: true, audience: { clientId, barberId: entry.barber_id, date: localDateStr(entry.date) } };
 }
 
 // =============================================
@@ -580,14 +615,17 @@ async function leaveWaitingList(waitingId, clientId) {
   const res = await query(
     `UPDATE waiting_list SET status = 'cancelled', updated_at = CURRENT_TIMESTAMP
      WHERE id = $1 AND client_id = $2 AND status IN ('waiting', 'offered')
-     RETURNING id, offered_appointment_id`,
+     RETURNING id, offered_appointment_id, barber_id, preferred_date`,
     [waitingId, clientId]
   );
   if (res.rows.length === 0) return { ok: false, status: 404, error: 'Waiting list entry not found or already processed' };
   if (res.rows[0].offered_appointment_id) {
     await query(`UPDATE appointments SET status = 'cancelled', updated_at = CURRENT_TIMESTAMP WHERE id = $1`, [res.rows[0].offered_appointment_id]);
   }
-  return { ok: true };
+  return {
+    ok: true,
+    audience: { clientId, barberId: res.rows[0].barber_id, date: localDateStr(res.rows[0].preferred_date) },
+  };
 }
 
 // =============================================
@@ -623,7 +661,11 @@ async function acceptWalkIn(holdId, barberId) {
   }
 
   log.info(`Walk-in bump accepted: ${holdId}`);
-  return { ok: true, data: { appointment_id: holdId } };
+  return {
+    ok: true,
+    data: { appointment_id: holdId },
+    audience: { clientId: hold.client_id, barberId, date: localDateStr(hold.date) },
+  };
 }
 
 // =============================================
@@ -642,7 +684,10 @@ async function declineWalkIn(holdId, barberId) {
 
   // Continue the search → waiting list
   await processFreedSlot(hold.barber_id, localDateStr(hold.date), String(hold.time).substring(0, 5), hold.service_id, hold.duration_minutes).catch(() => {});
-  return { ok: true };
+  return {
+    ok: true,
+    audience: { clientId: hold.client_id, barberId, date: localDateStr(hold.date) },
+  };
 }
 
 // =============================================
@@ -798,4 +843,5 @@ module.exports = {
   sweepExpiredOffers,
   isShopOpenNow,
   computeFreeGap,
+  queueClientIds,
 };

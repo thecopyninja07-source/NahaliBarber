@@ -116,12 +116,18 @@ const hasLiveProposal = (appointment) =>
 
 function emitChange(appointment, type) {
   try {
-    realtime.emit('appointment:changed', {
-      type,
-      appointmentId: appointment.id,
-      barberId: appointment.barber_id,
-      clientId: appointment.client_id,
-    });
+    realtime.emit(
+      'appointment:changed',
+      {
+        type,
+        appointmentId: appointment.id,
+        barberId: appointment.barber_id,
+        clientId: appointment.client_id,
+      },
+      // A proposed move concerns the two people who have to agree on it, plus
+      // the owner console.
+      { users: [appointment.client_id, appointment.barber_id], roles: ['owner'] }
+    );
   } catch (err) {
     console.error('❌ Realtime emit failed (reschedule proposal):', err.message);
   }

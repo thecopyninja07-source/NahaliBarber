@@ -13,9 +13,16 @@ const {
   leaveWaitingList,
   acceptWalkIn,
   declineWalkIn,
+  queueClientIds,
 } = require('../services/waitingListService');
 
+const { uuidParam } = require('../middleware/validateUuid');
+
 const router = express.Router();
+
+router.param('id', uuidParam('waiting-list entry ID'));
+router.param('holdId', uuidParam('hold ID'));
+router.param('barberId', uuidParam('barber ID'));
 
 const MAX_LIST_PER_SLOT = parseInt(process.env.WAITING_MAX || '15', 10);
 
@@ -29,6 +36,19 @@ async function getPosition(waitingId) {
     [waitingId]
   );
   return parseInt(res.rows[0]?.position || 0, 10);
+}
+
+/**
+ * Who a waiting-list event concerns: the barber whose queue it is, the owner
+ * console, and — because joining or leaving renumbers everyone behind you — the
+ * clients actually queued on that barber/date. No other customer is told.
+ */
+async function waitingAudience(barberId, date, ...userIds) {
+  const queued = await queueClientIds(barberId, date);
+  return {
+    users: [...userIds, barberId, ...queued].filter(Boolean),
+    roles: ['owner'],
+  };
 }
 
 // =============================================
@@ -122,10 +142,15 @@ router.post('/join', authenticate, requireClient, async (req, res) => {
     const position = await getPosition(id);
     notifyUser(clientId, 'waitinglist.joined.client', { position, date: preferred_date }, '/client/waiting-list');
 
-    // ⚡ Real-time: waiting list changed — barber calendar refreshes instantly
+    // ⚡ Real-time: the queue grew a place — the barber calendar refreshes and
+    // everyone already queued that day sees their position move
     try {
       const realtime = require('../services/realtime');
-      realtime.emit('waiting:changed', { type: 'joined', barberId: barber_id, clientId });
+      realtime.emit(
+        'waiting:changed',
+        { type: 'joined', barberId: barber_id, clientId },
+        await waitingAudience(barber_id, preferred_date, clientId)
+      );
     } catch (rtErr) { console.error('❌ Realtime emit failed (join):', rtErr.message); }
 
     res.status(201).json({
@@ -254,11 +279,18 @@ router.put('/offer/:id/accept', authenticate, requireClient, async (req, res) =>
   try {
     const result = await acceptOffer(req.params.id, req.userId);
     if (!result.ok) return res.status(result.status).json({ success: false, error: result.error });
-    // ⚡ Real-time: offer accepted — the appointment is now booked
+    // ⚡ Real-time: offer accepted — the appointment is now booked, and the
+    // clients still queued behind it move up a place
     try {
       const realtime = require('../services/realtime');
-      realtime.emit('waiting:offer', { type: 'accepted', offerId: req.params.id });
-      realtime.emit('appointment:changed', { type: 'created', source: 'offer-accepted' });
+      const { clientId, barberId, date } = result.audience || {};
+      const audience = await waitingAudience(barberId, date, clientId);
+      realtime.emit('waiting:offer', { type: 'accepted', offerId: req.params.id }, audience);
+      realtime.emit(
+        'appointment:changed',
+        { type: 'created', source: 'offer-accepted', clientId, barberId },
+        audience
+      );
     } catch (rtErr) { console.error('❌ Realtime emit failed (offer accept):', rtErr.message); }
     res.json({ success: true, data: result.data, message: 'Offer accepted! Your appointment has been booked.' });
   } catch (error) {
@@ -275,10 +307,16 @@ router.put('/offer/:id/decline', authenticate, requireClient, async (req, res) =
   try {
     const result = await declineOffer(req.params.id, req.userId);
     if (!result.ok) return res.status(result.status).json({ success: false, error: result.error });
-    // ⚡ Real-time: offer declined — the search continues for the next client
+    // ⚡ Real-time: offer declined — the barber sees the hold go, and the client
+    // who said no sees their screen settle. Nobody moves up a place.
     try {
       const realtime = require('../services/realtime');
-      realtime.emit('waiting:offer', { type: 'declined', offerId: req.params.id });
+      const { clientId, barberId } = result.audience || {};
+      realtime.emit(
+        'waiting:offer',
+        { type: 'declined', offerId: req.params.id, clientId, barberId },
+        { users: [clientId, barberId], roles: ['owner'] }
+      );
     } catch (rtErr) { console.error('❌ Realtime emit failed (offer decline):', rtErr.message); }
     res.json({ success: true, message: 'Offer declined' });
   } catch (error) {
@@ -295,11 +333,18 @@ router.put('/walkin/:holdId/accept', authenticate, requireBarber, async (req, re
   try {
     const result = await acceptWalkIn(req.params.holdId, req.userId);
     if (!result.ok) return res.status(result.status).json({ success: false, error: result.error });
-    // ⚡ Real-time: walk-in accepted — cascade to next walk-in if any
+    // ⚡ Real-time: walk-in accepted — the barber's calendar, the walk-in's own
+    // appointment moving, and the owner console
     try {
       const realtime = require('../services/realtime');
-      realtime.emit('waiting:offer', { type: 'walkin-accepted', holdId: req.params.holdId });
-      realtime.emit('appointment:changed', { type: 'status', source: 'walkin-accepted' });
+      const { clientId, barberId } = result.audience || {};
+      const audience = { users: [clientId, barberId], roles: ['owner'] };
+      realtime.emit('waiting:offer', { type: 'walkin-accepted', holdId: req.params.holdId }, audience);
+      realtime.emit(
+        'appointment:changed',
+        { type: 'status', source: 'walkin-accepted', clientId, barberId },
+        audience
+      );
     } catch (rtErr) { console.error('❌ Realtime emit failed (walk-in accept):', rtErr.message); }
     res.json({ success: true, data: result.data, message: 'Walk-in moved into the slot' });
   } catch (error) {
@@ -316,10 +361,16 @@ router.put('/walkin/:holdId/decline', authenticate, requireBarber, async (req, r
   try {
     const result = await declineWalkIn(req.params.holdId, req.userId);
     if (!result.ok) return res.status(result.status).json({ success: false, error: result.error });
-    // ⚡ Real-time: walk-in declined — the search continues
+    // ⚡ Real-time: walk-in declined — the search continues; the barber sees the
+    // prompt clear and the walk-in keeps the slot they already had
     try {
       const realtime = require('../services/realtime');
-      realtime.emit('waiting:offer', { type: 'walkin-declined', holdId: req.params.holdId });
+      const { clientId, barberId } = result.audience || {};
+      realtime.emit(
+        'waiting:offer',
+        { type: 'walkin-declined', holdId: req.params.holdId, clientId, barberId },
+        { users: [clientId, barberId], roles: ['owner'] }
+      );
     } catch (rtErr) { console.error('❌ Realtime emit failed (walk-in decline):', rtErr.message); }
     res.json({ success: true, message: 'Walk-in prompt declined — continuing the search' });
   } catch (error) {
@@ -340,10 +391,16 @@ router.put('/leave', authenticate, requireClient, async (req, res) => {
     }
     const result = await leaveWaitingList(waiting_list_id, req.userId);
     if (!result.ok) return res.status(result.status).json({ success: false, error: result.error });
-    // ⚡ Real-time: someone left the list — positions refresh for everyone
+    // ⚡ Real-time: someone left the list — positions refresh for the queue they
+    // were standing in (not for every connected phone)
     try {
       const realtime = require('../services/realtime');
-      realtime.emit('waiting:changed', { type: 'left' });
+      const { clientId, barberId, date } = result.audience || {};
+      realtime.emit(
+        'waiting:changed',
+        { type: 'left', barberId, clientId },
+        await waitingAudience(barberId, date, clientId)
+      );
     } catch (rtErr) { console.error('❌ Realtime emit failed (leave):', rtErr.message); }
     res.json({ success: true, message: 'You have been removed from the waiting list' });
   } catch (error) {
