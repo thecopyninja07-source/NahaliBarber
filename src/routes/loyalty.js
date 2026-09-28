@@ -6,7 +6,12 @@ const { query } = require('../config/database');
 const { authenticate, requireOwner } = require('../middleware/auth');
 const { v4: uuidv4 } = require('uuid');
 
+const { uuidParam } = require('../middleware/validateUuid');
+
 const router = express.Router();
+
+router.param('id', uuidParam('reward ID'));
+router.param('clientId', uuidParam('client ID'));
 
 // =============================================
 // GET /api/loyalty/rewards

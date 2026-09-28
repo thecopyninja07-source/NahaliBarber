@@ -5,7 +5,12 @@ const express = require('express');
 const { query } = require('../config/database');
 const { authenticate, requireOwner } = require('../middleware/auth');
 
+const { uuidParam } = require('../middleware/validateUuid');
+const userCache = require('../utils/userCache');
+
 const router = express.Router();
+
+router.param('id', uuidParam('user ID'));
 
 // =============================================
 // DELETE /api/v1/users/:id
@@ -62,10 +67,15 @@ router.delete('/:id', authenticate, requireOwner, async (req, res) => {
         'UPDATE users SET is_active = false, updated_at = CURRENT_TIMESTAMP WHERE id = $1',
         [id]
       );
+      userCache.invalidateUser(id);
 
       // Real-time: owner lists should drop this user instantly
       const realtime = require('../services/realtime');
-      realtime.emit('users:changed', { type: 'deleted', userId: user.id, role: user.role });
+      realtime.emit(
+        'users:changed',
+        { type: 'deleted', userId: user.id, role: user.role },
+        { roles: ['owner'] }
+      );
 
       return res.json({
         success: true,
@@ -121,10 +131,15 @@ router.delete('/:id', authenticate, requireOwner, async (req, res) => {
 
     // Finally, delete the user
     await query('DELETE FROM users WHERE id = $1', [id]);
+    userCache.invalidateUser(id);
 
     // Real-time: owner lists should drop this user instantly
     const realtime = require('../services/realtime');
-    realtime.emit('users:changed', { type: 'deleted', userId: user.id, role: user.role });
+    realtime.emit(
+      'users:changed',
+      { type: 'deleted', userId: user.id, role: user.role },
+      { roles: ['owner'] }
+    );
 
     res.json({
       success: true,
@@ -164,6 +179,8 @@ router.put('/locale', authenticate, async (req, res) => {
       'UPDATE users SET locale = $1, updated_at = CURRENT_TIMESTAMP WHERE id = $2',
       [locale, req.userId]
     );
+    // Own row changed: don't serve the previous locale from the auth cache.
+    userCache.invalidateUser(req.userId);
 
     res.json({
       success: true,
@@ -236,10 +253,16 @@ router.put('/:id', authenticate, requireOwner, async (req, res) => {
         id,
       ]
     );
+    userCache.invalidateUser(id);
 
-    // Real-time: connected consoles reflect the new name without a reload.
+    // Real-time: the owner's client/barber lists reflect the new name without a
+    // reload. (The edited user's own portal does not show a directory listing.)
     const realtime = require('../services/realtime');
-    realtime.emit('users:changed', { type: 'updated', userId: id, role: target.role });
+    realtime.emit(
+      'users:changed',
+      { type: 'updated', userId: id, role: target.role },
+      { roles: ['owner'] }
+    );
 
     res.json({
       success: true,

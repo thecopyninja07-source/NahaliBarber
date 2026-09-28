@@ -3,6 +3,7 @@
 
 const jwt = require('jsonwebtoken');
 const User = require('../models/User');
+const userCache = require('../utils/userCache');
 const { createLogger } = require('../utils/logger');
 const log = createLogger('AUTH-MW');
 
@@ -49,6 +50,18 @@ async function findUserWithRetry(userId) {
 }
 
 /**
+ * Look up the token's user, reusing a very recent read.
+ *
+ * The row is stable for seconds at a time and this query is the single largest
+ * cost in a request (~500 ms against the hosted pooler), so a page firing ten
+ * calls paid it ten times in a row. The cache reuses a read for a few seconds
+ * and collapses concurrent reads into one query; write paths invalidate.
+ */
+async function findUserCached(userId) {
+  return userCache.lookup(userId, () => findUserWithRetry(userId));
+}
+
+/**
  * Middleware: Verify JWT token and attach user to request
  * Use this to protect routes that require authentication
  * ✅ FIXED: Added is_active check
@@ -74,7 +87,7 @@ async function authenticate(req, res, next) {
 
     // Get user from database (with one retry on transient DB errors such as
     // Supabase pooler drops, so a stale pooled connection doesn't 500 the request)
-    const user = await findUserWithRetry(decoded.id);
+    const user = await findUserCached(decoded.id);
 
     if (!user) {
       log.warn(`User not found: ${decoded.id}`);
@@ -195,6 +208,8 @@ function requireClientOrBarber(req, res, next) {
 
 module.exports = {
   authenticate,
+  // Exposed for tests and for ops endpoints that want cache visibility.
+  userCache,
   requireRole,
   requireClient,
   requireBarber,

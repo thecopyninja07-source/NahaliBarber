@@ -8,7 +8,12 @@ const { v4: uuidv4 } = require('uuid');
 const { localTodayStr } = require('../utils/date');
 const realtime = require('../services/realtime');
 
+const { uuidParam } = require('../middleware/validateUuid');
+const userCache = require('../utils/userCache');
+
 const router = express.Router();
+
+router.param('id', uuidParam('barber ID'));
 
 // =============================================
 // HELPER FUNCTIONS
@@ -589,10 +594,17 @@ router.put('/:id/status', authenticate, requireOwner, async (req, res) => {
       'UPDATE users SET is_active = $1, updated_at = CURRENT_TIMESTAMP WHERE id = $2',
       [isActive, id]
     );
+    // Deactivating a barber must lock them out on their very next request, so
+    // drop the cached row rather than waiting for its TTL to lapse.
+    userCache.invalidateUser(id);
 
     // Real-time: owner barber list should reflect active/inactive instantly
     const realtime = require('../services/realtime');
-    realtime.emit('users:changed', { type: 'status', userId: barber.id, role: 'barber', status });
+    realtime.emit(
+      'users:changed',
+      { type: 'status', userId: barber.id, role: 'barber', status },
+      { roles: ['owner'] }
+    );
 
     res.json({
       success: true,

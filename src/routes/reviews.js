@@ -6,7 +6,13 @@ const { query } = require('../config/database');
 const { authenticate, requireClient } = require('../middleware/auth');
 const { v4: uuidv4 } = require('uuid');
 
+const { uuidParam } = require('../middleware/validateUuid');
+
 const router = express.Router();
+
+router.param('id', uuidParam('review ID'));
+router.param('appointmentId', uuidParam('appointment ID'));
+router.param('barberId', uuidParam('barber ID'));
 
 // =============================================
 // POST /api/reviews

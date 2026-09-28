@@ -22,6 +22,7 @@ const { query } = require('./src/config/database');
 
 // Import authentication middleware
 const { authenticate } = require('./src/middleware/auth');
+const { requireUuid } = require('./src/middleware/validateUuid');
 
 // Import request logger
 const { requestLogger } = require('./src/middleware/requestLogger');
@@ -46,6 +47,9 @@ const clientErrorRoutes = require('./src/routes/errors');
 
 // Import reminder service
 const { sendReminders } = require('./src/services/reminderService');
+
+// Scheduler heartbeat — proves the sweep job actually runs (see the watchdog below)
+const schedulerState = require('./src/utils/schedulerState');
 
 // Import waiting list sweep (expires offers, releases holds)
 const { sweepExpiredOffers } = require('./src/services/waitingListService');
@@ -237,17 +241,66 @@ app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
 // timestamps), but a single owner keeps logs clean and load minimal.
 // =============================================
 
+// The three sweeps, run as one unit so every trigger is recorded the same way
+// (see schedulerState.js). Idempotent by construction — reminders dedupe via
+// reminders_sent, offers and proposals expire on their own timestamps — so
+// running it twice in a minute is harmless.
+async function runScheduledWork(source) {
+  const startedAt = Date.now();
+  try {
+    await Promise.all([sendReminders(), sweepExpiredOffers(), sweepExpiredProposals()]);
+    schedulerState.markRun({ source, durationMs: Date.now() - startedAt });
+    return { ok: true };
+  } catch (error) {
+    console.error(`❌ Scheduled sweep failed (${source}):`, error.message);
+    schedulerState.markRun({ source, durationMs: Date.now() - startedAt, error: error.message });
+    return { ok: false, error: error.message };
+  }
+}
+
 const CRON_EXTERNAL = process.env.RUN_CRON === 'external';
+schedulerState.setMode(CRON_EXTERNAL ? 'external' : 'in-process');
+
 if (CRON_EXTERNAL) {
   console.log('⏰ In-process scheduler disabled (RUN_CRON=external — cron-job.org calls /api/v1/cron/run)');
 } else {
-  cron.schedule('* * * * *', () => {
-    sendReminders();
-    sweepExpiredOffers();
-    sweepExpiredProposals();
-  });
+  cron.schedule('* * * * *', () => runScheduledWork('in-process'));
   console.log('⏰ Reminder scheduler started (runs every minute)');
 }
+
+// ── Watchdog: the external trigger is a promise nobody was checking ──
+// With RUN_CRON=external the schedule lives on another machine entirely, so a
+// paused cron job (an expired cron-job.org account, a changed URL, a bad
+// CRON_SECRET) silently switched reminders and sweeps off. It went unnoticed for
+// days — an expired proposal was still holding a slot five days later.
+//
+// So the app now watches its own heartbeat and covers the gap: if no real
+// trigger has run for CRON_STALE_MS (default 3 minutes), it does the work
+// itself and says so, loudly, in the log and in /health. This does not replace
+// the external trigger — it holds the fort while the trigger is repaired, which
+// is the difference between "reminders were late" and "reminders stopped
+// working".
+const CRON_WATCHDOG_ENABLED = process.env.CRON_WATCHDOG !== 'false';
+if (CRON_EXTERNAL && CRON_WATCHDOG_ENABLED) {
+  const watchdog = setInterval(async () => {
+    if (!schedulerState.isStale()) return;
+    const before = schedulerState.snapshot();
+    console.warn(
+      `⚠️  External cron looks dead (last healthy run: ${before.lastRunAt || 'never'} from ${before.lastSource || 'nobody'}) — running the sweep in-process so reminders do not stop`
+    );
+    await runScheduledWork('watchdog');
+  }, 60 * 1000);
+  watchdog.unref(); // housekeeping must not hold the process open
+  console.log(`🐕 Cron watchdog armed (covers an external trigger silent for >${Math.round(schedulerState.staleAfterMs() / 1000)}s)`);
+}
+
+// ── Boot safety net ──
+// Whatever happened while the process was down (deploy, crash, host reboot) is
+// still going to happen: reminders that came due and offers that expired in the
+// downtime are swept once at startup instead of waiting for the next tick.
+setTimeout(() => {
+  runScheduledWork('boot').catch(() => {});
+}, 5000).unref();
 
 // =============================================
 // ✅ PUBLIC ROUTES - NO AUTH REQUIRED
@@ -255,11 +308,17 @@ if (CRON_EXTERNAL) {
 
 // Health check
 app.get('/health', async (req, res) => {
+  const scheduler = schedulerState.snapshot();
   try {
     await query('SELECT 1');
+    // The scheduler is part of "healthy": a server that answers queries but has
+    // stopped sending reminders is not serving its users. `degraded` stays a 200
+    // so an uptime monitor can still see the distinction in the body.
+    const status = scheduler.running ? 'healthy' : 'degraded';
     res.json({
-      status: 'healthy',
+      status,
       database: 'connected',
+      scheduler,
       uptime: process.uptime(),
       timestamp: new Date().toISOString()
     });
@@ -267,6 +326,7 @@ app.get('/health', async (req, res) => {
     res.status(503).json({
       status: 'unhealthy',
       database: 'disconnected',
+      scheduler,
       error: error.message,
       timestamp: new Date().toISOString()
     });
@@ -292,14 +352,12 @@ async function runExternalCron(req, res) {
   if (provided !== secret) {
     return res.status(403).json({ ok: false, error: 'Unauthorized' });
   }
-  try {
-    // Same work as the in-process scheduler (both idempotent).
-    await Promise.all([sendReminders(), sweepExpiredOffers(), sweepExpiredProposals()]);
-    res.json({ ok: true, ran: 'reminders+offers+proposals', at: new Date().toISOString() });
-  } catch (error) {
-    console.error('❌ External cron run error:', error.message);
-    res.status(500).json({ ok: false, error: error.message });
+  // Same work as the in-process scheduler (both idempotent).
+  const outcome = await runScheduledWork('external');
+  if (!outcome.ok) {
+    return res.status(500).json({ ok: false, ...outcome, at: new Date().toISOString() });
   }
+  res.json({ ok: true, ran: 'reminders+offers+proposals', at: new Date().toISOString() });
 }
 
 app.post('/api/v1/cron/run', runExternalCron);
@@ -438,7 +496,7 @@ app.use('/api/v1/loyalty', loyaltyRoutes);
 // CREDIBILITY ROUTES
 // =============================================
 
-app.get('/api/credibility/:clientId', authenticate, async (req, res) => {
+app.get('/api/credibility/:clientId', authenticate, requireUuid('clientId', 'client ID'), async (req, res) => {
   try {
     const { clientId } = req.params;
     let result = await query('SELECT * FROM credibility WHERE client_id = $1', [clientId]);
@@ -457,7 +515,7 @@ app.get('/api/credibility/:clientId', authenticate, async (req, res) => {
   }
 });
 
-app.get('/api/v1/credibility/:clientId', authenticate, async (req, res) => {
+app.get('/api/v1/credibility/:clientId', authenticate, requireUuid('clientId', 'client ID'), async (req, res) => {
   try {
     const { clientId } = req.params;
     let result = await query('SELECT * FROM credibility WHERE client_id = $1', [clientId]);
@@ -480,7 +538,7 @@ app.get('/api/v1/credibility/:clientId', authenticate, async (req, res) => {
 // LOYALTY CLIENT ROUTES
 // =============================================
 
-app.get('/api/loyalty/:clientId', authenticate, async (req, res) => {
+app.get('/api/loyalty/:clientId', authenticate, requireUuid('clientId', 'client ID'), async (req, res) => {
   try {
     const { clientId } = req.params;
     let result = await query('SELECT * FROM loyalty WHERE client_id = $1', [clientId]);
@@ -499,7 +557,7 @@ app.get('/api/loyalty/:clientId', authenticate, async (req, res) => {
   }
 });
 
-app.get('/api/v1/loyalty/:clientId', authenticate, async (req, res) => {
+app.get('/api/v1/loyalty/:clientId', authenticate, requireUuid('clientId', 'client ID'), async (req, res) => {
   try {
     const { clientId } = req.params;
     let result = await query('SELECT * FROM loyalty WHERE client_id = $1', [clientId]);

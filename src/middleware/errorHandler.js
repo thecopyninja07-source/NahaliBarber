@@ -5,10 +5,33 @@
  * Global error handler middleware
  */
 const { createLogger } = require('../utils/logger');
+const {
+  isTransientConnectionError,
+  connectionErrorResponse,
+} = require('../utils/dbErrors');
 const log = createLogger('ERROR');
 
 function errorHandler(err, req, res, next) {
-  log.error(`${req.method} ${req.originalUrl} → ${err.statusCode || 500}: ${err.message}`);
+  // A dropped database connection is an outage, not a bug: answer 503 with a
+  // message that invites a retry instead of a 500 carrying the pooler's own
+  // "Connection terminated unexpectedly". The query layer already retried once
+  // by the time we get here, so reaching this point means it really was down.
+  //
+  // Classified BEFORE the log line on purpose: the log used to print 500 for
+  // these, which is half of why a database outage looked like an app bug while
+  // it was happening.
+  const connectionLost = isTransientConnectionError(err);
+  if (connectionLost) {
+    const outage = connectionErrorResponse();
+    err.statusCode = outage.status; // 503
+    err.message = outage.error;
+    err.databaseUnavailable = true;
+  }
+
+  const line = `${req.method} ${req.originalUrl} → ${err.statusCode || 500}: ${err.message}`;
+  // A lost connection is warning-level: the app is fine, the network is not.
+  if (connectionLost) log.warn(line);
+  else log.error(line);
 
   // Mirror real server faults into the owner's error page. Only 5xx/429 are
   // faults — a 400 validation miss or a 409 conflict is a normal business
@@ -24,7 +47,9 @@ function errorHandler(err, req, res, next) {
         path: req.originalUrl,
         message: err.message || 'Internal server error',
         stack: err.stack,
-        severity: finalStatus === 429 ? 'warning' : 'error',
+        // A lost connection is infrastructure flapping, not an app bug — keep
+        // it on the owner's page but out of the "something is broken" bucket.
+        severity: finalStatus === 429 || err.databaseUnavailable ? 'warning' : 'error',
       })
     );
   }
@@ -54,8 +79,12 @@ function errorHandler(err, req, res, next) {
         errorMessage = 'Invalid data format';
         break;
       default:
-        statusCode = 500;
-        errorMessage = 'Database error: ' + err.message;
+        // A connection-class code must not fall back to 500: it is already
+        // answered as 503 above and its message must stay the friendly one.
+        if (!connectionLost) {
+          statusCode = 500;
+          errorMessage = 'Database error: ' + err.message;
+        }
     }
   }
 
@@ -91,6 +120,7 @@ function errorHandler(err, req, res, next) {
   res.status(statusCode).json({
     success: false,
     error: errorMessage,
+    ...(err.databaseUnavailable && { retryable: true }),
     ...(process.env.NODE_ENV === 'development' && {
       stack: err.stack,
       code: err.code

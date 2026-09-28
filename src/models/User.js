@@ -4,6 +4,7 @@
 const { query } = require('../config/database');
 const bcrypt = require('bcryptjs');
 const { v4: uuidv4 } = require('uuid');
+const userCache = require('../utils/userCache');
 
 // =============================================
 // USER MODEL FUNCTIONS
@@ -70,7 +71,10 @@ async function update(id, data) {
      RETURNING id, email, name, phone, role, avatar_url, locale`,
     [name, phone, avatar_url, id]
   );
-  
+
+  // The auth middleware serves this row from a short-lived cache.
+  userCache.invalidateUser(id);
+
   return result.rows[0] || null;
 }
 
@@ -85,7 +89,9 @@ async function updatePassword(id, newPassword) {
     'UPDATE users SET password_hash = $1, updated_at = CURRENT_TIMESTAMP WHERE id = $2',
     [password_hash, id]
   );
-  
+
+  userCache.invalidateUser(id);
+
   return true;
 }
 

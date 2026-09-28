@@ -7,7 +7,11 @@ const { authenticate, requireOwner } = require('../middleware/auth');
 const { v4: uuidv4 } = require('uuid');
 const { localDateStr } = require('../utils/date');
 
+const { uuidParam } = require('../middleware/validateUuid');
+
 const router = express.Router();
+
+router.param('id', uuidParam('ID'));
 
 // =============================================
 // GET /api/owner/clients

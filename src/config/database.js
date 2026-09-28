@@ -95,10 +95,38 @@ async function runMigrations() {
 
 runMigrations();
 
-// ── Query wrapper: logs slow queries ──
+// ── Query wrapper: retries a lost connection once, logs slow queries ──
+//
+// The pooler reaps idle sockets and restarts nodes without warning, so a query
+// occasionally dies on a connection that was fine a second ago. That is a
+// transient fault, not a bad statement: one retry on a fresh pooled connection
+// recovers it, and it is exactly the case where the user should never have seen
+// an error at all.
+//
+// Only socket/SQLSTATE-class connection failures are retried (see dbErrors.js),
+// so a genuine SQL error is never run twice. A retried write is the one
+// judgement call: if the connection died before the server acknowledged the
+// COMMIT the statement never happened, and if it died after, the retry hits the
+// same unique index the booking race already depends on (or is naturally
+// idempotent, like the sweeps). Retrying once is worth that; retrying twice is
+// not, so there is no loop.
+const { isTransientConnectionError } = require('../utils/dbErrors');
+const DB_RETRY_DELAY_MS = parseInt(process.env.DB_RETRY_DELAY_MS || '', 10) || 150;
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
 const query = async (text, params) => {
   const start = Date.now();
-  const result = await pool.query(text, params);
+  let result;
+  try {
+    result = await pool.query(text, params);
+  } catch (err) {
+    if (!isTransientConnectionError(err)) throw err;
+    const clean = text.replace(/\s+/g, ' ').trim().substring(0, 80);
+    console.warn(`🔁 Database connection lost, retrying once (${err.message}) — ${clean}`);
+    await sleep(DB_RETRY_DELAY_MS);
+    result = await pool.query(text, params);
+  }
   const duration = Date.now() - start;
   if (duration > 500) {
     const clean = text.replace(/\s+/g, ' ').trim().substring(0, 100);

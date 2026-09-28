@@ -9,6 +9,7 @@ const bcrypt = require('bcryptjs');
 const { localDateStr } = require('../utils/date');
 const { validateAppointment } = require('../utils/validation');
 const { createLogger } = require('../utils/logger');
+const { postgresErrorResponse } = require('../utils/dbErrors');
 const log = createLogger('APPT');
 
 // ✅ Import models for credibility and loyalty
@@ -406,6 +407,11 @@ router.post('/', authenticate, async (req, res) => {
 
   } catch (error) {
     log.error(`Booking failed: ${error.message}`);
+    // Two clients can pass the availability check at the same instant; the slot
+    // index is the thing that actually decides, and losing that race is a 409.
+    const conflict = postgresErrorResponse(error);
+    if (conflict) return res.status(conflict.status).json({ success: false, error: conflict.error });
+
     res.status(500).json({
       success: false,
       error: 'Failed to book appointment: ' + error.message
@@ -541,6 +547,9 @@ router.post('/walk-in', authenticate, requireBarber, async (req, res) => {
 
   } catch (error) {
     console.error('Error booking walk-in appointment:', error);
+    const conflict = postgresErrorResponse(error);
+    if (conflict) return res.status(conflict.status).json({ success: false, error: conflict.error });
+
     res.status(500).json({
       success: false,
       error: 'Failed to book walk-in: ' + error.message
@@ -1302,6 +1311,9 @@ router.put('/:id/reschedule', authenticate, async (req, res) => {
 
   } catch (error) {
     console.error('Error rescheduling appointment:', error);
+    const conflict = postgresErrorResponse(error);
+    if (conflict) return res.status(conflict.status).json({ success: false, error: conflict.error });
+
     res.status(500).json({
       success: false,
       error: 'Failed to reschedule appointment: ' + error.message
@@ -1344,6 +1356,9 @@ router.put('/:id/reschedule/respond', authenticate, requireClient, async (req, r
 
   } catch (error) {
     console.error('Error answering reschedule proposal:', error);
+    const conflict = postgresErrorResponse(error);
+    if (conflict) return res.status(conflict.status).json({ success: false, error: conflict.error });
+
     res.status(500).json({
       success: false,
       error: 'Failed to answer the new time: ' + error.message
@@ -1613,6 +1628,13 @@ router.put('/:id/status', authenticate, requireBarberOrOwner, async (req, res) =
 
   } catch (error) {
     console.error('❌ [DEBUG] Error updating appointment status:', error);
+
+    // The slot unique index skips cancelled rows, so a cancelled appointment can
+    // share a slot with a live one. Reviving it is a conflict, not a server fault
+    // — and the raw 23505 detail must not be echoed back to the client.
+    const conflict = postgresErrorResponse(error, { 23505: 'That time slot is already taken by another appointment' });
+    if (conflict) return res.status(conflict.status).json({ success: false, error: conflict.error });
+
     res.status(500).json({
       success: false,
       error: 'Failed to update status: ' + error.message

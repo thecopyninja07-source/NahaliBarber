@@ -6,7 +6,12 @@ const { query } = require('../config/database');
 const { authenticate, requireBarber } = require('../middleware/auth');
 const { v4: uuidv4 } = require('uuid');
 
+const { uuidParam } = require('../middleware/validateUuid');
+
 const router = express.Router();
+
+router.param('id', uuidParam('service ID'));
+router.param('barberId', uuidParam('barber ID'));
 
 // =============================================
 // GET /api/services
