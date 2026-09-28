@@ -26,7 +26,9 @@ const log = createLogger('WAITLIST');
 // =============================================
 // CONSTANTS
 // =============================================
-const HOLD_SOURCES = ['walkin_hold', 'waiting_offer'];
+// Re-exported for the modules that already reach for it here; the definition
+// (and the rule about when a hold stops being a hold) lives in one place.
+const { HOLD_SOURCES } = require('../utils/appointmentHolds');
 
 // Offer windows (configurable for testing)
 const OFFER_WINDOW_MIN = parseInt(process.env.OFFER_WINDOW_MIN || '5', 10);

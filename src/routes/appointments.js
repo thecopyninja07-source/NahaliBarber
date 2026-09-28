@@ -17,9 +17,16 @@ const Credibility = require('../models/Credibility');
 const Loyalty = require('../models/Loyalty');
 
 // ✅ Waiting list engine — refills freed slots automatically
-const { processFreedSlot, HOLD_SOURCES } = require('../services/waitingListService');
+const { processFreedSlot } = require('../services/waitingListService');
+const { isActiveHold } = require('../utils/appointmentHolds');
+
+const { uuidParam } = require('../middleware/validateUuid');
 
 const router = express.Router();
+
+// Every appointment route below keys off a UUID; a malformed one is answered
+// with 400 here instead of reaching Postgres and coming back as a 500.
+router.param('id', uuidParam('appointment ID'));
 
 // =============================================
 // HELPER FUNCTIONS
@@ -883,7 +890,7 @@ router.put('/:id/cancel', authenticate, async (req, res) => {
     }
 
     // Holds (waiting-list offers) are managed through the waiting list screen
-    if (HOLD_SOURCES.includes(appointment.booking_source)) {
+    if (isActiveHold(appointment)) {
       return res.status(400).json({
         success: false,
         error: 'This is a pending offer — respond to it from the waiting list screen'
@@ -1044,8 +1051,9 @@ router.put('/:id/no-show', authenticate, requireBarberOrOwner, async (req, res) 
       });
     }
 
-    // Holds must never be marked as no-shows — the client never accepted
-    if (HOLD_SOURCES.includes(appointment.booking_source)) {
+    // Holds must never be marked as no-shows — the client never accepted.
+    // An ACCEPTED offer is a real booking, so a real no-show is possible.
+    if (isActiveHold(appointment)) {
       return res.status(400).json({
         success: false,
         error: 'This is a pending offer, not a real booking'
@@ -1165,7 +1173,7 @@ router.put('/:id/reschedule', authenticate, async (req, res) => {
       });
     }
 
-    if (HOLD_SOURCES.includes(appointment.booking_source)) {
+    if (isActiveHold(appointment)) {
       return res.status(400).json({
         success: false,
         error: 'This is a pending offer — respond to it from the waiting list screen'
@@ -1489,8 +1497,9 @@ router.put('/:id/status', authenticate, requireBarberOrOwner, async (req, res) =
       });
     }
 
-    // Holds are managed via the waiting-list offer / walk-in prompt endpoints
-    if (HOLD_SOURCES.includes(appointment.booking_source)) {
+    // Holds are managed via the waiting-list offer / walk-in prompt endpoints.
+    // Once accepted they are ordinary appointments and must be completable.
+    if (isActiveHold(appointment)) {
       return res.status(400).json({
         success: false,
         error: 'This is a pending offer — respond to it from the waiting list or the walk-in prompt'

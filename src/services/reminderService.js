@@ -6,6 +6,7 @@ const { localDateStr, localTodayStr } = require('../utils/date');
 const Credibility = require('../models/Credibility');
 const { notifyUser } = require('./notify');
 const { createLogger } = require('../utils/logger');
+const { isActiveHold, notAnActiveHoldSql } = require('../utils/appointmentHolds');
 const log = createLogger('REMIND');
 
 const MIN = 60 * 1000;
@@ -32,7 +33,7 @@ async function sendCheckInPrompts() {
        WHERE a.date = $1
          AND a.status IN ('pending', 'confirmed')
          AND COALESCE(a.is_walkin, false) = false
-         AND NOT (COALESCE(a.booking_source, '') IN ('walkin_hold', 'waiting_offer') AND a.status IN ('pending', 'hold'))`,
+         AND ${notAnActiveHoldSql('a')}`,
       [today]
     );
 
@@ -160,7 +161,7 @@ async function sendReminders() {
        LEFT JOIN users u2 ON a.barber_id = u2.id
        WHERE (a.date = $1 OR a.date = $2)
          AND a.status NOT IN ('cancelled', 'completed')
-         AND NOT (COALESCE(a.booking_source, '') IN ('walkin_hold', 'waiting_offer') AND a.status IN ('pending', 'hold'))`,
+         AND ${notAnActiveHoldSql('a')}`,
       [today, tomorrowStr]
     );
 
@@ -193,13 +194,11 @@ async function sendDueClientReminders(appt, now, today, tomorrowStr) {
     return { sent: 0, tags: [] };
   }
 
-  // Waiting-list holds are not real bookings — the client hasn't accepted yet.
-  // Once accepted (status 'confirmed'), the offer became a real appointment and
-  // the client must receive reminders like any other booking.
-  if (
-    ['walkin_hold', 'waiting_offer'].includes(appt.booking_source) &&
-    ['pending', 'hold'].includes(appt.status)
-  ) {
+  // An unanswered hold is not a real booking — the client hasn't accepted yet.
+  // Once accepted (status 'confirmed'), the offer BECOMES a real appointment and
+  // the client must receive reminders like any other booking (see
+  // utils/appointmentHolds.js — this is the rule the routes had got wrong).
+  if (isActiveHold(appt)) {
     return { sent: 0, tags: [] };
   }
 
