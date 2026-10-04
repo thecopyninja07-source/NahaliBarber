@@ -4,37 +4,35 @@
 'use client';
 
 import { useEffect } from 'react';
+import { ensureServiceWorker } from '@/lib/pwa';
 
 export default function ServiceWorkerRegistration() {
   useEffect(() => {
-    if ('serviceWorker' in navigator) {
-      const isDev = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
-
-      if (isDev) {
-        // In dev mode: unregister any existing SW and clear all caches.
-        // Turbopack changes chunk hashes on every rebuild — a SW that caches
-        // them causes persistent ChunkLoadError after every code edit.
-        navigator.serviceWorker.getRegistrations().then((registrations) => {
-          for (const reg of registrations) {
-            reg.unregister();
-          }
-        });
-        caches.keys().then((names) => {
-          for (const name of names) caches.delete(name);
-        });
-        return;
-      }
-
-      // Production: register the SW normally
-      navigator.serviceWorker
-        .register('/sw.js', { scope: '/' })
-        .then((registration) => {
-          console.log('✅ Service Worker registered:', registration);
-        })
-        .catch((error) => {
-          console.log('❌ Service Worker registration failed:', error);
-        });
-    }
+    // Register the worker in BOTH dev and production.
+    //
+    // Dev used to unregister every worker "to avoid stale chunk caching", but
+    // sw.js now decides for itself: on a local/LAN origin it never precaches and
+    // never intercepts a request, so it cannot serve a stale chunk. Skipping
+    // registration in dev left `navigator.serviceWorker.ready` pending forever,
+    // which hung the push "Enable notifications" button — and push can only be
+    // exercised locally when a worker is actually present.
+    void ensureServiceWorker()
+      .then((registration) => {
+        if (!registration) {
+          console.log('⚠️ Service Worker not active (unsupported or timed out)');
+          return;
+        }
+        console.log('✅ Service Worker ready:', registration);
+        // Dev: request an update check on every load. Browsers otherwise throttle
+        // these (up to 24h), so an edited sw.js — say, a caching fix — could sit
+        // unapplied for a day while the old worker keeps controlling the page.
+        if (process.env.NODE_ENV !== 'production') {
+          registration.update().catch(() => {});
+        }
+      })
+      .catch((error) => {
+        console.log('❌ Service Worker registration failed:', error);
+      });
   }, []);
 
   return null;

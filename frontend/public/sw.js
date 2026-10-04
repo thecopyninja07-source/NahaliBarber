@@ -5,7 +5,9 @@
 // INSTALL & ACTIVATE
 // ============================================
 
-const CACHE_NAME = 'yourshop-v3';
+// Bumped to v4: the old name may still hold Turbopack chunks cached by an
+// earlier worker during a dev session. A new name purges them on next activate.
+const CACHE_NAME = 'yourshop-v4';
 // Shown for a navigation that was never visited while offline. Precache it so
 // the very first offline visit already has something real to show.
 const OFFLINE_URL = '/offline.html';
@@ -15,22 +17,49 @@ const urlsToCache = [
   '/manifest.webmanifest',
   '/icon-192.png',
   '/icon-512.png',
-  '/notification-sound.wav',
 ];
+
+// ── Development vs production ───────────────────────────────────────────────
+// Decided from the WORKER'S OWN location, not from individual request URLs. The
+// dev server may be reached as localhost, 127.0.0.1, ::1 or a private LAN
+// address (testing on a phone); production is always HTTPS on a real domain.
+// Getting this wrong is exactly what makes a worker cache part of the app and
+// serve a stale chunk after a rebuild (ChunkLoadError).
+function isPrivateHost(host) {
+  return (
+    host === 'localhost' ||
+    host === '127.0.0.1' ||
+    host === '[::1]' ||
+    host === '::1' ||
+    host.endsWith('.local') ||
+    /^10\./.test(host) ||
+    /^192\.168\./.test(host) ||
+    /^172\.(1[6-9]|2\d|3[01])\./.test(host)
+  );
+}
+
+const IS_DEV =
+  self.location.protocol !== 'https:' || isPrivateHost(self.location.hostname);
 
 // Install event - cache assets
 self.addEventListener('install', (event) => {
   console.log('✅ Service Worker installed');
-  event.waitUntil(
-    caches.open(CACHE_NAME)
-      .then((cache) => {
-        console.log('📦 Caching assets');
-        return cache.addAll(urlsToCache);
-      })
-      .catch((error) => {
-        console.error('❌ Cache error:', error);
-      })
-  );
+  if (IS_DEV) {
+    // No precache in dev: the shell HTML embeds chunk hashes that change on
+    // every rebuild, so a cached copy goes stale immediately.
+    console.log('🛠️ dev: skipping offline precache');
+  } else {
+    event.waitUntil(
+      caches.open(CACHE_NAME)
+        .then((cache) => {
+          console.log('📦 Caching assets');
+          return cache.addAll(urlsToCache);
+        })
+        .catch((error) => {
+          console.error('❌ Cache error:', error);
+        })
+    );
+  }
   self.skipWaiting();
 });
 
@@ -41,7 +70,9 @@ self.addEventListener('activate', (event) => {
     caches.keys().then((cacheNames) => {
       return Promise.all(
         cacheNames.map((cacheName) => {
-          if (cacheName !== CACHE_NAME) {
+          // In dev every cache is dropped — including a previous worker's — so a
+          // stale chunk can never survive a rebuild.
+          if (IS_DEV || cacheName !== CACHE_NAME) {
             console.log('🗑️ Removing old cache:', cacheName);
             return caches.delete(cacheName);
           }
@@ -57,8 +88,10 @@ self.addEventListener('activate', (event) => {
 // ============================================
 
 // The backend sends `lang` in the push payload (the recipient's language), so
-// the action buttons and fallback texts below render in the user's language
-// instead of always English. Falls back to English when lang is missing.
+// the action buttons and the empty-body fallback below render in the user's
+// language instead of always English. Falls back to English when lang is
+// missing. (The buttons only appear on Android/desktop Chrome — iOS ignores
+// notification actions, but still uses the fallback text.)
 const NOTIF_UI = {
   en: { fallback: 'You have a new notification', view: 'View', dismiss: 'Dismiss' },
   fr: { fallback: 'Vous avez une nouvelle notification', view: 'Voir', dismiss: 'Fermer' },
@@ -104,20 +137,29 @@ self.addEventListener('push', (event) => {
 
   const ui = notifUi(data.lang);
 
-  // Show the notification
+  // Show the notification.
+  //
+  // Platforms silently ignore options they don't implement, so nothing below
+  // branches per OS — but every option is annotated with where it actually
+  // lands, so the code never implies support it doesn't have.
   const options = {
     body: data.body || ui.fallback,
     icon: data.icon || '/icon-192.png',
     badge: data.badge || '/icon-192.png',
-    // Custom chime — honored by Safari/iOS (and the spec). Chrome/Android
-    // ignore the custom file and play their system sound instead.
-    sound: '/notification-sound.wav',
+    // Deliberately NO `sound:` option. No shipping browser plays a custom file
+    // from here — Chrome, Firefox and iOS all use the OS notification sound —
+    // so the old `/notification-sound.wav` value never did anything.
+
+    // Android only — desktop Chrome and iOS ignore it.
     vibrate: [200, 100, 200],
     data: {
       url: data.url || '/',
       type: data.type || 'system',
       lang: data.lang || 'en'
     },
+    // Rendered as buttons on Android/desktop Chrome. iOS (WebKit) does not
+    // implement notification actions: it shows a plain notification, and
+    // tapping it opens `data.url` via notificationclick below.
     actions: [
       {
         action: 'open',
@@ -128,6 +170,8 @@ self.addEventListener('push', (event) => {
         title: ui.dismiss
       }
     ],
+    // Keeps the notification on screen until dismissed — desktop Chrome only;
+    // Android and iOS ignore it.
     requireInteraction: true,
     tag: data.type + '-' + Date.now(),
     renotify: true,
@@ -241,6 +285,13 @@ async function offlinePage() {
 // ============================================
 
 self.addEventListener('fetch', (event) => {
+  // 🛠️ In dev the worker still exists (push needs it registered and active)
+  // but it must never touch the network stack: not one request is intercepted.
+  // Turbopack rewrites chunk filenames on every rebuild, so anything served
+  // from a cache here comes back as a ChunkLoadError on the next reload.
+  // Passing straight through is the only safe dev behaviour.
+  if (IS_DEV) return;
+
   const request = event.request;
 
   // ✅ Skip non-HTTP/HTTPS requests (chrome-extension, file, blob, etc.)
@@ -283,18 +334,8 @@ self.addEventListener('fetch', (event) => {
     url.searchParams.has('_rsc')
   ) return;
 
-  // Detect dev mode: Turbopack uses /_next/static/chunks/ with hashed filenames
-  // that change on every rebuild. Caching these causes ChunkLoadError.
-  const isDev = request.url.includes('localhost') || request.url.includes('127.0.0.1');
-
-  // Next.js build artifacts (_next/*) — In dev, NEVER cache (network-only).
-  // In production, network-first with offline fallback.
+  // Next.js build artifacts (_next/*) — network-first with offline fallback.
   if (request.url.includes('/_next/')) {
-    if (isDev) {
-      // Dev mode: always fetch fresh — chunk hashes change on every rebuild
-      event.respondWith(fetch(request));
-      return;
-    }
     event.respondWith(
       fetch(request)
         .then((response) => {
@@ -320,15 +361,12 @@ self.addEventListener('fetch', (event) => {
 
   // Network-first for page navigations: always serve fresh HTML when online,
   // fall back to the cached shell only when offline.
-  // In dev mode, skip caching HTML to avoid stale chunk references.
   if (request.mode === 'navigate' || request.destination === 'document') {
     event.respondWith(
       fetch(request)
         .then((response) => {
-          if (!isDev) {
-            const copy = response.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
-          }
+          const copy = response.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
           return response;
         })
         .catch(async () => {
@@ -336,7 +374,7 @@ self.addEventListener('fetch', (event) => {
           const cached = await caches.match(request);
           if (cached) return cached;
 
-          // Never visited while offline (or HTML caching is off in dev).
+          // Never visited while offline (first visit, or cache purged).
           // A bare "Offline" string — the old behaviour — left the user on a
           // dead end with no way back into the app; the offline page at least
           // explains the situation and offers a retry.

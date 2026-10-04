@@ -461,7 +461,7 @@ async function notifyUser(userId, key, params = {}, url = '/') {
 
   // Lazy require avoids a circular dependency (push.js is the web-push channel).
   const { sendPushNotification } = require('../routes/push');
-  return sendPushNotification(userId, title, body, url, locale);
+  return sendPushNotification(userId, title, body, url, locale, key);
 }
 
 module.exports = { notifyUser, localize, getUserLocale, LOCALES };

@@ -20,7 +20,16 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useI18n } from '@/lib/i18n';
-import { isStandalonePWA } from '@/lib/pwa';
+import { ensureServiceWorker } from '@/lib/pwa';
+import {
+  PUSH_ISSUE_ICON,
+  classifyPushError,
+  diagnosePushEnvironment,
+  isHardBlocker,
+  pushApiAvailable,
+  pushIssueTextKeys,
+  type PushIssueCode,
+} from '@/lib/pushDiagnostics';
 import { useRealtime } from '@/lib/useRealtime';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000';
@@ -47,18 +56,13 @@ interface NotifItem {
 export default function PushNotificationManager() {
   const { t, locale } = useI18n();
   const router = useRouter();
-  const [isSupported, setIsSupported] = useState(false);
   const [isSubscribed, setIsSubscribed] = useState(false);
 
-  // iOS Safari exposes the Push APIs since 16.4, but subscribing only works
-  // when the app is INSTALLED to the Home Screen (standalone). If the user is
-  // in a plain Safari tab, subscribe() rejects — so we detect that and give
-  // them the exact install steps instead of a confusing generic error.
-  const isIos =
-    typeof navigator !== 'undefined' &&
-    (/iphone|ipad|ipod/i.test(navigator.userAgent) ||
-      (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1));
-  const isIosStandalone = isIos && isStandalonePWA();
+  // The last reason notifications could not be enabled here (null = no known
+  // problem). Stored as a code rather than a message so the panel renders a
+  // persistent, localized explanation with a fix — instead of a flash the user
+  // may miss while wondering why the button did nothing.
+  const [issue, setIssue] = useState<PushIssueCode | null>(null);
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [msgType, setMsgType] = useState<MsgType>('info');
@@ -85,6 +89,16 @@ export default function PushNotificationManager() {
     setMsgType(type);
     if (clearTimer.current) window.clearTimeout(clearTimer.current);
     clearTimer.current = window.setTimeout(() => setMessage(null), 5000);
+  }, []);
+
+  // Re-check whether this device can enable push at all, and surface a blocking
+  // reason immediately (in-app browser, plain http, iPhone not installed, a
+  // blocked permission…). Called on mount, whenever the panel is opened, and
+  // before each attempt — so fixing it on the phone clears the message itself.
+  const refreshDiagnosis = useCallback((): PushIssueCode => {
+    const code = diagnosePushEnvironment();
+    setIssue(code === 'ok' || code === 'permission-default' ? null : code);
+    return code;
   }, []);
 
   useEffect(
@@ -158,6 +172,7 @@ export default function PushNotificationManager() {
       // ignore
     }
     refreshUnread();
+    refreshDiagnosis();
     checkSupport();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -204,6 +219,7 @@ export default function PushNotificationManager() {
     if (isSubscribed) setExpanded(true);
     refreshUnread();
     fetchNotifs();
+    refreshDiagnosis();
     try {
       localStorage.removeItem('pushPromptDismissed');
       sessionStorage.removeItem('pushPillSeen');
@@ -231,12 +247,13 @@ export default function PushNotificationManager() {
   }, [isSubscribed, hidden, expanded]);
 
   const checkSupport = async () => {
-    const supported = 'serviceWorker' in navigator && 'PushManager' in window;
-    setIsSupported(supported);
-
-    if (supported) {
+    if (pushApiAvailable()) {
       try {
-        const registration = await navigator.serviceWorker.ready;
+        const registration = await ensureServiceWorker();
+        if (!registration) {
+          setIsSubscribed(false);
+          return;
+        }
         const subscription = await registration.pushManager.getSubscription();
         setIsSubscribed(!!subscription);
 
@@ -269,78 +286,115 @@ export default function PushNotificationManager() {
   };
 
   const subscribeToPush = async () => {
-    if (!isSupported) {
-      flash(t('notifications.notSupported'), 'info');
+    setMessage(null);
+
+    // Re-check the environment on every attempt: the user may have just fixed it
+    // (installed to the Home Screen, unblocked the permission, reopened the link
+    // in a real browser). When something still blocks push we explain it rather
+    // than firing a permission prompt that cannot succeed.
+    if (refreshDiagnosis() !== 'ok') {
+      setExpanded(true);
+      setHidden(false);
       return;
     }
 
     setLoading(true);
-    setMessage(null);
-
-    // iOS in a plain tab: installing to the Home Screen is a hard requirement
-    // for web push — guide the user before attempting (avoids the confusing
-    // 'push service not available' failure on iPhone).
-    if (isIos && !isIosStandalone) {
-      flash(t('notifications.iosRequired'), 'info');
-      setLoading(false);
-      return;
-    }
+    setIssue(null);
 
     try {
       const permission = await Notification.requestPermission();
 
+      if (permission === 'denied') {
+        setIssue('permission-blocked');
+        return;
+      }
       if (permission !== 'granted') {
-        flash(t('notifications.pleaseAllow'), 'info');
-        setLoading(false);
+        // The prompt was dismissed without an answer — not an error; try again.
+        setIssue('permission-default');
         return;
       }
 
-      const keyResponse = await fetch(`${API_BASE}/push/public-key`);
-      const keyData = await keyResponse.json();
-
-      if (!keyData.success) {
-        throw new Error('Failed to get public key');
+      let keyData: { success?: boolean; data?: { publicKey?: string } };
+      try {
+        const keyResponse = await fetch(`${API_BASE}/push/public-key`);
+        keyData = await keyResponse.json();
+      } catch (error) {
+        console.error('Error fetching push key:', error);
+        setIssue('network');
+        return;
       }
 
-      const registration = await navigator.serviceWorker.ready;
-      const subscription = await registration.pushManager.subscribe({
-        userVisibleOnly: true,
-        applicationServerKey: keyData.data.publicKey,
-      });
+      if (!keyData?.data?.publicKey) {
+        setIssue('server-config');
+        return;
+      }
+
+      // A push subscription belongs to a service-worker registration, so make
+      // sure one is registered and active first. ensureServiceWorker() registers
+      // on demand and times out, so a missing worker can no longer leave the
+      // button spinning forever.
+      const registration = await ensureServiceWorker();
+      if (!registration) {
+        setIssue('no-service-worker');
+        return;
+      }
+
+      let subscription: PushSubscription;
+      try {
+        subscription = await registration.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: keyData.data.publicKey,
+        });
+      } catch (error) {
+        console.error('Error subscribing:', error);
+        setIssue(classifyPushError(error, 'subscribe'));
+        return;
+      }
 
       const token = localStorage.getItem('token');
-      const subResponse = await fetch(`${API_BASE}/push/subscribe`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({ subscription }),
-      });
-
-      const subData = await subResponse.json();
-
-      if (subData.success) {
-        setIsSubscribed(true);
-        setExpanded(true);
-        setHidden(false);
-        flash(t('notifications.enabled'), 'success');
-        // The "On" confirmation disappears on its own once the user is done.
-        if (hideTimer.current) window.clearTimeout(hideTimer.current);
-        hideTimer.current = window.setTimeout(() => {
-          setHidden(true);
-          try {
-            sessionStorage.setItem('pushPillSeen', '1');
-          } catch {
-            // ignore storage errors
-          }
-        }, 5000);
-      } else {
-        throw new Error(subData.error || 'Failed to save subscription');
+      let saved = false;
+      try {
+        const subResponse = await fetch(`${API_BASE}/push/subscribe`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({ subscription }),
+        });
+        const subData = await subResponse.json();
+        saved = !!subData?.success;
+      } catch (error) {
+        console.error('Error saving push subscription:', error);
+        setIssue('network');
+        return;
       }
+
+      if (!saved) {
+        setIssue('unknown');
+        return;
+      }
+
+      setIssue(null);
+      setIsSubscribed(true);
+      setExpanded(true);
+      setHidden(false);
+      flash(t('notifications.enabled'), 'success');
+      // The "On" confirmation disappears on its own once the user is done.
+      if (hideTimer.current) window.clearTimeout(hideTimer.current);
+      hideTimer.current = window.setTimeout(() => {
+        setHidden(true);
+        try {
+          sessionStorage.setItem('pushPillSeen', '1');
+        } catch {
+          // ignore storage errors
+        }
+      }, 5000);
     } catch (error) {
+      // Only genuinely unexpected throws land here now — each known failure
+      // above is mapped to a specific code the user can act on.
       console.error('Error subscribing:', error);
-      flash(t('notifications.failedEnable'), 'error');
+      setIssue(classifyPushError(error, 'subscribe'));
     } finally {
       setLoading(false);
     }
@@ -351,7 +405,13 @@ export default function PushNotificationManager() {
     setMessage(null);
 
     try {
-      const registration = await navigator.serviceWorker.ready;
+      const registration = await ensureServiceWorker();
+      if (!registration) {
+        setIsSubscribed(false);
+        setExpanded(false);
+        setLoading(false);
+        return;
+      }
       const subscription = await registration.pushManager.getSubscription();
 
       if (!subscription) {
@@ -563,6 +623,29 @@ export default function PushNotificationManager() {
           ))
         )}
       </div>
+
+      {/* Why notifications can't be enabled here — and what to do about it */}
+      {!isSubscribed && issue !== null && (() => {
+        const keys = pushIssueTextKeys(issue);
+        if (!keys) return null;
+        const hard = isHardBlocker(issue);
+        return (
+          <div
+            role="status"
+            className={`mx-3 mb-3 rounded-xl border px-3 py-2.5 text-start ${
+              hard ? 'bg-red-50 border-red-200' : 'bg-amber-50 border-amber-200'
+            }`}
+          >
+            <p className={`text-xs font-bold flex items-start gap-1.5 ${hard ? 'text-red-700' : 'text-amber-800'}`}>
+              <span aria-hidden="true">{PUSH_ISSUE_ICON[issue]}</span>
+              <span>{t(keys.title)}</span>
+            </p>
+            <p className={`text-[11px] leading-relaxed mt-1 ${hard ? 'text-red-600' : 'text-amber-700'}`}>
+              {t(keys.hint)}
+            </p>
+          </div>
+        );
+      })()}
 
       {/* Push controls footer */}
       <div className="p-3 border-t border-gray-100 bg-gray-50/60">

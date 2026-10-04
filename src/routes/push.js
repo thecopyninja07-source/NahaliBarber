@@ -5,6 +5,7 @@ const express = require('express');
 const webpush = require('web-push');
 const { query } = require('../config/database');
 const { authenticate } = require('../middleware/auth');
+const { recordPushFailure } = require('../utils/backendMonitor');
 
 const router = express.Router();
 
@@ -145,7 +146,7 @@ router.post('/test', authenticate, async (req, res) => {
     // Send push notification (non-blocking)
     if (title && body) {
       // Custom test text — send as-is
-      sendPushNotification(userId, title, body, url || '/dashboard');
+      sendPushNotification(userId, title, body, url || '/dashboard', 'en', 'push.test');
     } else {
       // Localized defaults in the user's language
       const { notifyUser } = require('../services/notify');
@@ -174,10 +175,10 @@ router.post('/test', authenticate, async (req, res) => {
  * Send push notification to a user - NON-BLOCKING
  * Uses setImmediate to run in the background
  */
-function sendPushNotification(userId, title, body, url = '/', locale = 'en') {
+function sendPushNotification(userId, title, body, url = '/', locale = 'en', kind = 'generic') {
   // ✅ Use setImmediate to run in background without blocking
   setImmediate(() => {
-    sendPushNotificationInternal(userId, title, body, url, locale).catch((error) => {
+    sendPushNotificationInternal(userId, title, body, url, locale, kind).catch((error) => {
       console.error('❌ Background push error:', error.message);
     });
   });
@@ -189,7 +190,7 @@ function sendPushNotification(userId, title, body, url = '/', locale = 'en') {
 /**
  * Internal function that actually sends the push notification
  */
-async function sendPushNotificationInternal(userId, title, body, url = '/', locale = 'en') {
+async function sendPushNotificationInternal(userId, title, body, url = '/', locale = 'en', kind = 'generic') {
   try {
     // Get user's subscriptions
     const result = await query(
@@ -203,7 +204,9 @@ async function sendPushNotificationInternal(userId, title, body, url = '/', loca
     }
 
     // `lang` lets the service worker localize the notification's action
-    // buttons (View / Dismiss) — the one part only the SW can render.
+    // buttons (View / Dismiss) — the one part only the SW can render. Those
+    // buttons appear on Android/desktop Chrome; iOS ignores notification
+    // actions entirely and shows a plain notification.
     const payload = JSON.stringify({ title, body, url, lang: locale || 'en' });
     let sent = 0;
     let failed = 0;
@@ -228,8 +231,15 @@ async function sendPushNotificationInternal(userId, title, body, url = '/', loca
         
         // If subscription expired, remove it
         if (error.statusCode === 410) {
+          // Routine cleanup, not an outage — deliberately not recorded on the
+          // owner's error page.
           await query('DELETE FROM push_subscriptions WHERE endpoint = $1', [sub.endpoint]);
           console.log(`🗑️ Removed expired subscription: ${sub.endpoint}`);
+        } else {
+          // A genuine delivery failure (push service rejected the send or was
+          // unreachable) — surface it to the owner's error monitoring. Records
+          // once per kind+reason per minute; never includes the subscription.
+          recordPushFailure({ userId, kind, category: 'send', error });
         }
       }
     }
@@ -239,6 +249,9 @@ async function sendPushNotificationInternal(userId, title, body, url = '/', loca
 
   } catch (error) {
     console.error('❌ Error sending push notification:', error);
+    // The lookup itself failed (usually the database) — same monitoring path,
+    // different category so the two failure modes stay distinguishable.
+    recordPushFailure({ userId, kind, category: 'lookup', error });
     return { success: false, error: error.message };
   }
 }
@@ -251,7 +264,9 @@ function sendAppointmentPush(clientId, title, body, appointmentId) {
     clientId,
     title,
     body,
-    `/appointments/${appointmentId}`
+    `/appointments/${appointmentId}`,
+    'en',
+    'appointment'
   );
 }
 
@@ -263,7 +278,9 @@ function sendMessagePush(userId, senderName, message, conversationId) {
     userId,
     `💬 New message from ${senderName}`,
     message.length > 100 ? message.substring(0, 100) + '...' : message,
-    `/messages/${conversationId}`
+    `/messages/${conversationId}`,
+    'en',
+    'message.new'
   );
 }
 
