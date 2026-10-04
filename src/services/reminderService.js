@@ -84,11 +84,35 @@ async function sendCheckInPrompts() {
 }
 
 // =============================================
-// NO-SHOW SWEEP (fallback)
-// Only marks an appointment as a no-show when the barber was already asked
-// (check_in_sent_at is set) and the appointment has long since ended — i.e.
-// the barber never answered. Manual barber answers take priority.
+// STALE-APPOINTMENT SWEEP (fallback closer)
+//
+// A past appointment nobody closed used to sit there forever. The sweep only
+// looked at `status = 'confirmed' AND check_in_sent_at IS NOT NULL`, and the
+// check-in prompt is fired in a 30-minute window after the start — so if the
+// process was down, the cron was silent, or the host clock was off, the prompt
+// never went out and the row could never close. The audit found 30 confirmed
+// and 32 pending appointments stranded exactly that way, not one of them
+// prompted.
+//
+// Closing no longer depends on the prompt:
+//
+//   confirmed + the barber WAS asked (check_in_sent_at set) and never answered
+//     → the client is held to it: cancelled, no-show penalty, notified
+//       (unchanged from before).
+//   confirmed + never asked → no evidence the client missed anything, so the
+//     row is closed silently: no penalty, no notification. That also covers
+//     walk-ins, which are never prompted by design.
+//   pending (the barber never confirmed it) → closed silently.
+//
+// Unanswered offers are NOT here: they are holds, not bookings, and the offer
+// sweep owns them (utils/appointmentHolds.js).
+//
+// Oldest-first, in bounded batches: after a long outage the backlog drains
+// over a few ticks instead of one huge pass.
 // =============================================
+const STALE_AFTER_END_MS = 30 * 60 * 1000; // grace after the slot ends
+const STALE_BATCH = 200;
+
 async function sweepMissedAppointments() {
   try {
     const today = localTodayStr();
@@ -97,23 +121,35 @@ async function sweepMissedAppointments() {
       `SELECT a.*, u1.id as client_id
        FROM appointments a
        LEFT JOIN users u1 ON a.client_id = u1.id
-       WHERE a.status = 'confirmed'
+       WHERE a.status IN ('pending', 'confirmed')
          AND a.date <= $1
-         AND a.check_in_sent_at IS NOT NULL`,
+         AND ${notAnActiveHoldSql('a')}
+       ORDER BY a.date ASC, a.time ASC
+       LIMIT ${STALE_BATCH}`,
       [today]
     );
 
-    let marked = 0;
+    let closed = 0;
+    let penalized = 0;
+
     for (const appt of result.rows) {
       const endDateTime = new Date(`${localDateStr(appt.date)}T${String(appt.time).substring(0, 5)}`);
+      if (isNaN(endDateTime.getTime())) continue;
       endDateTime.setMinutes(endDateTime.getMinutes() + (appt.duration_minutes || 30));
 
-      // Grace period: only auto-mark if the appointment ended 30+ minutes ago
-      if (endDateTime.getTime() < Date.now() - 30 * 60 * 1000) {
-        await query(
-          `UPDATE appointments SET status = 'cancelled', updated_at = CURRENT_TIMESTAMP WHERE id = $1`,
-          [appt.id]
-        );
+      // Grace period: only close an appointment that ended 30+ minutes ago.
+      if (endDateTime.getTime() >= Date.now() - STALE_AFTER_END_MS) continue;
+
+      // Was the barber ever asked whether this client showed up? Only then is
+      // "the client missed it" a fact rather than an assumption.
+      const wasPrompted = appt.status === 'confirmed' && Boolean(appt.check_in_sent_at);
+
+      await query(
+        `UPDATE appointments SET status = 'cancelled', updated_at = CURRENT_TIMESTAMP WHERE id = $1`,
+        [appt.id]
+      );
+
+      if (wasPrompted) {
         await Credibility.recordNoShow(appt.client_id);
 
         // Let the client know their missed appointment affected their credibility (localized)
@@ -124,14 +160,14 @@ async function sweepMissedAppointments() {
           { service: appt.service_name },
           '/client/appointments'
         );
-
-        marked++;
+        penalized++;
       }
+      closed++;
     }
 
-    if (marked > 0) log.info(`No-shows: ${marked}`);
+    if (closed > 0) log.info(`Stale closed: ${closed} (${penalized} no-show${penalized === 1 ? '' : 's'})`);
   } catch (error) {
-    console.error('No-show sweep error:', error.message);
+    console.error('Stale sweep error:', error.message);
   }
 }
 

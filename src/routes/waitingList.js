@@ -95,14 +95,19 @@ router.post('/join', authenticate, requireClient, async (req, res) => {
       return res.status(409).json({ success: false, error: 'The barber is off on this date' });
     }
 
-    // Service exists (if provided)
+    // Service exists (if provided) and belongs to this barber — the offer that
+    // follows would otherwise hold a slot for a service the barber does not
+    // offer, with the other barber's duration and price.
     if (service_id) {
       const serviceResult = await query(
-        'SELECT id FROM services WHERE id = $1 AND is_active = true',
+        'SELECT id, barber_id FROM services WHERE id = $1 AND is_active = true',
         [service_id]
       );
       if (serviceResult.rows.length === 0) {
         return res.status(404).json({ success: false, error: 'Service not found or inactive' });
+      }
+      if (serviceResult.rows[0].barber_id && serviceResult.rows[0].barber_id !== barber_id) {
+        return res.status(400).json({ success: false, error: 'This service is not offered by the selected barber' });
       }
     }
 

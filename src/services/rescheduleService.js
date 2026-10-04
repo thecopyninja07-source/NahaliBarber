@@ -22,6 +22,7 @@ const { query } = require('../config/database');
 const { notifyUser } = require('./notify');
 const realtime = require('./realtime');
 const { localDateStr } = require('../utils/date');
+const { isSlotConflict } = require('../utils/dbErrors');
 const { createLogger } = require('../utils/logger');
 
 const log = createLogger('RESCHED');
@@ -301,15 +302,45 @@ async function respondToProposal(appointment, accept) {
   const previousDate = localDateStr(appointment.date);
   const previousTime = clock(appointment.time);
 
-  await query(
-    `UPDATE appointments
-        SET date = $1, time = $2, status = 'pending',
-            proposed_date = NULL, proposed_time = NULL,
-            proposal_expires_at = NULL, proposal_by = NULL,
-            updated_at = CURRENT_TIMESTAMP
-      WHERE id = $3`,
-    [proposedDate, proposedTime, appointment.id]
-  );
+  try {
+    // Guarded against a stale proposal: if it was withdrawn, replaced, expired
+    // or cleared — or the row was cancelled/completed — while this request
+    // waited (including across a deadlock retry), the write must affect nothing
+    // rather than apply consent that no longer exists. The WHERE is evaluated
+    // atomically at write time, and zero rows is answered exactly like a lost
+    // proposal: release nothing, tell the screens, 409.
+    const moved = await query(
+      `UPDATE appointments
+          SET date = $1, time = $2, status = 'pending',
+              proposed_date = NULL, proposed_time = NULL,
+              proposal_expires_at = NULL, proposal_by = NULL,
+              updated_at = CURRENT_TIMESTAMP
+        WHERE id = $3
+          AND proposed_date = $4
+          AND proposed_time = $5
+          AND status NOT IN ('cancelled', 'completed')
+          AND (proposal_expires_at IS NULL OR proposal_expires_at > CURRENT_TIMESTAMP)`,
+      [proposedDate, proposedTime, appointment.id, proposedDate, proposedTime]
+    );
+    if (moved.rowCount === 0) {
+      await clearProposal(appointment.id);
+      emitChange(appointment, 'proposal_lost');
+      log.warn(`Proposal changed before the accept landed: ${appointment.id} stays at ${previousTime}`);
+      return { ok: false, status: 409, error: 'This time proposal is no longer open' };
+    }
+  } catch (err) {
+    // The re-check above READS; the write is what decides. A direct booking or
+    // a waiting-list hold can commit inside that window, and the database's
+    // overlap constraint then refuses the move. Losing that race must leave the
+    // client exactly where losing the pre-check leaves them: the proposal is
+    // dead (the slot is gone), so release it, tell the screens, and answer with
+    // the same 409. Anything else is still a real error.
+    if (!isSlotConflict(err)) throw err;
+    await clearProposal(appointment.id);
+    emitChange(appointment, 'proposal_lost');
+    log.warn(`Proposal lost the slot race: ${appointment.id} stays at ${previousTime}`);
+    return { ok: false, status: 409, error: 'This time slot is already booked' };
+  }
 
   // The client let go of the old slot by accepting, so it is now free — hand it
   // to the waiting list, exactly as a plain reschedule does.

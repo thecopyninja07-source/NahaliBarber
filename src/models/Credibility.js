@@ -4,7 +4,7 @@
 
 const { query } = require('../config/database');
 const { v4: uuidv4 } = require('uuid');
-const { localDateStr } = require('../utils/date');
+const { appointmentStartMs } = require('../utils/appointmentTiming');
 
 // =============================================
 // DEFAULT RULES (used when shop_settings has no credibility_rules)
@@ -54,19 +54,14 @@ async function getRules() {
 // =============================================
 async function getCancellationType(appointmentDate, appointmentTime) {
   const rules = await getRules();
-  const d = localDateStr(appointmentDate);
-  // pg returns TIME columns as strings ('HH:MM:SS'); guard against any other shape
-  const rawTime = typeof appointmentTime === 'string'
-    ? appointmentTime
-    : String(appointmentTime || '');
-  const tMatch = rawTime.match(/^(\d{2}):(\d{2})/);
-  if (!tMatch) return 'early';
-  const t = `${tMatch[1]}:${tMatch[2]}`;
+  // The same start the completion/no-show guards use — one definition, so the
+  // "has it started?" answer can never differ between classifying a
+  // cancellation and refusing an early write. An unreadable pair keeps the old
+  // fail-open answer (nobody is penalized for a shape the API cannot read).
+  const startMs = appointmentStartMs(appointmentDate, appointmentTime);
+  if (startMs === null) return 'early';
 
-  const appointment = new Date(`${d}T${t}:00`);
-  if (isNaN(appointment.getTime())) return 'early';
-
-  const diffMs = appointment.getTime() - Date.now();
+  const diffMs = startMs - Date.now();
 
   if (diffMs < 0) return 'no-show'; // appointment time already passed
   if (diffMs <= rules.late_cancellation_hours * 60 * 60 * 1000) return 'late';

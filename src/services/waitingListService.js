@@ -16,6 +16,7 @@
 // check-in prompts, no-show, analytics and the client appointments list.
 
 const { query } = require('../config/database');
+const { SHOP_TZ, shopClockParts } = require('../config/timezone');
 const { v4: uuidv4 } = require('uuid');
 const { localDateStr, localTodayStr } = require('../utils/date');
 const Credibility = require('../models/Credibility');
@@ -51,45 +52,41 @@ function minutesToTime(min) {
 // =============================================
 // SHOP-OPEN-NOW CHECK (barber availability, shop timezone)
 // =============================================
-async function isShopOpenNow(barberId) {
+/**
+ * Is the shop open for this barber right now, on the SHOP's clock?
+ *
+ * Weekday and time come from ONE `shopClockParts` read of the configured shop
+ * timezone (falling back to the pinned shop zone). The old version took the
+ * weekday from the host clock (`new Date().getDay()`) and only the time from
+ * the shop zone: for the first hour after shop midnight the host can still be
+ * on the previous weekday, so the wrong day's rota row could decide whether
+ * the freed slot is offered or merely broadcast. `now` is injectable so tests
+ * can pin the boundary instant.
+ */
+async function isShopOpenNow(barberId, now = new Date()) {
   try {
+    const tzRes = await query('SELECT timezone FROM shop_settings WHERE id = 1');
+    const tz = tzRes.rows[0]?.timezone || SHOP_TZ;
+    // One clock for both halves of the decision; if the configured zone is
+    // unknown, fall back to the pinned shop zone rather than to the host.
+    const clock = shopClockParts(now, tz) || shopClockParts(now, SHOP_TZ);
+    if (!clock) return false;
+
     // Barbers have one availability row per day_of_week (0=Sun .. 6=Sat)
-    const dow = new Date().getDay();
     const res = await query(
       `SELECT is_working, start_time, end_time
        FROM barber_availability
        WHERE barber_id = $1 AND day_of_week = $2`,
-      [barberId, dow]
+      [barberId, clock.dayOfWeek]
     );
     if (res.rows.length === 0) return false; // no schedule → treat as closed
     const row = res.rows[0];
     if (!row.is_working || !row.start_time || !row.end_time) return false;
 
-    // Current time in the SHOP timezone (falls back to server time)
-    let now = new Date();
-    try {
-      const tzRes = await query('SELECT timezone FROM shop_settings WHERE id = 1');
-      const tz = tzRes.rows[0]?.timezone;
-      if (tz) {
-        const parts = new Intl.DateTimeFormat('en-GB', {
-          timeZone: tz, hour: '2-digit', minute: '2-digit', hour12: false,
-        }).formatToParts(now);
-        const get = (t) => parts.find((p) => p.type === t)?.value || '0';
-        now = new Date(); // keep real date; only use tz time parts for comparison
-        const nowMin = parseInt(get('hour'), 10) * 60 + parseInt(get('minute'), 10);
-        const startMin = timeToMinutes(row.start_time);
-        const endMin = timeToMinutes(row.end_time);
-        if (startMin === null || endMin === null) return false;
-        return nowMin >= startMin && nowMin <= endMin;
-      }
-    } catch (e) {
-      /* fall through to server time */
-    }
-    const nowMin = now.getHours() * 60 + now.getMinutes();
     const startMin = timeToMinutes(row.start_time);
     const endMin = timeToMinutes(row.end_time);
     if (startMin === null || endMin === null) return false;
-    return nowMin >= startMin && nowMin <= endMin;
+    return clock.minutes >= startMin && clock.minutes <= endMin;
   } catch (error) {
     log.error(`isShopOpenNow error: ${error.message}`);
     return false;
@@ -320,7 +317,7 @@ async function offerNextWaitingClient(barberId, date, time, cancelledServiceId, 
            WHERE a.client_id = w.client_id
              AND a.barber_id = w.barber_id
              AND a.date = w.preferred_date
-             AND a.status IN ('completed', 'no_show')
+             AND a.status = 'completed'
          )
        ORDER BY
          CASE WHEN w.preferred_time IS NULL THEN 1 ELSE 0 END ASC,
@@ -698,17 +695,43 @@ async function declineWalkIn(holdId, barberId) {
 async function sweepExpiredOffers() {
   log.debug(`Sweep: checking for expired offers...`);
   try {
-    // 1. Expired waiting-list offers → cancel hold, expire, offer to the next client
+    // 1. Offers that have to be released. Two shapes, ONE rule: a client must
+    //    never be left holding an offer they cannot use.
+    //      a) ORPHANED — the hold appointment is gone, so nothing is holding the
+    //         slot and there is no deadline left to wait for. `offered_appointment_id`
+    //         is ON DELETE SET NULL, so deleting an appointment silently turns a
+    //         live offer into this. The INNER JOIN this used to be made those
+    //         rows invisible: they stayed status='offered' forever, and since
+    //         candidate selection only looks at status='waiting', that client
+    //         was quietly removed from the offering pool for good.
+    //      b) EXPIRED — a real hold whose deadline has passed.
     const expired = await query(
-      `SELECT w.*, a.barber_id, a.date, a.time, a.service_id, a.duration_minutes
+      `SELECT w.id, w.client_id, w.offered_appointment_id,
+              a.barber_id, a.date, a.time, a.service_id, a.duration_minutes
        FROM waiting_list w
-       JOIN appointments a ON a.id = w.offered_appointment_id
+       LEFT JOIN appointments a ON a.id = w.offered_appointment_id
        WHERE w.status = 'offered'
-         AND w.offer_expires_at IS NOT NULL
-         AND w.offer_expires_at < CURRENT_TIMESTAMP`
+         AND (
+           (
+             a.id IS NULL
+             AND (w.offer_expires_at IS NULL OR w.offer_expires_at < CURRENT_TIMESTAMP)
+             AND w.updated_at < CURRENT_TIMESTAMP - INTERVAL '1 minute'
+           )
+           OR (
+             a.id IS NOT NULL
+             AND w.offer_expires_at IS NOT NULL
+             AND w.offer_expires_at < CURRENT_TIMESTAMP
+           )
+         )`
     );
     if (expired.rows.length > 0)    for (const row of expired.rows) {
-      await query(`UPDATE appointments SET status = 'cancelled', updated_at = CURRENT_TIMESTAMP WHERE id = $1 AND status = 'pending'`, [row.offered_appointment_id]);
+      // Only a real offer has a hold to cancel, a slot to refill and a time the
+      // client could be told about. An orphaned row has none of those: release
+      // it quietly rather than notifying about a slot that never existed.
+      const hasHold = Boolean(row.offered_appointment_id);
+      if (hasHold) {
+        await query(`UPDATE appointments SET status = 'cancelled', updated_at = CURRENT_TIMESTAMP WHERE id = $1 AND status = 'pending'`, [row.offered_appointment_id]);
+      }
       const upd = await query(
         `UPDATE waiting_list SET status = 'expired', offer_count = offer_count + 1, updated_at = CURRENT_TIMESTAMP
          WHERE id = $1 AND status = 'offered' RETURNING offer_count`,
@@ -716,14 +739,25 @@ async function sweepExpiredOffers() {
       );
       if (upd.rows.length === 0) continue;
       const offerCount = parseInt(upd.rows[0].offer_count, 10);
-      notifyUser(row.client_id, 'waitinglist.expired.client', { time: String(row.time).substring(0, 5) }, '/client/waiting-list');
+      if (hasHold) {
+        notifyUser(row.client_id, 'waitinglist.expired.client', { time: String(row.time).substring(0, 5) }, '/client/waiting-list');
+      } else {
+        // The hold is already gone and no deadline is being waited on. Put the
+        // client back in the pool so the next freed slot can reach them; do not
+        // count it against them as an ignored offer.
+        await query(`UPDATE waiting_list SET offer_count = GREATEST(offer_count - 1, 0) WHERE id = $1`, [row.id]);
+        log.info(`Released orphaned offer ${row.id} (hold appointment no longer exists) — client back in the pool`);
+      }
       // Re-offer the slot to the NEXT candidate. The just-expired client is
       // still status='expired' here, so they can't be re-offered the same slot.
-      await offerNextWaitingClient(row.barber_id, localDateStr(row.date), String(row.time).substring(0, 5), row.service_id, row.duration_minutes);
+      if (hasHold) {
+        await offerNextWaitingClient(row.barber_id, localDateStr(row.date), String(row.time).substring(0, 5), row.service_id, row.duration_minutes);
+      }
       // Skip-after-2 (real): the client stays ON the waiting list — the expired
       // notification says "you stay on the waiting list". After 2 expiries in a
-      // row they're moved to the back of the line so they can't block it.
-      if (offerCount >= 2) {
+      // row they're moved to the back of the line so they can't block it. An
+      // orphaned offer was never ignored, so it does not count as one.
+      if (hasHold && offerCount >= 2) {
         await query(`UPDATE waiting_list SET created_at = CURRENT_TIMESTAMP WHERE id = $1`, [row.id]);
       }
       await query(
@@ -744,10 +778,14 @@ async function sweepExpiredOffers() {
       await offerNextWaitingClient(hold.barber_id, localDateStr(hold.date), String(hold.time).substring(0, 5), hold.service_id, hold.duration_minutes);
     }
 
-    // 3. Stale entries for past dates
+    // 3. Stale entries for past dates — "past" is the SHOP's date. The
+    //    database session's CURRENT_DATE runs in UTC on the pooler, which is
+    //    still yesterday for the first hour after shop midnight; the cutoff is
+    //    passed in from the same shop-local clock everything else uses.
     await query(
       `UPDATE waiting_list SET status = 'expired', updated_at = CURRENT_TIMESTAMP
-       WHERE status = 'waiting' AND preferred_date < CURRENT_DATE`
+       WHERE status = 'waiting' AND preferred_date < $1`,
+      [localTodayStr()]
     );
 
     // 3b. Clients already served (or whose own appointment time fully passed):
@@ -764,11 +802,11 @@ async function sweepExpiredOffers() {
        JOIN appointments a
          ON a.client_id = w.client_id AND a.barber_id = w.barber_id AND a.date = w.preferred_date
        WHERE w.status = 'waiting'
-         AND a.status IN ('pending', 'confirmed', 'completed', 'no_show')`
+         AND a.status IN ('pending', 'confirmed', 'completed')`
     );
     const servedNow = Date.now();
     for (const row of servedRows.rows) {
-      let done = row.appt_status === 'completed' || row.appt_status === 'no_show';
+      let done = row.appt_status === 'completed';
       if (!done) {
         const start = new Date(`${localDateStr(row.appt_date)}T${String(row.appt_time).substring(0, 5)}`);
         if (!isNaN(start.getTime())) {

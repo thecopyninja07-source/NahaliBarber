@@ -21,6 +21,8 @@ const { processFreedSlot } = require('../services/waitingListService');
 const { isActiveHold } = require('../utils/appointmentHolds');
 
 const { uuidParam } = require('../middleware/validateUuid');
+const { canBookForBarber } = require('../utils/authorization');
+const { hasAppointmentStarted } = require('../utils/appointmentTiming');
 
 const router = express.Router();
 
@@ -261,6 +263,30 @@ router.post('/', authenticate, async (req, res) => {
 
     const barber = barberResult.rows[0];
 
+    // A barber's bookings land on their OWN calendar. The barber portal takes
+    // walk-ins against the signed-in barber's id and nothing in the app offers
+    // "book for a colleague", so an arbitrary barber_id here was simply one
+    // barber filling another's day with ghost walk-ins. This sits after the
+    // barber lookup so an unknown/malformed id still answers exactly as before.
+    if (!canBookForBarber({ requesterId: clientId, requesterRole: userRole, barberId: barber_id })) {
+      log.warn(`Booking denied: ${userRole} ${clientId} tried to book on barber ${barber_id}'s calendar`);
+      return res.status(403).json({
+        success: false,
+        error: 'You can only create appointments on your own calendar'
+      });
+    }
+
+    // The service must belong to the barber being booked. Without this the
+    // appointment carried another barber's name, duration and price (and landed
+    // on a calendar for a service that barber does not offer).
+    if (service.barber_id && service.barber_id !== barber_id) {
+      log.warn(`Booking rejected: service ${service_id} belongs to another barber`);
+      return res.status(400).json({
+        success: false,
+        error: 'This service is not offered by the selected barber'
+      });
+    }
+
     // ✅ MIN-CREDIBILITY ENFORCEMENT: clients below the configured minimum cannot book
     // (checked after service/barber existence so error messages stay accurate)
     if (userRole === 'client') {
@@ -459,6 +485,15 @@ router.post('/walk-in', authenticate, requireBarber, async (req, res) => {
       });
     }
     const service = serviceResult.rows[0];
+
+    // Same ownership rule as a client booking: a barber may only book a walk-in
+    // for a service he actually offers.
+    if (service.barber_id && service.barber_id !== barberId) {
+      return res.status(400).json({
+        success: false,
+        error: 'This service is not offered by the selected barber'
+      });
+    }
 
     // Check barber exists and is active
     const barberResult = await query(
@@ -1060,6 +1095,16 @@ router.put('/:id/no-show', authenticate, requireBarberOrOwner, async (req, res) 
       });
     }
 
+    // A no-show means the client never came — that is not a fact before the
+    // slot begins. Without this, any future appointment could be cancelled and
+    // penalized 15 credibility points with one mis-tap.
+    if (!hasAppointmentStarted(appointment.date, appointment.time)) {
+      return res.status(400).json({
+        success: false,
+        error: 'This appointment has not started yet — a no-show can only be recorded from its scheduled time'
+      });
+    }
+
     // Mark as cancelled + record the no-show credibility penalty
     await query(
       'UPDATE appointments SET status = $1, updated_at = CURRENT_TIMESTAMP WHERE id = $2',
@@ -1261,15 +1306,28 @@ router.put('/:id/reschedule', authenticate, async (req, res) => {
     // their own slot, so the old offer is meaningless — and its hold must be
     // released the same instant, or it would sit on the calendar as a phantom
     // until the sweep noticed. Same instant, same statement.
-    await query(
+    // The guard on `status` is what makes a deadlock retry safe: the wrapper
+    // re-runs this exact statement after a 40P01, and the WHERE is evaluated
+    // atomically at write time, so a row that was cancelled or completed while
+    // the request waited is refused instead of being resurrected back to
+    // 'pending' at a new time.
+    const moved = await query(
       `UPDATE appointments 
        SET date = $1, time = $2, status = $3,
            proposed_date = NULL, proposed_time = NULL,
            proposal_expires_at = NULL, proposal_by = NULL,
            updated_at = CURRENT_TIMESTAMP 
-       WHERE id = $4`,
+       WHERE id = $4
+         AND status NOT IN ('cancelled', 'completed')`,
       [date, time, isWalkIn ? appointment.status : 'pending', id]
     );
+
+    if (moved.rowCount === 0) {
+      return res.status(409).json({
+        success: false,
+        error: 'The appointment changed before the new time could be applied'
+      });
+    }
 
     // ⚡ Real-time reminder: if the rescheduled time is close (e.g. within
     // 15 minutes), the client gets the reminder instantly.
@@ -1506,11 +1564,49 @@ router.put('/:id/status', authenticate, requireBarberOrOwner, async (req, res) =
       });
     }
 
-    // ✅ FIXED: Always update credibility/loyalty when status is 'completed'
+    // ── State machine: a status change is one real step forward ──
+    // The route used to accept ANY status for ANY row: a cancelled appointment
+    // could be "completed" (awarding credibility/loyalty for a haircut that
+    // never happened) and a completed one could be completed again on every
+    // tap — farming rewards, notifications and waitlist refills. Invalid
+    // transitions are refused here, before any write or side effect.
+    //
+    // Completed and cancelled are terminal for staff-driven changes: history
+    // is not rewritten. Re-cancelling a cancelled row stays a harmless no-op
+    // (idempotent for a double-tap), and asking a row for the status it
+    // already has must not re-run any side effect.
+    const current = appointment.status;
+
+    if (current === 'completed') {
+      return res.status(400).json({
+        success: false,
+        error: 'This appointment is already completed and cannot be changed'
+      });
+    }
+    if (current === 'cancelled' && status !== 'cancelled') {
+      return res.status(400).json({
+        success: false,
+        error: 'This appointment was cancelled and cannot be reopened or completed'
+      });
+    }
+
+    // These flags are true only for a GENUINE transition into that value, so
+    // rewards, penalties and notifications can never fire twice for one row.
     const isCompleting = status === 'completed';
+    const isConfirming = status === 'confirmed' && current !== 'confirmed';
 
     // ✅ NO-SHOW: staff marking a past appointment as cancelled records a no-show
-    const isCancelling = status === 'cancelled';
+    const isCancelling = status === 'cancelled' && current !== 'cancelled';
+
+    // "Completed" means the service happened; the slot begins at date+time, so
+    // anything earlier is a mis-tap (a later slot today, a day next week) that
+    // used to award +credibility/+loyalty for a haircut that had not happened.
+    if (isCompleting && !hasAppointmentStarted(appointment.date, appointment.time)) {
+      return res.status(400).json({
+        success: false,
+        error: 'This appointment has not started yet — it cannot be completed before its scheduled time'
+      });
+    }
 
     console.log('📥 [DEBUG] Is completing?', isCompleting, '| Is cancelling?', isCancelling);
 
@@ -1544,7 +1640,7 @@ router.put('/:id/status', authenticate, requireBarberOrOwner, async (req, res) =
     }
 
     // 🕐 Staff cancelled a real booking — the freed slot goes to the waiting list
-    if (isCancelling && appointment.status !== 'cancelled') {
+    if (isCancelling) {
       try {
         processFreedSlot(
           appointment.barber_id,
@@ -1562,7 +1658,7 @@ router.put('/:id/status', authenticate, requireBarberOrOwner, async (req, res) =
     // Guard: only record when the appointment was NOT already cancelled — otherwise a
     // second staff 'cancelled' update (e.g. after the no-show sweep already handled it)
     // would double-penalize the client.
-    if (isCancelling && appointment.status !== 'cancelled') {
+    if (isCancelling) {
       try {
         const cancelType = await Credibility.getCancellationType(appointment.date, appointment.time);
         if (cancelType === 'no-show') {
@@ -1610,7 +1706,7 @@ router.put('/:id/status', authenticate, requireBarberOrOwner, async (req, res) =
     }
 
     // Push notifications for confirmation (localized)
-    if (status === 'confirmed') {
+    if (isConfirming) {
       try {
         const { notifyUser } = require('../services/notify');
         
