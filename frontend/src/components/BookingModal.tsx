@@ -11,6 +11,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useI18n } from '@/lib/i18n';
+import { formatMoney } from '@/lib/money';
 import { translateApiError } from '@/lib/translateError';
 import { fetchWithRetry } from '@/lib/fetchWithRetry';
 import { IconCheck, IconClock, IconUsers, IconX } from '@/components/icons';
@@ -49,9 +50,19 @@ const BookingModal = ({ visible, onClose, onConfirm, onNotice, selectedBarber, t
   const [fetchingSlots, setFetchingSlots] = useState(false);
   const [barberAvailability, setBarberAvailability] = useState<any[]>([]);
 
+  const barberId = selectedBarber?.id;
+
+  // Only the selected barber's services. The full catalogue used to fill this
+  // list, so a client could pair any barber with any service: the appointment
+  // then carried another barber's name, duration and price (and the API now
+  // rejects that pairing, which would have surfaced as a booking error here).
   const fetchServices = useCallback(async () => {
+    if (!barberId) {
+      setServices([]);
+      return;
+    }
     try {
-      const response = await fetchWithRetry(`${API_URL}/api/v1/services`, {
+      const response = await fetchWithRetry(`${API_URL}/api/v1/services/barber/${barberId}`, {
         headers: { 'Authorization': `Bearer ${token}` },
       });
       const data = await response.json();
@@ -61,7 +72,7 @@ const BookingModal = ({ visible, onClose, onConfirm, onNotice, selectedBarber, t
     } catch (error) {
       console.error('Error fetching services:', error);
     }
-  }, [token]);
+  }, [token, barberId]);
 
   const fetchBarberAvailability = useCallback(async () => {
     if (!selectedBarber?.id) return;
@@ -118,6 +129,13 @@ const BookingModal = ({ visible, onClose, onConfirm, onNotice, selectedBarber, t
   useEffect(() => {
     if (visible) setJoinedWaiting(false);
   }, [visible]);
+
+  // Switching barber drops the chosen service and time — they belonged to the
+  // previous barber, and submitting them would book a service he does not offer.
+  useEffect(() => {
+    setSelectedService(null);
+    setSelectedTime('');
+  }, [barberId]);
 
   useEffect(() => {
     if (visible && token) {
@@ -177,6 +195,19 @@ const BookingModal = ({ visible, onClose, onConfirm, onNotice, selectedBarber, t
     }
   };
 
+  // The server's own wording for "that slot is gone" (see
+  // src/routes/appointments.js). Matched by message because these 409s carry no
+  // errorCode — and matched exactly, so a 409 about working hours or a break
+  // keeps its specific explanation instead of being read as a slot conflict.
+  const SLOT_TAKEN_ERRORS = [
+    'This time slot is already booked',
+    'That time slot is already taken by another appointment',
+    'This slot is no longer available',
+  ];
+
+  const isSlotTakenRefusal = (status: number, data: any) =>
+    status === 409 && SLOT_TAKEN_ERRORS.includes(data?.error);
+
   const handleConfirm = async () => {
     if (!selectedService || !selectedDate || !selectedTime) {
       onNotice({
@@ -209,6 +240,18 @@ const BookingModal = ({ visible, onClose, onConfirm, onNotice, selectedBarber, t
       if (data.success) {
         onConfirm(selectedService, selectedDate, selectedTime, notes, selectedBarber);
         onClose();
+      } else if (isSlotTakenRefusal(response.status, data)) {
+        // Someone else took the slot between the grid load and this tap. The
+        // stale button must not keep looking bookable: drop the selection,
+        // reload the grid (the time will come back greyed out as taken) and
+        // say what happened. The POST is never retried on its own.
+        setSelectedTime('');
+        fetchAvailableSlots();
+        onNotice({
+          title: t('common.error'),
+          message: t('errors.slotJustBooked'),
+          ok: false,
+        });
       } else {
         onNotice({
           title: t('common.error'),
@@ -285,7 +328,7 @@ const BookingModal = ({ visible, onClose, onConfirm, onNotice, selectedBarber, t
               <option value="">{t('client.selectService')}</option>
               {services.map((s) => (
                 <option key={s.id} value={s.id}>
-                  {s.name} - {s.duration_minutes || s.duration}min - {s.price}€
+                  {s.name} - {s.duration_minutes || s.duration}min - {formatMoney(s.price, locale)}
                 </option>
               ))}
             </select>

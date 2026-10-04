@@ -7,7 +7,9 @@ import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { useTheme } from '@/lib/theme';
 import { useI18n } from '@/lib/i18n';
+import { formatMoney } from '@/lib/money';
 import AvatarUpload from '@/components/AvatarUpload';
+import ConfirmDialog from '@/components/ConfirmDialog';
 import { fetchWithRetry } from '@/lib/fetchWithRetry';
 import { writeRequest } from '@/lib/writeFeedback';
 import {
@@ -112,9 +114,9 @@ const SectionIcon = ({ icon: Icon, t }: { icon: any; t: Theme }) => (
 );
 
 // ── Input ──────────────────────────────────────────────────
-const Input = ({ label, value, onChange, type = 'text', placeholder, t, disabled = false }: {
+const Input = ({ label, value, onChange, type = 'text', placeholder, t, disabled = false, error }: {
   label: string; value: string; onChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
-  type?: string; placeholder?: string; t: Theme; disabled?: boolean;
+  type?: string; placeholder?: string; t: Theme; disabled?: boolean; error?: string;
 }) => (
   <div>
     <label className="block text-[11px] font-semibold uppercase tracking-wider mb-1.5" style={{ color: t.textMuted }}>{label}</label>
@@ -127,13 +129,15 @@ const Input = ({ label, value, onChange, type = 'text', placeholder, t, disabled
       className="w-full px-3.5 py-2.5 rounded-xl text-sm outline-none transition-all"
       style={{
         background: t.inputBg,
-        border: `1px solid ${t.inputBorder}`,
+        border: `1px solid ${error ? t.red : t.inputBorder}`,
         color: t.text,
         opacity: disabled ? 0.6 : 1,
       }}
-      onFocus={(e) => { e.currentTarget.style.borderColor = t.inputFocus; e.currentTarget.style.boxShadow = `0 0 0 3px ${t.accent}15`; }}
-      onBlur={(e) => { e.currentTarget.style.borderColor = t.inputBorder; e.currentTarget.style.boxShadow = 'none'; }}
+      aria-invalid={error ? true : undefined}
+      onFocus={(e) => { e.currentTarget.style.borderColor = error ? t.red : t.inputFocus; e.currentTarget.style.boxShadow = `0 0 0 3px ${t.accent}15`; }}
+      onBlur={(e) => { e.currentTarget.style.borderColor = error ? t.red : t.inputBorder; e.currentTarget.style.boxShadow = 'none'; }}
     />
+    {error && <p className="text-[11px] mt-1 font-medium" style={{ color: t.red }}>{error}</p>}
   </div>
 );
 
@@ -188,7 +192,7 @@ const Toggle = ({ checked, onChange, t }: { checked: boolean; onChange: () => vo
 );
 
 export default function BarberSettingsPage() {
-  const { t, dir } = useI18n();
+  const { t, dir, locale } = useI18n();
   const { resolvedTheme } = useTheme();
   const T = resolvedTheme === 'dark' ? dark : light;
   const router = useRouter();
@@ -217,6 +221,12 @@ export default function BarberSettingsPage() {
   const [svcPrice, setSvcPrice] = useState('');
   const [svcDuration, setSvcDuration] = useState('30');
   const [savingService, setSavingService] = useState(false);
+  // Field-level validation for the service form: the submit used to fail as a
+  // single distant toast (or silently), leaving the barber to guess which box
+  // was missing. Each message now sits under its own field.
+  const [svcErrors, setSvcErrors] = useState<{ name?: string; price?: string; duration?: string }>({});
+  const [confirmService, setConfirmService] = useState<any | null>(null);
+  const [deletingServiceId, setDeletingServiceId] = useState<string | null>(null);
 
   // Availability
   const [availability, setAvailability] = useState<any[]>([]);
@@ -325,11 +335,21 @@ export default function BarberSettingsPage() {
     await attempt();
   };
 
-  const openNewService = () => { setEditingService(null); setSvcName(''); setSvcDesc(''); setSvcPrice(''); setSvcDuration('30'); setServiceModal(true); };
-  const openEditService = (svc: any) => { setEditingService(svc); setSvcName(svc.name); setSvcDesc(svc.description || ''); setSvcPrice(String(svc.price)); setSvcDuration(String(svc.duration_minutes)); setServiceModal(true); };
+  const openNewService = () => { setEditingService(null); setSvcName(''); setSvcDesc(''); setSvcPrice(''); setSvcDuration('30'); setSvcErrors({}); setServiceModal(true); };
+  const openEditService = (svc: any) => { setEditingService(svc); setSvcName(svc.name); setSvcDesc(svc.description || ''); setSvcPrice(String(svc.price)); setSvcDuration(String(svc.duration_minutes)); setSvcErrors({}); setServiceModal(true); };
 
   const saveService = async () => {
-    if (!svcName.trim() || !svcPrice || !svcDuration) { setToast({ title: t('common.error'), message: t('barber.settings.serviceFieldsRequired'), ok: false }); return; }
+    // Mirrors the server's reasons (name/price/duration required, no negative
+    // price, at least 5 minutes) so the barber learns at the field, not from a
+    // refused request.
+    const errors: { name?: string; price?: string; duration?: string } = {};
+    if (!svcName.trim()) errors.name = t('barber.settings.serviceNameRequired');
+    if (!svcPrice) errors.price = t('barber.settings.priceRequired');
+    else if (!Number.isFinite(Number(svcPrice)) || Number(svcPrice) < 0) errors.price = t('barber.settings.priceInvalid');
+    if (!svcDuration) errors.duration = t('barber.settings.durationRequired');
+    else if (!Number.isFinite(Number(svcDuration)) || Number(svcDuration) < 5) errors.duration = t('errors.durationTooShort');
+    setSvcErrors(errors);
+    if (Object.keys(errors).length > 0) return;
     const attempt = async () => {
       setSavingService(true);
       const body = { name: svcName.trim(), description: svcDesc.trim(), price: parseFloat(svcPrice), duration_minutes: parseInt(svcDuration) };
@@ -338,7 +358,10 @@ export default function BarberSettingsPage() {
         () =>
           fetchWithRetry(
             editingService ? `${API_URL}/api/v1/services/${editingService.id}` : `${API_URL}/api/v1/services`,
-            { method: editingService ? 'PUT' : 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify(body) }
+            { method: editingService ? 'PUT' : 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify(body) },
+            // Updating an existing service (PUT) is safe to replay; creating a
+            // new one (POST) is not — a retry there can insert it twice.
+            { retryNonIdempotent: !!editingService }
           ),
         { silentSuccess: true, retry: () => attempt() }
       );
@@ -355,18 +378,30 @@ export default function BarberSettingsPage() {
     await attempt();
   };
 
-  const deleteService = async (svc: any) => {
-    if (!confirm(t('barber.settings.deleteServiceConfirm', { name: svc.name }))) return;
+  const deleteService = (svc: any) => setConfirmService(svc);
+
+  const doDeleteService = async () => {
+    const svc = confirmService;
+    if (!svc) return;
+    setConfirmService(null);
 
     const attempt = async () => {
+      setDeletingServiceId(svc.id);
       const { ok } = await writeRequest(
         'write.act.deleteService',
         () =>
-          fetchWithRetry(`${API_URL}/api/v1/services/${svc.id}`, { method: 'DELETE', headers: { Authorization: `Bearer ${token}` } }),
+          // DELETE is idempotent: a replay either deletes again (no-op) or
+          // answers 404 for a service that is already gone.
+          fetchWithRetry(
+            `${API_URL}/api/v1/services/${svc.id}`,
+            { method: 'DELETE', headers: { Authorization: `Bearer ${token}` } },
+            { retryNonIdempotent: true }
+          ),
         { silentSuccess: true, retry: () => attempt() }
       );
 
       // A failed delete used to vanish into the console entirely.
+      setDeletingServiceId(null);
       if (!ok) return;
 
       setServices((prev) => prev.filter((s) => s.id !== svc.id));
@@ -517,7 +552,7 @@ export default function BarberSettingsPage() {
                   <p className="text-xs truncate" style={{ color: T.textMuted }}>{svc.description || t('barber.settings.noDescription')}</p>
                 </div>
                 <div className={`flex items-center gap-2 sm:gap-3 shrink-0 ${isRTL ? 'flex-row-reverse' : ''}`}>
-                  <span className="text-sm font-bold" style={{ color: T.accentLight }}>{svc.price}€</span>
+                  <span className="text-sm font-bold" style={{ color: T.accentLight }}>{formatMoney(svc.price, locale)}</span>
                   <span className="text-xs flex items-center gap-1" style={{ color: T.textMuted }}>
                     <IconClock width={12} height={12} />{svc.duration_minutes}min
                   </span>
@@ -527,11 +562,15 @@ export default function BarberSettingsPage() {
                   >
                     <IconPencil width={14} height={14} />
                   </button>
-                  <button onClick={() => deleteService(svc)} className="p-1.5 rounded-lg transition-colors" style={{ color: T.textMuted }}
+                  <button onClick={() => deleteService(svc)} disabled={deletingServiceId === svc.id} className="p-1.5 rounded-lg transition-colors disabled:opacity-60" style={{ color: T.textMuted }}
                     onMouseEnter={(e) => { e.currentTarget.style.color = T.red; e.currentTarget.style.background = T.redSubtle; }}
                     onMouseLeave={(e) => { e.currentTarget.style.color = T.textMuted; e.currentTarget.style.background = 'transparent'; }}
                   >
-                    <IconTrash width={14} height={14} />
+                    {deletingServiceId === svc.id ? (
+                      <span className="block w-3.5 h-3.5 rounded-full animate-spin" style={{ border: `2px solid ${T.textMuted}55`, borderTopColor: T.red }} />
+                    ) : (
+                      <IconTrash width={14} height={14} />
+                    )}
                   </button>
                 </div>
               </div>
@@ -646,7 +685,7 @@ export default function BarberSettingsPage() {
             </div>
 
             <div className="space-y-3">
-              <Input label={t('barber.settings.serviceName')} value={svcName} onChange={(e) => setSvcName(e.target.value)} placeholder={t('barber.settings.serviceNamePh')} t={T} />
+              <Input label={t('barber.settings.serviceName')} value={svcName} onChange={(e) => { setSvcName(e.target.value); if (svcErrors.name) setSvcErrors((p) => ({ ...p, name: undefined })); }} placeholder={t('barber.settings.serviceNamePh')} t={T} error={svcErrors.name} />
               <div>
                 <label className="block text-[11px] font-semibold uppercase tracking-wider mb-1.5" style={{ color: T.textMuted }}>{t('barber.settings.description')}</label>
                 <textarea
@@ -658,8 +697,8 @@ export default function BarberSettingsPage() {
                 />
               </div>
               <div className="grid grid-cols-2 gap-3">
-                <Input label={t('barber.settings.price')} value={svcPrice} onChange={(e) => setSvcPrice(e.target.value)} type="number" placeholder="25" t={T} />
-                <Input label={t('barber.settings.duration')} value={svcDuration} onChange={(e) => setSvcDuration(e.target.value)} type="number" placeholder="30" t={T} />
+                <Input label={t('barber.settings.price')} value={svcPrice} onChange={(e) => { setSvcPrice(e.target.value); if (svcErrors.price) setSvcErrors((p) => ({ ...p, price: undefined })); }} type="number" placeholder="25" t={T} error={svcErrors.price} />
+                <Input label={t('barber.settings.duration')} value={svcDuration} onChange={(e) => { setSvcDuration(e.target.value); if (svcErrors.duration) setSvcErrors((p) => ({ ...p, duration: undefined })); }} type="number" placeholder="30" t={T} error={svcErrors.duration} />
               </div>
             </div>
 
@@ -674,6 +713,17 @@ export default function BarberSettingsPage() {
           </div>
         </div>
       )}
+
+      {/* Service delete confirmation — the question window.confirm() used to ask. */}
+      <ConfirmDialog
+        open={!!confirmService}
+        danger
+        title={t('common.delete')}
+        message={confirmService ? t('barber.settings.deleteServiceConfirm', { name: confirmService.name }) : ''}
+        busy={deletingServiceId !== null}
+        onCancel={() => setConfirmService(null)}
+        onConfirm={doDeleteService}
+      />
 
       {/* ═══════════ Toast ═══════════ */}
       {toast && (

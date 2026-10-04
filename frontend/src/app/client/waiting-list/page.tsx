@@ -21,6 +21,7 @@ import {
 } from '@/components/icons';
 import { localTodayStr } from '@/lib/dates';
 import { fetchWithRetry } from '@/lib/fetchWithRetry';
+import ConfirmDialog from '@/components/ConfirmDialog';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000';
 
@@ -42,6 +43,8 @@ export default function ClientWaitingListPage() {
   const [joining, setJoining] = useState(false);
 
   const [actingId, setActingId] = useState<string | null>(null);
+  // The entry awaiting confirmation before leaving the waiting list.
+  const [leaveTarget, setLeaveTarget] = useState<any | null>(null);
   const [toast, setToast] = useState<{ title: string; message: string; ok?: boolean } | null>(null);
 
   const authHeaders = () => {
@@ -206,8 +209,12 @@ export default function ClientWaitingListPage() {
     }
   };
 
-  const leaveList = async (entry: any) => {
-    if (!confirm(t('client.waitingList.leave'))) return;
+  // The in-app replacement for window.confirm() on leaving the list.
+  const leaveList = (entry: any) => setLeaveTarget(entry);
+
+  const doLeaveList = async () => {
+    const entry = leaveTarget;
+    if (!entry) return;
     setActingId(entry.id);
     try {
       const res = await fetch(`${API_URL}/api/v1/waiting-list/leave`, {
@@ -227,6 +234,7 @@ export default function ClientWaitingListPage() {
       setToast({ title: t('common.error'), message: t('client.waitingList.leaveError'), ok: false });
     } finally {
       setActingId(null);
+      setLeaveTarget(null);
     }
   };
 
@@ -395,8 +403,11 @@ export default function ClientWaitingListPage() {
                     <button
                       onClick={() => leaveList(entry)}
                       disabled={actingId === entry.id}
-                      className="text-red-400 hover:text-red-600 text-xs font-medium transition-colors px-2 py-1.5 rounded-lg hover:bg-red-50 shrink-0"
+                      className="text-red-400 hover:text-red-600 text-xs font-medium transition-colors px-2 py-1.5 rounded-lg hover:bg-red-50 shrink-0 inline-flex items-center gap-1.5 disabled:opacity-60"
                     >
+                      {actingId === entry.id && (
+                        <span className="w-3 h-3 border-2 border-red-200 border-t-red-500 rounded-full animate-spin" />
+                      )}
                       {t('client.waitingList.leave')}
                     </button>
                   )}
@@ -474,6 +485,17 @@ export default function ClientWaitingListPage() {
           <IconArrowRight width={15} height={15} />
         </button>
       </div>
+
+      {/* Leave confirmation — the question window.confirm() used to ask. */}
+      <ConfirmDialog
+        open={!!leaveTarget}
+        danger
+        title={t('client.waitingList.leave')}
+        message={t('client.waitingList.leaveConfirm')}
+        busy={actingId !== null}
+        onConfirm={doLeaveList}
+        onCancel={() => setLeaveTarget(null)}
+      />
 
       {/* Toast */}
       {toast && (

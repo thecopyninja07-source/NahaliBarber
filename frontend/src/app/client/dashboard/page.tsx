@@ -21,6 +21,7 @@ import {
   IconUsers,
 } from '@/components/icons';
 import { localTodayStr } from '@/lib/dates';
+import { formatMoney } from '@/lib/money';
 import BookingModal from '@/components/BookingModal';
 import ProposalNotice, { isLiveProposal, useProposalClock } from '@/components/RescheduleProposal';
 
@@ -111,7 +112,7 @@ const BarberCard = ({ barber, onPress }: any) => {
 // UPCOMING APPOINTMENT CARD
 // ============================================
 const UpcomingAppointment = ({ appointment, onConfirm, onAnswerProposal, answering, proposalNow }: any) => {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
 
   const getStatusLabel = (status: string) => {
     const labels: Record<string, string> = {
@@ -169,6 +170,11 @@ const UpcomingAppointment = ({ appointment, onConfirm, onAnswerProposal, answeri
               {appointment.barber_name}
             </p>
             <p className="text-sm text-gray-500 mt-0.5">{appointment.date}</p>
+            {appointment.service_price != null && (
+              <p className="text-base font-semibold text-gold-400 mt-1.5">
+                {formatMoney(appointment.service_price, locale)}
+              </p>
+            )}
           </div>
         </div>
 
@@ -300,7 +306,7 @@ const IconClockMini = () => (
 // MAIN DASHBOARD
 // ============================================
 export default function ClientDashboardPage() {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const router = useRouter();
   const [loading, setLoading] = useState(true);
   const [barbers, setBarbers] = useState<any[]>([]);
@@ -419,7 +425,13 @@ export default function ClientDashboardPage() {
   const handleBookingConfirm = (service: any, date: string, time: string, notes: string, barber: any) => {
     setAlertData({
       title: t('client.bookingConfirmed'),
-      message: t('client.bookingConfirmedMsg', { date, time, service: service.name, barber: barber?.name || 'Barber' }),
+      message: t('client.bookingConfirmedMsg', {
+        date,
+        time,
+        service: service.name,
+        barber: barber?.name || 'Barber',
+        price: formatMoney(service.price, locale),
+      }),
     });
     setBookingVisible(false);
     fetchData();

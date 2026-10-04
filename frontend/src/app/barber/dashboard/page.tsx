@@ -21,6 +21,7 @@ import {
 } from 'recharts';
 import { useRouter } from 'next/navigation';
 import { useI18n } from '@/lib/i18n';
+import { formatMoney, formatAmount, currencySymbol } from '@/lib/money';
 import { useTheme } from '@/lib/theme';
 import { useRealtime } from '@/lib/useRealtime';
 import {
@@ -275,7 +276,7 @@ const ProgressRing = ({ pct, size = 110, stroke = 10 }: { pct: number; size?: nu
 // PROGRESS CARD (Ring left, compact stats right/bottom)
 // ============================================
 const ProgressCard = ({ completed, total, revenue, availableSlots }: any) => {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const { resolvedTheme } = useTheme();
   const T = resolvedTheme === 'dark' ? dark : light;
   // The rate the subtitle promises: completed over today's bookings. It used
@@ -308,7 +309,7 @@ const ProgressCard = ({ completed, total, revenue, availableSlots }: any) => {
             {[
               { val: total, label: t('barber.total'), color: 'text-gray-800 dark:text-gray-100' },
               { val: completed, label: t('barber.completed'), color: 'text-emerald-600 dark:text-emerald-400' },
-              { val: `${revenue}€`, label: t('barber.revenue'), color: 'text-emerald-500 dark:text-emerald-300' },
+              { val: formatMoney(revenue, locale), label: t('barber.revenue'), color: 'text-emerald-500 dark:text-emerald-300' },
             ].map((s, i) => (
               <div key={i} className="rounded-xl py-2 px-1 text-center bg-emerald-100/60 dark:bg-emerald-500/[0.06]">
                 <p className={`text-sm sm:text-lg font-bold leading-none ${s.color}`}>{s.val}</p>
@@ -476,7 +477,7 @@ const ReviewDetailsModal = ({ visible, onClose, reviews, loading }: any) => {
 //   • the peak day was a colour, and the colour was one of five, so "best"
 //     was not distinguishable at a glance.
 const RevenueChart = ({ data, totalRevenue, labels, title, subtitle, timeRange, setTimeRange, chartType }: any) => {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const { resolvedTheme } = useTheme();
   const T = resolvedTheme === 'dark' ? dark : light;
   const viz = CHART_THEME[resolvedTheme === 'dark' ? 'dark' : 'light'];
@@ -509,7 +510,7 @@ const RevenueChart = ({ data, totalRevenue, labels, title, subtitle, timeRange, 
     return (
       <div className="rounded-xl px-3 py-2 shadow-lg" style={{ background: viz.tipBg, border: `1px solid ${viz.tipBorder}` }}>
         <p className="text-[10px] font-semibold uppercase tracking-wider" style={{ color: viz.tipMuted }}>{label}</p>
-        <p className="mt-0.5 text-sm font-bold tabular-nums" style={{ color: viz.tipText }}>{payload[0].value}€</p>
+        <p className="mt-0.5 text-sm font-bold tabular-nums" style={{ color: viz.tipText }}>{formatMoney(payload[0].value, locale)}</p>
       </div>
     );
   };
@@ -545,7 +546,7 @@ const RevenueChart = ({ data, totalRevenue, labels, title, subtitle, timeRange, 
               {t('barber.noRevenueData')}
             </span>
           ) : (
-            <p className="text-xl font-bold tabular-nums" style={{ color: T.accentLight }}>{totalRevenue}€</p>
+            <p className="text-xl font-bold tabular-nums" style={{ color: T.accentLight }}>{formatMoney(totalRevenue, locale)}</p>
           )}
         </div>
       </div>
@@ -562,7 +563,7 @@ const RevenueChart = ({ data, totalRevenue, labels, title, subtitle, timeRange, 
               </defs>
               <CartesianGrid strokeDasharray="4 4" vertical={false} stroke={viz.grid} />
               <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{ fontSize: 10, fill: viz.axis }} interval={4} dy={6} />
-              <YAxis axisLine={false} tickLine={false} tick={{ fontSize: 10, fill: viz.axis }} tickFormatter={(v) => `${v}€`} width={48} />
+              <YAxis axisLine={false} tickLine={false} tick={{ fontSize: 10, fill: viz.axis }} tickFormatter={(v) => formatAmount(v)} width={48} />
               <Tooltip content={<ChartTooltip />} cursor={{ fill: viz.grid }} />
               {average > 0 && <ReferenceLine y={average} stroke={viz.accent} strokeDasharray="4 4" strokeOpacity={0.45} />}
               <Bar dataKey="value" radius={[4, 4, 0, 0]} maxBarSize={18}>
@@ -581,7 +582,7 @@ const RevenueChart = ({ data, totalRevenue, labels, title, subtitle, timeRange, 
               </defs>
               <CartesianGrid strokeDasharray="4 4" vertical={false} stroke={viz.grid} />
               <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{ fontSize: 10, fill: viz.axis }} dy={6} />
-              <YAxis axisLine={false} tickLine={false} tick={{ fontSize: 10, fill: viz.axis }} tickFormatter={(v) => `${v}€`} width={48} />
+              <YAxis axisLine={false} tickLine={false} tick={{ fontSize: 10, fill: viz.axis }} tickFormatter={(v) => formatAmount(v)} width={48} />
               <Tooltip content={<ChartTooltip />} cursor={{ stroke: viz.grid, strokeWidth: 1 }} />
               {average > 0 && <ReferenceLine y={average} stroke={viz.accent} strokeDasharray="4 4" strokeOpacity={0.45} />}
               <Area
@@ -604,11 +605,11 @@ const RevenueChart = ({ data, totalRevenue, labels, title, subtitle, timeRange, 
           best day. The old legend of five colours said nothing. */}
       <div className="flex flex-wrap items-center justify-between gap-2 mt-3 pt-3" style={{ borderTop: `1px solid ${T.cardBorder}` }}>
         <span className="text-[10px] font-medium" style={{ color: T.textMuted }}>
-          {t('barber.heatmap.avg')}: <span className="font-bold tabular-nums" style={{ color: T.accentLight }}>{average}€</span>
+          {t('barber.heatmap.avg')}: <span className="font-bold tabular-nums" style={{ color: T.accentLight }}>{formatMoney(average, locale)}</span>
         </span>
         {peak && (
           <span className="text-[10px] font-medium" style={{ color: T.textMuted }}>
-            {t('barber.heatmap.bestDay')}: <span className="font-bold" style={{ color: T.accentLight }}>{peak.name} · {peak.value}€</span>
+            {t('barber.heatmap.bestDay')}: <span className="font-bold" style={{ color: T.accentLight }}>{peak.name} · {formatMoney(peak.value, locale)}</span>
           </span>
         )}
       </div>
@@ -2003,7 +2004,7 @@ const DayTimeline = ({ shape, waiting, weeklyHours, nowMinutes, isMobile, isDark
 // APPOINTMENT DETAILS MODAL
 // ============================================
 const AppointmentDetailsModal = ({
-  appointment, onClose, onComplete, onCancel, onReschedule, onWithdraw, t,
+  appointment, onClose, onComplete, onCancel, onReschedule, onWithdraw, t, locale,
 }: {
   appointment: any;
   onClose: () => void;
@@ -2012,6 +2013,7 @@ const AppointmentDetailsModal = ({
   onReschedule: (appt: any, date: string, time: string) => void;
   onWithdraw: (appt: any) => void;
   t: any;
+  locale: string;
 }) => {
   const { resolvedTheme } = useTheme();
   const T = resolvedTheme === 'dark' ? dark : light;
@@ -2071,7 +2073,7 @@ const AppointmentDetailsModal = ({
     { icon: <IconScissors width={16} height={16} />, label: t('barber.dashboard.service'), value: appointment.service_name },
     { icon: <IconCalendar width={16} height={16} />, label: t('barber.dashboard.date'), value: appointment.date },
     { icon: <IconClock width={16} height={16} />, label: t('barber.dashboard.time'), value: appointment.time },
-    { icon: <IconWallet width={16} height={16} />, label: t('barber.dashboard.price'), value: `${Number(appointment.service_price) || 0}€` },
+    { icon: <IconWallet width={16} height={16} />, label: t('barber.dashboard.price'), value: formatMoney(appointment.service_price, locale) },
   ];
 
   const handleComplete = async () => {
@@ -2175,7 +2177,7 @@ const AppointmentDetailsModal = ({
             </div>
             <div>
               <p className="text-[10px] uppercase tracking-wider font-medium" style={{ color: T.textMuted }}>{t('barber.dashboard.phone')}</p>
-              <p className="text-sm font-semibold" style={{ color: T.text }}>{appointment.client_phone}</p>
+              <p className="ltr-run text-sm font-semibold" style={{ color: T.text }}>{appointment.client_phone}</p>
             </div>
           </div>
         )}
@@ -2547,7 +2549,7 @@ const SwipeableCard = ({
 // ============================================
 export default function BarberDashboardPage() {
   const router = useRouter();
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const { resolvedTheme } = useTheme();
   const T = resolvedTheme === 'dark' ? dark : light;
   const [loading, setLoading] = useState(true);
@@ -3190,18 +3192,33 @@ export default function BarberDashboardPage() {
                         <p className="text-[11px] mt-px truncate" style={{ color: T.textMuted }}>
                           {appt.service_name}
                         </p>
-                      </div>
-
-                      {/* ── Price ── */}
-                      <div className="flex-shrink-0">
+                      </div>                      {/* ── Price ── */}
+                      <div className="flex-shrink-0 flex flex-col items-end gap-1">
                         <span
                           className="text-base font-bold tabular-nums"
                           style={{
                             color: isDone || isCancelled ? T.textMuted : T.text,
                             letterSpacing: '-0.02em',
-                          }}>
-                          {Number(appt.service_price) || 0}<span className="text-xs font-medium">€</span>
+                          }}
+                        >
+                          {formatAmount(appt.service_price)}<span className="text-xs font-medium"> {currencySymbol(locale)}</span>
                         </span>
+                        {/* Non-active rows keep the muted colours, but a covered
+                            word is still needed for why: the swipe actions are
+                            disabled here, so without a label a cancelled
+                            booking reads as an ordinary one. */}
+                        {isCancelled && (
+                          <span
+                            className="text-[9px] font-bold uppercase tracking-wide px-1.5 py-0.5 rounded-full"
+                            style={{
+                              color: appt.status === 'no_show' ? T.red : T.textSecondary,
+                              background: appt.status === 'no_show' ? 'rgba(239,68,68,0.10)' : T.surfaceAlt,
+                              border: `1px solid ${appt.status === 'no_show' ? 'rgba(239,68,68,0.25)' : T.cardBorder}`,
+                            }}
+                          >
+                            {t(appt.status === 'no_show' ? 'status.no_show' : 'status.cancelled')}
+                          </span>
+                        )}
                       </div>
                     </div>
                     </SwipeableCard>
@@ -3234,6 +3251,7 @@ export default function BarberDashboardPage() {
         onReschedule={handleRescheduleAppointment}
         onWithdraw={handleWithdrawProposal}
         t={t}
+        locale={locale}
       />
     </div>
   );

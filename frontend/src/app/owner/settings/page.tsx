@@ -9,6 +9,7 @@ import { useI18n } from '@/lib/i18n';
 import { getRewardName, getRewardDescription } from '@/lib/rewards';
 import { BRAND } from '@/lib/brand';
 import AvatarUpload from '@/components/AvatarUpload';
+import ConfirmDialog from '@/components/ConfirmDialog';
 import { fetchWithRetry } from '@/lib/fetchWithRetry';
 import { writeRequest } from '@/lib/writeFeedback';
 import {
@@ -420,6 +421,8 @@ const LoyaltyRewardModal = ({ visible, onClose, onSave, onDelete, reward, isEdit
   // Field validation used to be blocking browser alerts; an inline message
   // keeps the entered reward on screen and stays translated.
   const [formError, setFormError] = useState('');
+  // window.confirm() replacement for deleting this reward.
+  const [confirmDelete, setConfirmDelete] = useState(false);
 
   useEffect(() => {
     setFormError('');
@@ -534,11 +537,21 @@ const LoyaltyRewardModal = ({ visible, onClose, onSave, onDelete, reward, isEdit
           </p>
         )}
 
+        <ConfirmDialog
+          open={confirmDelete}
+          danger
+          title={t('owner.settings.delete')}
+          message={t('owner.settings.deleteRewardConfirm')}
+          busy={loading}
+          onCancel={() => setConfirmDelete(false)}
+          onConfirm={() => onDelete(reward.id)}
+        />
+
         <div className="flex gap-3 mt-4 sm:mt-6">
           {isEditing && (
-            <button onClick={() => onDelete(reward.id)} className="btn-danger flex-1 !py-2 sm:!py-2.5 !text-sm">
+            <button onClick={() => setConfirmDelete(true)} disabled={loading} className="btn-danger flex-1 !py-2 sm:!py-2.5 !text-sm disabled:opacity-60">
               <IconTrash width={12} height={12} className="sm:w-[14px] sm:h-[14px]" />
-              {t('owner.settings.delete')}
+              {loading ? t('common.saving') : t('owner.settings.delete')}
             </button>
           )}
           <button onClick={onClose} className="btn-secondary flex-1 !py-2 sm:!py-2.5 !text-sm">{t('common.cancel')}</button>
@@ -977,10 +990,12 @@ export default function OwnerSettingsPage() {
     await attempt();
   };
 
+  // The confirmation is in the reward modal (see LoyaltyRewardModal); this is
+  // the write it runs.
   const handleDeleteReward = async (id: string) => {
-    if (!confirm(t('owner.settings.deleteRewardConfirm'))) return;
     const token = localStorage.getItem('token');
     const attempt = async () => {
+      setRewardLoading(true);
       const { ok } = await writeRequest(
         'write.act.deleteReward',
         () =>
@@ -990,6 +1005,7 @@ export default function OwnerSettingsPage() {
           }),
         { retry: () => attempt() }
       );
+      setRewardLoading(false);
 
       // This used to ignore the response entirely and announce success even
       // when the server had stored nothing — the reward stayed in the database

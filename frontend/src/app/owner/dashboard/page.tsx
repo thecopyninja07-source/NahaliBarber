@@ -16,6 +16,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import { useI18n } from '@/lib/i18n';
+import { formatMoney, formatAmount, currencySymbol } from '@/lib/money';
 import { useRealtime } from '@/lib/useRealtime';
 import { useTheme } from '@/lib/theme';
 import { fetchWithRetry } from '@/lib/fetchWithRetry';
@@ -136,7 +137,7 @@ const MetricCell = ({ icon, value, unit, label, context, accent, ratio }: any) =
 // names like "sept." or "سبتمبر" on the same axis.
 
 const RevenueChart = ({ data, labels, timeRange, viz }: any) => {
-  const { t, dateLocale } = useI18n();
+  const { t, dateLocale, locale } = useI18n();
 
   const chartData = (data || []).map((value: number, index: number) => {
     const raw = labels[index] || '';
@@ -162,7 +163,7 @@ const RevenueChart = ({ data, labels, timeRange, viz }: any) => {
           {label}
         </p>
         <p className="mt-0.5 text-sm font-bold tabular-nums" style={{ color: viz.tipText }}>
-          {payload[0].value}€
+          {formatMoney(payload[0].value, locale)}
         </p>
       </div>
     );
@@ -208,7 +209,7 @@ const RevenueChart = ({ data, labels, timeRange, viz }: any) => {
             axisLine={false}
             tickLine={false}
             tick={{ fontSize: 11, fill: viz.axis }}
-            tickFormatter={(v) => `${v}€`}
+            tickFormatter={(v) => formatAmount(v)}
             width={52}
           />
           <Tooltip content={<ChartTooltip />} cursor={{ stroke: viz.grid, strokeWidth: 1 }} />
@@ -240,7 +241,7 @@ const RevenueChart = ({ data, labels, timeRange, viz }: any) => {
 // BARBER PERFORMANCE CARD
 // ============================================
 const BarberCard = ({ barber, index = 0 }: any) => {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const [imageError, setImageError] = useState(false);
 
   const appointments = barber.appointments || 0;
@@ -267,7 +268,7 @@ const BarberCard = ({ barber, index = 0 }: any) => {
   const stats = [
     { label: t('owner.appointments'), value: String(appointments) },
     { label: t('owner.done'), value: String(completed) },
-    { label: t('owner.revenue'), value: `${barber.revenue || 0}€` },
+    { label: t('owner.revenue'), value: formatMoney(barber.revenue, locale) },
   ];
 
   return (
@@ -449,6 +450,7 @@ const ActivityRow = ({ activity }: any) => {
 // TOP SERVICE ROW
 // ============================================
 const TopServiceRow = ({ service, index, total }: any) => {
+  const { locale } = useI18n();
   const pct = total > 0 ? (service.count / total) * 100 : 0;
 
   return (
@@ -473,7 +475,7 @@ const TopServiceRow = ({ service, index, total }: any) => {
         </div>
       </div>
       <span className="w-16 shrink-0 text-end text-[11px] font-medium tabular-nums text-[var(--text-muted)]">
-        {service.revenue || 0}€
+        {formatMoney(service.revenue, locale)}
       </span>
     </div>
   );
@@ -483,7 +485,7 @@ const TopServiceRow = ({ service, index, total }: any) => {
 // MAIN DASHBOARD
 // ============================================
 export default function OwnerDashboardPage() {
-  const { t, dateLocale } = useI18n();
+  const { t, dateLocale, locale } = useI18n();
   const router = useRouter();
   const { resolvedTheme } = useTheme();
   const [loading, setLoading] = useState(true);
@@ -604,7 +606,7 @@ export default function OwnerDashboardPage() {
     {
       icon: IconWallet,
       value: (stats.revenue?.total || 0).toLocaleString(dateLocale, { maximumFractionDigits: 0 }),
-      unit: '€',
+      unit: currencySymbol(locale),
       label: t('owner.revenue'),
       context: kpiLabel,
       accent: ACCENT.blue,
@@ -747,7 +749,7 @@ export default function OwnerDashboardPage() {
                     {t('owner.totalRevenue')}
                   </p>
                   <p className="mt-0.5 text-xl font-bold leading-none tabular-nums text-[var(--text-strong)]">
-                    {stats.revenue?.total || 0}€
+                    {formatMoney(stats.revenue?.total, locale)}
                   </p>
                 </div>
                 <div className="hidden sm:block">
@@ -755,7 +757,7 @@ export default function OwnerDashboardPage() {
                     {t('owner.more')}
                   </p>
                   <p className="mt-0.5 text-xl font-bold leading-none tabular-nums" style={{ color: ACCENT.blue }}>
-                    {chartPeak}€
+                    {formatMoney(chartPeak, locale)}
                   </p>
                 </div>
               </div>
@@ -774,7 +776,7 @@ export default function OwnerDashboardPage() {
               <span className="font-semibold tabular-nums text-[var(--text-body)]">{chartData.length}</span>
             </span>
             <span className="text-[11px] text-[var(--text-muted)]">
-              Ø <span className="font-semibold tabular-nums text-[var(--text-body)]">{chartAvg}€</span>
+              Ø <span className="font-semibold tabular-nums text-[var(--text-body)]">{formatMoney(chartAvg, locale)}</span>
             </span>
           </div>
         </section>

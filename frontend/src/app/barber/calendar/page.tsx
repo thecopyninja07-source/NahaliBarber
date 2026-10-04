@@ -37,6 +37,23 @@ const STATUS_ACTION: Record<string, string> = {
   no_show: 'write.act.noShow',
 };
 
+// The server refuses a completion or a no-show before the appointment's own
+// start (src/utils/appointmentTiming.js) with one of two sentences that both
+// say "has not started yet". Matched by wording, not by status code: the guard
+// shares its responses with other refusals that each deserve their own reason.
+const isNotStartedRefusal = (data: any): boolean =>
+  typeof data?.error === 'string' && data.error.includes('has not started yet');
+
+// A disabled button does not say anything is happening; this does. Both tones
+// cover every button that carries it (white text on colour, or on grey).
+const BtnSpinner = ({ dark = false }: { dark?: boolean }) => (
+  <span
+    className={`w-3 h-3 sm:w-3.5 sm:h-3.5 rounded-full border-2 animate-spin shrink-0 ${
+      dark ? 'border-gray-300 border-t-gray-600' : 'border-white/40 border-t-white'
+    }`}
+  />
+);
+
 // ============================================
 // UTILITY FUNCTIONS
 // ============================================
@@ -291,6 +308,13 @@ function BarberCalendarContent() {
   const [appointments, setAppointments] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [actingId, setActingId] = useState<string | null>(null);
+  // The appointment the barber asked to mark as a no-show, held while the
+  // in-app confirmation below is open. This replaced window.confirm(): the
+  // native dialog suspends the renderer's main thread while it waits for an
+  // answer, and when the browser suppresses it (automation, embedded webviews,
+  // some mobile/PWA shells) the tap sent no request and the page looked dead.
+  // Asking first is still the rule — only the mechanism changed.
+  const [noShowTarget, setNoShowTarget] = useState<any | null>(null);
   const [timeOffs, setTimeOffs] = useState<any[]>([]);
   const [timeOffDate, setTimeOffDate] = useState(toDateStr(new Date()));
   const [timeOffReason, setTimeOffReason] = useState('');
@@ -576,17 +600,11 @@ function BarberCalendarContent() {
     { pollMs: 60000 } // 60s silent fallback only if the stream drops
   );
 
-  // Default the walk-in time to the next half-hour slot
-  const getDefaultWalkInTime = () => {
-    const d = new Date();
-    d.setMinutes(Math.ceil(d.getMinutes() / 30) * 30, 0, 0);
-    const h = String(d.getHours()).padStart(2, '0');
-    const m = String(d.getMinutes()).padStart(2, '0');
-    return `${h}:${m}`;
-  };
-
+  // The walk-in time is never guessed from the host clock. Rounding "now" to
+  // the next half hour could land outside the shop's own hours — 07:00 before
+  // a 09:00 opening — a time the server then refused. It is filled from the
+  // barber's real availability as soon as the slots arrive (below).
   const openWalkInModal = () => {
-    setWalkInTime(getDefaultWalkInTime());
     setShowWalkIn(true);
   };
 
@@ -607,7 +625,19 @@ function BarberCalendarContent() {
         );
         const data = await res.json();
         if (data.success && data.data?.slots) {
-          setWalkInSlots(data.data.slots);
+          const slots = data.data.slots;
+          setWalkInSlots(slots);
+          // Default (and re-validate) the chosen time against the slots the
+          // server just confirmed. A still-bookable choice — a slot the barber
+          // tapped, or the gap they arrived with — survives; anything else
+          // moves to the first bookable slot, which is the opening time before
+          // the shift and the next free slot during it. When the day has
+          // nothing left the field stays empty rather than inventing a time.
+          setWalkInTime((prev) => {
+            const bookable = slots.filter((slot: any) => slot.available);
+            if (bookable.some((slot: any) => slot.time === prev)) return prev;
+            return bookable[0]?.time ?? '';
+          });
         }
       } catch (e) { console.error('Failed to fetch slots:', e); }
       finally { setWalkInSlotsLoading(false); }
@@ -699,7 +729,7 @@ function BarberCalendarContent() {
     // wasn't applied, and offer a retry that re-runs the whole thing.
     const attempt = async () => {
       setActingId(appointment.id);
-      const { ok } = await writeRequest(
+      const { ok, data } = await writeRequest(
         STATUS_ACTION[status] ?? 'write.act.updateStatus',
         () =>
           fetch(`${API_URL}/api/v1/appointments/${appointment.id}/status`, {
@@ -711,7 +741,23 @@ function BarberCalendarContent() {
         { silentSuccess: true, retry: () => attempt() }
       );
       setActingId(null);
-      if (!ok) return;
+      if (!ok) {
+        // Refused before the appointment's start: say which action was too
+        // early and at what hour, instead of leaving the barber with a generic
+        // failure. The server's guard itself is untouched.
+        if (isNotStartedRefusal(data)) {
+          const time = String(appointment.time).substring(0, 5);
+          setToast({
+            title: t('common.error'),
+            message:
+              status === 'completed'
+                ? t('barber.calendar.tooEarlyToComplete', { time })
+                : t('barber.calendar.tooEarlyToMark', { time }),
+            ok: false,
+          });
+        }
+        return;
+      }
 
       setToast({
         title: t('toast.updated'),
@@ -723,13 +769,21 @@ function BarberCalendarContent() {
     await attempt();
   };
 
-  const markNoShow = async (appointment: any) => {
+  const markNoShow = (appointment: any) => {
+    // Open the in-app confirmation; the write only fires once the barber
+    // accepts the penalty there.
+    setNoShowTarget(appointment);
+  };
+
+  const confirmNoShow = async () => {
+    const appointment = noShowTarget;
+    if (!appointment) return;
+    setNoShowTarget(null);
+
     const clientName = appointment.client_name || 'the client';
-    if (!confirm(t('barber.calendar.noShowConfirm', { client: clientName, service: appointment.service_name }))) return;
-    
     const attempt = async () => {
       setActingId(appointment.id);
-      const { ok } = await writeRequest(
+      const { ok, data } = await writeRequest(
         'write.act.noShow',
         () =>
           fetch(`${API_URL}/api/v1/appointments/${appointment.id}/no-show`, {
@@ -739,7 +793,20 @@ function BarberCalendarContent() {
         { silentSuccess: true, retry: () => attempt() }
       );
       setActingId(null);
-      if (!ok) return;
+      if (!ok) {
+        // The penalty cannot start before the appointment does; the barber is
+        // told exactly that, with the hour, rather than reading a vague error.
+        if (isNotStartedRefusal(data)) {
+          setToast({
+            title: t('common.error'),
+            message: t('barber.calendar.tooEarlyToMark', {
+              time: String(appointment.time).substring(0, 5),
+            }),
+            ok: false,
+          });
+        }
+        return;
+      }
 
       setToast({
         title: t('toast.noShowRecorded'),
@@ -1046,6 +1113,7 @@ function BarberCalendarContent() {
                           className="btn-success !px-2.5 sm:!px-4 !py-1.5 sm:!py-2 !text-[9px] sm:!text-xs"
                         >
                           <IconCheck width={11} height={11} className="sm:w-[14px] sm:h-[14px]" />
+                          {actingId === appt.id && <BtnSpinner />}
                           <span>{t('barber.calendar.yesHere')}</span>
                         </button>
                         <button
@@ -1054,6 +1122,7 @@ function BarberCalendarContent() {
                           className="btn-danger !px-2.5 sm:!px-4 !py-1.5 sm:!py-2 !text-[9px] sm:!text-xs"
                         >
                           <IconX width={11} height={11} className="sm:w-[14px] sm:h-[14px]" />
+                          {actingId === appt.id && <BtnSpinner />}
                           <span>{t('barber.calendar.noShow')}</span>
                         </button>
                       </div>
@@ -1139,6 +1208,7 @@ function BarberCalendarContent() {
                         className="inline-flex items-center justify-center gap-1 sm:gap-2 px-2.5 sm:px-4 py-1.5 sm:py-2 bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-[9px] sm:text-xs font-medium transition-colors shadow-[var(--shadow-gold)] disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer whitespace-nowrap"
                       >
                         <IconCheck width={11} height={11} className="sm:w-[14px] sm:h-[14px]" />
+                        {actingId === appt.id && <BtnSpinner />}
                         <span>{t('barber.calendar.confirm')}</span>
                       </button>
                     )}
@@ -1150,6 +1220,7 @@ function BarberCalendarContent() {
                         className="btn-success !px-2.5 sm:!px-4 !py-1.5 sm:!py-2 !text-[9px] sm:!text-xs"
                       >
                         <IconCheck width={11} height={11} className="sm:w-[14px] sm:h-[14px]" />
+                        {actingId === appt.id && <BtnSpinner />}
                         <span>{t('barber.calendar.complete')}</span>
                       </button>
                     )}
@@ -1162,6 +1233,7 @@ function BarberCalendarContent() {
                         className="btn-danger !px-2.5 sm:!px-4 !py-1.5 sm:!py-2 !text-[9px] sm:!text-xs"
                       >
                         <IconX width={11} height={11} className="sm:w-[14px] sm:h-[14px]" />
+                        {actingId === appt.id && <BtnSpinner />}
                         <span>{t('barber.calendar.markNoShow')}</span>
                       </button>
                     )}
@@ -1173,6 +1245,7 @@ function BarberCalendarContent() {
                         className="btn-secondary !px-2.5 sm:!px-4 !py-1.5 sm:!py-2 !text-[9px] sm:!text-xs"
                       >
                         <IconX width={11} height={11} className="sm:w-[14px] sm:h-[14px]" />
+                        {actingId === appt.id && <BtnSpinner dark />}
                         <span>{t('common.cancel')}</span>
                       </button>
                     )}
@@ -1506,7 +1579,55 @@ function BarberCalendarContent() {
                 disabled={submittingWalkIn || services.length === 0}
                 className="flex-1 py-2.5 bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-sm font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2 shadow-[var(--shadow-gold)]"
               >
+                {submittingWalkIn && <BtnSpinner />}
                 {submittingWalkIn ? t('common.saving') : t('barber.calendar.walkInBook')}
+              </button>
+            </div>
+          </div>
+        </>
+      )}
+
+      {/* No-show Confirmation — the question window.confirm() used to ask,
+          now rendered in-app so the page never blocks. */}
+      {noShowTarget && (
+        <>
+          <div
+            className="fixed inset-0 bg-black/30 backdrop-blur-sm z-[999] animate-fade-in"
+            onClick={() => setNoShowTarget(null)}
+          />
+          <div
+            className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 bg-white rounded-2xl shadow-2xl border border-gray-200 p-5 sm:p-6 w-[340px] sm:w-[400px] max-w-[calc(100vw-32px)] animate-pop z-[1000]"
+            role="alertdialog"
+            aria-modal="true"
+            aria-label={t('barber.calendar.noShow')}
+          >
+            <div className="flex items-start gap-3">
+              <span className="w-9 h-9 rounded-xl bg-red-100 text-red-600 flex items-center justify-center shrink-0">
+                <IconX width={16} height={16} />
+              </span>
+              <div className="min-w-0">
+                <h3 className="text-base font-bold text-gray-900">{t('barber.calendar.noShow')}</h3>
+                <p className="text-xs text-gray-500 mt-1 leading-relaxed whitespace-pre-line">
+                  {t('barber.calendar.noShowConfirm', {
+                    client: noShowTarget.client_name || 'the client',
+                    service: noShowTarget.service_name,
+                  })}
+                </p>
+              </div>
+            </div>
+            <div className="flex gap-2 mt-5">
+              <button
+                onClick={() => setNoShowTarget(null)}
+                className="flex-1 py-2.5 bg-gray-100 text-gray-600 rounded-xl text-sm font-medium hover:bg-gray-200 transition-colors"
+              >
+                {t('common.cancel')}
+              </button>
+              <button
+                onClick={confirmNoShow}
+                className="flex-1 py-2.5 bg-red-600 hover:bg-red-700 text-white rounded-xl text-sm font-medium transition-colors flex items-center justify-center gap-2"
+              >
+                <IconCheck width={14} height={14} />
+                {t('common.confirm')}
               </button>
             </div>
           </div>

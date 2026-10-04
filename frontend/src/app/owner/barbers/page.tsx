@@ -6,9 +6,11 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import { useI18n } from '@/lib/i18n';
+import { formatMoney } from '@/lib/money';
 import { useRealtime } from '@/lib/useRealtime';
 import { fetchWithRetry } from '@/lib/fetchWithRetry';
 import { writeRequest, reportWriteFailure } from '@/lib/writeFeedback';
+import { isValidEmail } from '@/lib/validation';
 import {
   IconPlus,
   IconStar,
@@ -170,7 +172,7 @@ const StatsBar = ({ stats }: { stats: Stats }) => {
 // BARBER CARD - Mobile Optimized
 // ============================================
 const BarberCard = ({ barber, onEdit, onToggleStatus, onRemove, onContact, onViewReviews }: any) => {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const [imageError, setImageError] = useState(false);
 
   const isActive = barber.status === 'active';
@@ -218,8 +220,8 @@ const BarberCard = ({ barber, onEdit, onToggleStatus, onRemove, onContact, onVie
                 {statusLabel}
               </span>
             </div>
-            <p className="text-xs sm:text-sm text-gray-500 mt-0.5 truncate">{barber.email}</p>
-            <p className="text-xs sm:text-sm text-gray-400 truncate">{barber.phone}</p>
+            <p className="ltr-run text-xs sm:text-sm text-gray-500 mt-0.5 truncate">{barber.email}</p>
+            <p className="ltr-run text-xs sm:text-sm text-gray-400 truncate">{barber.phone}</p>
           </div>
         </div>
         <div className="flex items-center gap-1 sm:gap-2 flex-shrink-0">
@@ -244,7 +246,7 @@ const BarberCard = ({ barber, onEdit, onToggleStatus, onRemove, onContact, onVie
           <p className="text-[7px] sm:text-[10px] text-gray-400 font-medium uppercase tracking-wider mt-0.5">{t('owner.done')}</p>
         </div>
         <div className="text-center">
-          <p className="text-base sm:text-xl font-bold text-amber-600">{barber.revenue || 0}€</p>
+          <p className="text-base sm:text-xl font-bold text-amber-600">{formatMoney(barber.revenue, locale)}</p>
           <p className="text-[7px] sm:text-[10px] text-gray-400 font-medium uppercase tracking-wider mt-0.5">{t('owner.revenue')}</p>
         </div>
       </div>
@@ -536,6 +538,12 @@ const BarberFormModal = ({ visible, onClose, onSave, editingBarber, loading }: a
       setFormError(t('owner.barbers.emailRequired'));
       return;
     }
+    // "john@gmail" is refused by the API's own rule; saying so here keeps the
+    // owner in the form instead of surfacing it as a generic save failure.
+    if (!isValidEmail(email)) {
+      setFormError(t('auth.invalidEmail'));
+      return;
+    }
     if (!phone.trim()) {
       setFormError(t('owner.barbers.phoneRequired'));
       return;
@@ -690,12 +698,15 @@ const ContactModal = ({ visible, barber, onClose }: any) => {
           </div>
           <p className="text-lg font-bold text-gray-900">{barber.name}</p>
           <div className="flex items-center justify-center gap-4 mt-2 text-sm text-gray-500">
+            {/* The VALUE is isolated, not the row — see the note in
+                owner/appointments: order inside the value is fixed, the icon
+                stays where the layout puts it. */}
             <span className="flex items-center gap-1.5">
               <IconPhone width={14} height={14} />
-              {barber.phone || t('owner.noPhone')}
+              <span className="ltr-run">{barber.phone || t('owner.noPhone')}</span>
             </span>
             <span>•</span>
-            <span>✉️ {barber.email || t('owner.noEmail')}</span>
+            <span>✉️ <span className="ltr-run">{barber.email || t('owner.noEmail')}</span></span>
           </div>
         </div>
 
@@ -886,7 +897,13 @@ export default function OwnerBarbersPage() {
         () =>
           fetch(`${API_URL}/api/v1/auth/register`, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: {
+              'Content-Type': 'application/json',
+              // Creating a barber is an owner action: the API refuses a
+              // `role: 'barber'` signup that does not carry the owner's
+              // session, so this call must present it.
+              'Authorization': `Bearer ${localStorage.getItem('token')}`,
+            },
             body: JSON.stringify({
               email: barberData.email,
               password: barberData.password,

@@ -7,6 +7,7 @@ import { useState, useRef, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { useI18n } from '@/lib/i18n';
 import { translateApiError } from '@/lib/translateError';
+import ConfirmDialog from '@/components/ConfirmDialog';
 
 interface AvatarUploadProps {
   currentAvatar?: string | null;
@@ -39,6 +40,7 @@ export default function AvatarUpload({
   const [showConfirm, setShowConfirm] = useState(false);
   const [confirmMessage, setConfirmMessage] = useState('');
   const [confirmAction, setConfirmAction] = useState<'upload' | 'delete' | null>(null);
+  const [confirmRemove, setConfirmRemove] = useState(false);
   
   const fileInputRef = useRef<HTMLInputElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -154,8 +156,6 @@ export default function AvatarUpload({
   };
 
   const handleDeleteAvatar = async () => {
-    if (!confirm(t('profile.removePhotoConfirm'))) return;
-
     setDeleting(true);
     setError(null);
 
@@ -194,6 +194,9 @@ export default function AvatarUpload({
       setError(t('profile.avatarDeleteFailed'));
     } finally {
       setDeleting(false);
+      // The dialog did its job either way — a failure is reported by the
+      // component's own error line, not by a permanently blocked overlay.
+      setConfirmRemove(false);
     }
   };
 
@@ -269,7 +272,10 @@ export default function AvatarUpload({
 
         {avatar && imageExists && (
           <button
-            onClick={handleDeleteAvatar}
+            onClick={() => {
+              setShowMenu(false);
+              setConfirmRemove(true);
+            }}
             disabled={deleting}
             className="w-full flex items-center gap-3 px-4 py-3 text-sm text-red-600 hover:bg-red-50 rounded-lg transition-colors disabled:opacity-50 border-t border-gray-100 mt-1 pt-2"
           >
@@ -387,6 +393,15 @@ export default function AvatarUpload({
       {/* Portals */}
       <MenuPortal />
       <ConfirmModal />
+      <ConfirmDialog
+        open={confirmRemove}
+        danger
+        title={t('profile.removePhoto')}
+        message={t('profile.removePhotoConfirm')}
+        busy={deleting}
+        onCancel={() => setConfirmRemove(false)}
+        onConfirm={handleDeleteAvatar}
+      />
     </>
   );
 }

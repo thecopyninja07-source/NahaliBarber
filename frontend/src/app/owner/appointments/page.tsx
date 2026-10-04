@@ -6,6 +6,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import { useI18n } from '@/lib/i18n';
+import { formatMoney } from '@/lib/money';
 import { useRealtime } from '@/lib/useRealtime';
 import {
   IconSearch,
@@ -135,7 +136,7 @@ const FilterChip = ({ label, count, active, onClick }: any) => (
 // APPOINTMENT CARD - Mobile Optimized with side by side layout
 // ============================================
 const AppointmentCard = ({ appointment, onStatusUpdate, onContact }: any) => {
-  const { t, dateLocale } = useI18n();
+  const { t, dateLocale, locale } = useI18n();
   const [clientImageError, setClientImageError] = useState(false);
   const [barberImageError, setBarberImageError] = useState(false);
 
@@ -268,7 +269,7 @@ const AppointmentCard = ({ appointment, onStatusUpdate, onContact }: any) => {
         {appointment.service_price && (
           <div className="flex items-center gap-1.5 text-[10px] sm:text-sm font-semibold text-amber-600">
             <IconWallet width={12} height={12} className="sm:w-[14px] sm:h-[14px]" />
-            <span>{appointment.service_price}€</span>
+            <span>{formatMoney(appointment.service_price, locale)}</span>
           </div>
         )}
         {appointment.notes && (
@@ -382,13 +383,16 @@ const ContactModal = ({
           </div>
           <p className="text-lg font-bold text-gray-900">{person.name}</p>
           <div className="flex items-center justify-center gap-4 mt-2 text-sm text-gray-500">
+            {/* The VALUE is isolated (ltr-run), not the row: a phone number or an
+                email inside an Arabic page must keep its own left-to-right order,
+                but the icon in front of it should stay where the layout puts it. */}
             <span className="flex items-center gap-1.5">
               <IconPhone width={14} height={14} />
-              {person.phone || t('owner.noPhone')}
+              <span className="ltr-run">{person.phone || t('owner.noPhone')}</span>
             </span>
             <span>•</span>
             <span className="flex items-center gap-1.5">
-              ✉️ {person.email || t('owner.noEmail')}
+              ✉️ <span className="ltr-run">{person.email || t('owner.noEmail')}</span>
             </span>
           </div>
         </div>

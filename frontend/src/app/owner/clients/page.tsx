@@ -6,6 +6,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { useI18n } from '@/lib/i18n';
+import { formatMoney } from '@/lib/money';
 import { useRealtime } from '@/lib/useRealtime';
 import { fetchWithRetry } from '@/lib/fetchWithRetry';
 import {
@@ -225,7 +226,7 @@ const ClientCard = ({ client, onPress }: { client: Client; onPress: (client: Cli
 // CLIENT DETAIL MODAL - Fixed with Translations
 // ============================================
 const ClientDetailModal = ({ visible, client, onClose }: { visible: boolean; client: Client | null; onClose: () => void }) => {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const [imageError, setImageError] = useState(false);
   const [activeTab, setActiveTab] = useState<'info' | 'activity'>('info');
   const [appointments, setAppointments] = useState<any[]>([]);
@@ -362,7 +363,7 @@ const ClientDetailModal = ({ visible, client, onClose }: { visible: boolean; cli
               <p className="text-[8px] sm:text-[10px] text-gray-400 font-medium uppercase tracking-wider mt-0.5 sm:mt-1">{t('client.points')}</p>
             </div>
             <div className="text-center bg-gray-50 rounded-2xl py-2 sm:py-4">
-              <p className="text-lg sm:text-2xl font-bold text-blue-600">{totalSpent}€</p>
+              <p className="text-lg sm:text-2xl font-bold text-blue-600">{formatMoney(totalSpent, locale)}</p>
               <p className="text-[8px] sm:text-[10px] text-gray-400 font-medium uppercase tracking-wider mt-0.5 sm:mt-1">{t('owner.spent')}</p>
             </div>
           </div>

@@ -246,7 +246,13 @@ export default function ClientMessagesPage() {
     }
   };
 
+  // One tap starts one conversation. The modal closes on the first tap, but a
+  // second tap can still land before the POST finishes and greet twice.
+  const chatStarts = useRef<Set<string>>(new Set());
+
   const startChat = async (barber: any) => {
+    if (chatStarts.current.has(barber.id)) return;
+    chatStarts.current.add(barber.id);
     setStartModal(false);
     setMobilePane('chat');
     try {
@@ -276,6 +282,8 @@ export default function ClientMessagesPage() {
       }
     } catch (error) {
       console.error('Error starting chat:', error);
+    } finally {
+      chatStarts.current.delete(barber.id);
     }
   };
 
@@ -561,7 +569,7 @@ export default function ClientMessagesPage() {
                       />
                       <div className="flex-1 min-w-0">
                         <p className="font-semibold text-gray-900 text-sm">{barber.name}</p>
-                        <p className="text-xs text-gray-400 truncate">{barber.phone || barber.email}</p>
+                        <p className="ltr-run text-xs text-gray-400 truncate">{barber.phone || barber.email}</p>
                       </div>
                       <span className="text-gold-600">
                         <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8" /></svg>

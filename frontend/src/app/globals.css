@@ -2702,6 +2702,25 @@ html.dark .btn-shine::after {
   background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.28), transparent);
 }
 
+/* ── Bidi isolation for values that are only written left-to-right ──
+   In an Arabic page the bidi algorithm reorders a leading "+": the shop's
+   number +21671000000 renders as "21671000000+", which is not a phone number
+   anybody recognises (and a WhatsApp link built from it looks broken too).
+   Emails are the same problem with the @ and dots in the wrong places.
+   `unicode-bidi: isolate` keeps the value in one LTR run without letting it
+   disturb the Arabic text around it, and `direction: ltr` fixes the order
+   INSIDE the run — isolation alone would leave it reversed.
+
+   tel:/mailto: links are matched by attribute so every footer, contact card
+   and profile row is covered at once; `.ltr-run` is for the places that show
+   the same values as plain text. */
+[dir='rtl'] a[href^='tel:'],
+[dir='rtl'] a[href^='mailto:'],
+[dir='rtl'] .ltr-run {
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+
 /* ── Input focus glow — the form's answer to the spotlight cards: the
    field you are in lights up, so the eye is always on the active one. */
 .input-glow {

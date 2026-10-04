@@ -13,6 +13,7 @@ import FlowField from "@/components/FlowField";
 import useSceneCamera from "@/components/useSceneCamera";
 import CursorGlow from "@/components/CursorGlow";
 import { useI18n } from "@/lib/i18n";
+import { formatMoney } from "@/lib/money";
 import { BRAND } from "@/lib/brand";
 import {
   IconScissors,
@@ -44,11 +45,15 @@ interface ShopSettings {
   timezone: string;
 }
 
+// Prices are amounts in Tunisian dinar and are rendered through formatMoney, so
+// the card cannot drift from the currency the booking flow uses. Amounts and
+// durations mirror the seeded services, so the landing page advertises what the
+// barber's menu actually offers.
 const services = [
-  { icon: IconScissors, titleKey: "home.svcHaircut", descKey: "home.svcHaircutDesc", price: "25€", duration: "45 min" },
-  { icon: IconSparkles, titleKey: "home.svcShave", descKey: "home.svcShaveDesc", price: "18€", duration: "30 min" },
-  { icon: IconAward, titleKey: "home.svcBeard", descKey: "home.svcBeardDesc", price: "15€", duration: "25 min" },
-  { icon: IconScissors, titleKey: "home.svcCombo", descKey: "home.svcComboDesc", price: "38€", duration: "70 min" },
+  { icon: IconScissors, titleKey: "home.svcHaircut", descKey: "home.svcHaircutDesc", price: 20, duration: "30 min" },
+  { icon: IconSparkles, titleKey: "home.svcShave", descKey: "home.svcShaveDesc", price: 15, duration: "20 min" },
+  { icon: IconAward, titleKey: "home.svcBeard", descKey: "home.svcBeardDesc", price: 12, duration: "20 min" },
+  { icon: IconScissors, titleKey: "home.svcCombo", descKey: "home.svcComboDesc", price: 30, duration: "40 min" },
 ];
 
 const features = [
@@ -861,7 +866,7 @@ export default function Home() {
                 <h3 className="mt-5 text-lg font-semibold text-gray-900">{t(s.titleKey)}</h3>
                 <p className="mt-2 text-sm text-gray-500 dark:text-gray-400 leading-relaxed flex-1">{t(s.descKey)}</p>
                 <div className="mt-5 flex items-center justify-between pt-4 border-t border-gray-100 dark:border-gray-200/30">
-                  <span className="text-xl font-bold text-gray-900 dark:text-gray-100">{s.price}</span>
+                  <span className="text-xl font-bold text-gray-900 dark:text-gray-100">{formatMoney(s.price, locale)}</span>
                   <span className="text-xs text-gray-400 dark:text-gray-500">{s.duration}</span>
                 </div>
               </div>

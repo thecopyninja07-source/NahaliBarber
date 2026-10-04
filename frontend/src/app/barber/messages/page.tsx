@@ -265,7 +265,13 @@ export default function BarberMessagesPage() {
     }
   };
 
+  // One tap starts one conversation. The modal closes on the first tap, but a
+  // second tap can still land before the POST finishes and greet twice.
+  const chatStarts = useRef<Set<string>>(new Set());
+
   const startChat = async (client: any) => {
+    if (chatStarts.current.has(client.id)) return;
+    chatStarts.current.add(client.id);
     try {
       setStartModal(false);
       setMobilePane('chat');
@@ -298,6 +304,8 @@ export default function BarberMessagesPage() {
       }
     } catch (error) {
       console.error('Error starting chat:', error);
+    } finally {
+      chatStarts.current.delete(client.id);
     }
   };
 
@@ -633,7 +641,7 @@ export default function BarberMessagesPage() {
                       />
                       <div className="flex-1 min-w-0">
                         <p className="font-semibold text-gray-900 text-sm">{client.name}</p>
-                        <p className="text-xs text-gray-400 truncate">{client.phone || client.email}</p>
+                        <p className="ltr-run text-xs text-gray-400 truncate">{client.phone || client.email}</p>
                       </div>
                       <span className="text-amber-600">
                         <IconSend width={14} height={14} />

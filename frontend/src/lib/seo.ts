@@ -14,7 +14,8 @@ export { BRAND as SHOP };
 const SEO_EXTRA = {
   latitude: 36.925,
   longitude: 10.0,
-  priceRange: "€€",
+  // Tunisian dinar — the shop's prices are in DT, not euros.
+  priceRange: "DT",
 };
 
 /**

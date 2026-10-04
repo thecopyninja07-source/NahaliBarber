@@ -10,6 +10,7 @@ import { translateApiError } from '@/lib/translateError';
 import { getRewardName, getRewardDescription } from '@/lib/rewards';
 import AvatarUpload from '@/components/AvatarUpload';
 import { fetchWithRetry } from '@/lib/fetchWithRetry';
+import ConfirmDialog from '@/components/ConfirmDialog';
 import {
   IconUser,
   IconLock,
@@ -59,6 +60,8 @@ export default function ClientProfilePage() {
   const [loyalty, setLoyalty] = useState<any>(null);
   const [rewards, setRewards] = useState<any[]>([]);
   const [redeemingId, setRedeemingId] = useState<string | null>(null);
+  // The reward awaiting confirmation before it is redeemed.
+  const [redeemTarget, setRedeemTarget] = useState<any | null>(null);
 
   // Credibility
   const [credibility, setCredibility] = useState<any>(null);
@@ -178,8 +181,13 @@ export default function ClientProfilePage() {
     }
   };
 
-  const redeemReward = async (reward: any) => {
-    if (!confirm(t('client.profile.redeemConfirm', { name: reward.name, points: reward.points_required }))) return;
+  // The in-app replacement for window.confirm() on redeeming a reward.
+  const redeemReward = (reward: any) => setRedeemTarget(reward);
+
+  const doRedeemReward = async () => {
+    const reward = redeemTarget;
+    if (!reward) return;
+
     setRedeemingId(reward.id);
     try {
       const res = await fetch(`${API_URL}/api/v1/loyalty/redeem`, {
@@ -202,6 +210,7 @@ export default function ClientProfilePage() {
       setToast({ title: t('common.error'), message: t('client.profile.redeemFailed'), ok: false });
     } finally {
       setRedeemingId(null);
+      setRedeemTarget(null);
     }
   };
 
@@ -453,6 +462,16 @@ export default function ClientProfilePage() {
           {savingPassword ? t('common.saving') : t('barber.settings.updatePassword')}
         </button>
       </div>
+
+      {/* Redeem confirmation — the question window.confirm() used to ask. */}
+      <ConfirmDialog
+        open={!!redeemTarget}
+        title={t('client.profile.redeem')}
+        message={t('client.profile.redeemConfirm', { name: redeemTarget?.name ?? '', points: redeemTarget?.points_required ?? 0 })}
+        busy={redeemingId !== null}
+        onConfirm={doRedeemReward}
+        onCancel={() => setRedeemTarget(null)}
+      />
 
       {/* Toast */}
       {toast && (

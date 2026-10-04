@@ -21,11 +21,13 @@ import {
   IconUser,
 } from '@/components/icons';
 import { formatDisplayDate, localTodayStr } from '@/lib/dates';
+import { formatMoney } from '@/lib/money';
 import ProposalNotice, { isLiveProposal, useProposalClock } from '@/components/RescheduleProposal';
 import { fetchWithRetry } from '@/lib/fetchWithRetry';
 import BookingModal from '@/components/BookingModal';
 import DayPicker, { buildDayWindow } from '@/components/DayPicker';
 import SlotPicker from '@/components/SlotPicker';
+import ConfirmDialog from '@/components/ConfirmDialog';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000';
 
@@ -118,6 +120,12 @@ export default function ClientAppointmentsPage() {
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState<(typeof FILTERS)[number]>('all');
   const [actingId, setActingId] = useState<string | null>(null);
+  // Which appointment (and which action on it) is mid-request. The card's
+  // buttons show a spinner for exactly that action, so a slow server reads as
+  // "working", not as a dead button.
+  const [actingAction, setActingAction] = useState<'cancel' | null>(null);
+  // The in-app replacement for window.confirm() on cancellation.
+  const [cancelTarget, setCancelTarget] = useState<any>(null);
   // One request per action at a time. The `acting` flags below are React state:
   // two taps in the same tick both read the stale `null` and both fire. A ref
   // updates synchronously, so the second tap is refused before the first has
@@ -246,11 +254,20 @@ export default function ClientAppointmentsPage() {
   // ⚡ Real-time: the barber's status changes appear instantly, no reload.
   useRealtime(['appointment:changed', 'waiting:changed'], fetchAppointments, { pollMs: 60000 });
 
-  const cancelAppointment = async (appt: any) => {
-    if (!confirm(t('client.appointments.cancelConfirm', { service: appt.service_name, date: appt.date, time: appt.time }))) return;
+  // The tap opens the confirmation; the write only runs once the client
+  // accepts there.
+  const cancelAppointment = (appt: any) => {
+    setCancelTarget(appt);
+  };
+
+  const doCancelAppointment = async () => {
+    const appt = cancelTarget;
+    if (!appt) return;
+    setCancelTarget(null);
     if (writeInFlight.current.has(`cancel-${appt.id}`)) return;
     writeInFlight.current.add(`cancel-${appt.id}`);
     setActingId(appt.id);
+    setActingAction('cancel');
     try {
       const res = await fetch(`${API_URL}/api/v1/appointments/${appt.id}/cancel`, {
         method: 'PUT',
@@ -269,6 +286,7 @@ export default function ClientAppointmentsPage() {
     } finally {
       writeInFlight.current.delete(`cancel-${appt.id}`);
       setActingId(null);
+      setActingAction(null);
     }
   };
 
@@ -491,7 +509,16 @@ export default function ClientAppointmentsPage() {
   const handleBookingConfirm = (service: any, date: string, time: string, notes: string, barber: any) => {
     setToast({
       title: t('client.bookingConfirmed'),
-      message: t('client.bookingConfirmedMsg', { date, time, service: service.name, barber: barber?.name || 'Barber' }),
+      // `price` is one of the message template's placeholders, and leaving it
+      // out printed a literal "{price}" in the toast. The dashboard has always
+      // passed it — this keeps the two booking paths saying the same thing.
+      message: t('client.bookingConfirmedMsg', {
+        date,
+        time,
+        service: service.name,
+        barber: barber?.name || 'Barber',
+        price: formatMoney(service.price, locale),
+      }),
     });
     setBookingVisible(false);
     setBookBarber(null);
@@ -674,9 +701,16 @@ export default function ClientAppointmentsPage() {
                       <span className="truncate">{appt.barber_name || 'Barber'}</span>
                     </p>
                   </div>
-                  <div className="flex items-center gap-1 text-[10px] sm:text-xs text-gray-400">
-                    <IconClock width={10} height={10} className="sm:w-[12px] sm:h-[12px]" />
-                    <span>{appt.duration_minutes || 30}m</span>
+                  <div className="flex flex-col items-end gap-0.5 shrink-0">
+                    {appt.service_price != null && (
+                      <span className="text-xs sm:text-sm font-bold text-gray-900 whitespace-nowrap">
+                        {formatMoney(appt.service_price, locale)}
+                      </span>
+                    )}
+                    <div className="flex items-center gap-1 text-[10px] sm:text-xs text-gray-400">
+                      <IconClock width={10} height={10} className="sm:w-[12px] sm:h-[12px]" />
+                      <span>{appt.duration_minutes || 30}m</span>
+                    </div>
                   </div>
                 </div>
 
@@ -707,8 +741,12 @@ export default function ClientAppointmentsPage() {
                           disabled={actingId === appt.id}
                           className="flex-1 btn-danger !px-2 sm:!px-3 !py-2 !text-[10px] sm:!text-sm"
                         >
-                          <IconX width={12} height={12} className="sm:w-[14px] sm:h-[14px]" />
-                          {t('common.cancel')}
+                          {actingAction === 'cancel' && actingId === appt.id ? (
+                            <span className="w-3 h-3 sm:w-3.5 sm:h-3.5 border-2 border-white/60 border-t-white rounded-full animate-spin" />
+                          ) : (
+                            <IconX width={12} height={12} className="sm:w-[14px] sm:h-[14px]" />
+                          )}
+                          {actingAction === 'cancel' && actingId === appt.id ? t('common.saving') : t('common.cancel')}
                         </button>
                       </>
                     )}
@@ -939,6 +977,24 @@ export default function ClientAppointmentsPage() {
           </div>
         </div>
       )}
+
+      {/* Cancellation confirmation — the question window.confirm() used to ask. */}
+      <ConfirmDialog
+        open={!!cancelTarget}
+        danger
+        title={t('common.cancel')}
+        message={
+          cancelTarget
+            ? t('client.appointments.cancelConfirm', {
+                service: cancelTarget.service_name,
+                date: cancelTarget.date,
+                time: cancelTarget.time,
+              })
+            : ''
+        }
+        onCancel={() => setCancelTarget(null)}
+        onConfirm={doCancelAppointment}
+      />
     </div>
   );
 }
