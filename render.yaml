@@ -24,6 +24,11 @@ services:
         value: production
       - key: PORT
         value: 5000
+      # The shop's clock. Render's hosts run UTC; every reminder band and day
+      # boundary in this API is shop wall-clock, so the process must BE the
+      # shop's timezone (see src/config/timezone.js).
+      - key: TZ
+        value: Africa/Tunis
       # External cron trigger (cron-job.org) owns the schedule
       - key: RUN_CRON
         value: external
