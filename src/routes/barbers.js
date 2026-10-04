@@ -10,6 +10,7 @@ const realtime = require('../services/realtime');
 
 const { uuidParam } = require('../middleware/validateUuid');
 const userCache = require('../utils/userCache');
+const { canViewBarberRevenue } = require('../utils/authorization');
 
 const router = express.Router();
 
@@ -592,7 +593,13 @@ router.put('/:id/status', authenticate, requireOwner, async (req, res) => {
     const isActive = status === 'active';
 
     await query(
-      'UPDATE users SET is_active = $1, updated_at = CURRENT_TIMESTAMP WHERE id = $2',
+      // Deactivating revokes every token the barber holds (token_version + 1);
+      // reactivating does not revive them — a fresh login is required.
+      `UPDATE users
+          SET is_active = $1,
+              token_version = token_version + CASE WHEN $1 THEN 0 ELSE 1 END,
+              updated_at = CURRENT_TIMESTAMP
+        WHERE id = $2`,
       [isActive, id]
     );
     // Deactivating a barber must lock them out on their very next request, so
@@ -814,6 +821,18 @@ router.get('/:id/reviews', authenticate, async (req, res) => {
 router.get('/:id/revenue-data', authenticate, async (req, res) => {
   try {
     const { id } = req.params;
+
+    // A barber's takings are his own business — and the owner's. Any
+    // authenticated account used to be able to read any barber's numbers just
+    // by knowing the id: a client could price up the shop's week, and one
+    // barber could read another's.
+    if (!canViewBarberRevenue({ requesterId: req.userId, requesterRole: req.userRole, barberId: id })) {
+      return res.status(403).json({
+        success: false,
+        error: 'Access denied'
+      });
+    }
+
     const today = new Date();
     const todayStr = localTodayStr();
 

@@ -7,6 +7,7 @@ const { authenticate } = require('../middleware/auth');
 const { v4: uuidv4 } = require('uuid');
 
 const { uuidParam } = require('../middleware/validateUuid');
+const { isConversationParticipant, messageSearchScope } = require('../utils/authorization');
 
 const router = express.Router();
 
@@ -219,6 +220,20 @@ router.post('/', authenticate, async (req, res) => {
       }
       
       const conv = convResult.rows[0];
+
+      // A conversation belongs to exactly two people, and the sender has to be
+      // one of them. Without this the sender was simply ASSUMED to be a member:
+      // anybody holding a conversation id could write into a private thread
+      // (and the receiver was even guessed as user1), which bypassed the
+      // canMessage policy below entirely.
+      if (!isConversationParticipant(conv, senderId)) {
+        console.warn(`📨 Message refused: ${senderId} is not part of conversation ${convId}`);
+        return res.status(403).json({
+          success: false,
+          error: 'Access denied'
+        });
+      }
+
       actualReceiverId = conv.user1_id === senderId ? conv.user2_id : conv.user1_id;
       
       console.log(`📨 Conversation found: ${convId}, receiver is: ${actualReceiverId}`);
@@ -576,10 +591,13 @@ router.get('/barbers', authenticate, async (req, res) => {
 // =============================================
 router.get('/barbers/all', authenticate, async (req, res) => {
   try {
+    // `is_active = true` keeps this list in step with the public barber list
+    // (GET /api/barbers): a deactivated staff account must not keep being
+    // offered as somebody to start a chat with.
     const result = await query(
       `SELECT id, name, email, phone, avatar_url
        FROM users 
-       WHERE role = 'barber' 
+       WHERE role = 'barber' AND is_active = true
        ORDER BY name`
     );
 
@@ -613,12 +631,43 @@ router.get('/search', authenticate, async (req, res) => {
       });
     }
 
+    // Scoped to the people this caller is actually allowed to message — the
+    // same rule `canMessage` enforces when a message is sent — and to the few
+    // fields picking a chat partner needs. This used to return ANY user whose
+    // name or email matched two characters, together with their email address
+    // and phone number: an address book of the whole customer list for anyone
+    // with an account.
+    const scope = messageSearchScope(req.userRole);
+    if (!scope) {
+      return res.status(403).json({
+        success: false,
+        error: 'Access denied'
+      });
+    }
+
+    const roleFilter =
+      scope === 'barbers' ? `u.role = 'barber'` :
+      scope === 'own-clients' ? `u.role = 'client'` :
+      `u.role IN ('client', 'barber')`;
+
+    // A barber may only find clients he has an appointment with (cancelled
+    // appointments don't count — same rule as canMessage).
+    const relationshipFilter = scope === 'own-clients'
+      ? `AND EXISTS (
+           SELECT 1 FROM appointments a
+            WHERE a.barber_id = $1
+              AND a.client_id = u.id
+              AND a.status != 'cancelled'
+         )`
+      : '';
+
     const result = await query(
-      `SELECT id, name, email, phone, avatar_url, role
-       FROM users 
-       WHERE id != $1 
-         AND (name ILIKE $2 OR email ILIKE $2)
-         AND role IN ('client', 'barber')
+      `SELECT u.id, u.name, u.avatar_url, u.role
+       FROM users u
+       WHERE u.id != $1
+         AND (u.name ILIKE $2 OR u.email ILIKE $2)
+         AND ${roleFilter}
+         ${relationshipFilter}
        LIMIT 20`,
       [userId, `%${q}%`]
     );

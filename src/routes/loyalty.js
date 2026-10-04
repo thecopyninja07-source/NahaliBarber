@@ -13,33 +13,9 @@ const router = express.Router();
 router.param('id', uuidParam('reward ID'));
 router.param('clientId', uuidParam('client ID'));
 
-// =============================================
-// GET /api/loyalty/rewards
-// Get all rewards (public)
-// =============================================
-router.get('/rewards', async (req, res) => {
-  try {
-    const { include_inactive } = req.query;
-    
-    let sql = 'SELECT * FROM loyalty_rewards';
-    if (include_inactive !== 'true') {
-      sql += ' WHERE is_active = true';
-    }
-    sql += ' ORDER BY points_required ASC';
-    
-    const result = await query(sql);
-    res.json({
-      success: true,
-      data: result.rows
-    });
-  } catch (error) {
-    console.error('Error fetching rewards:', error);
-    res.status(500).json({
-      success: false,
-      error: 'Failed to fetch rewards: ' + error.message
-    });
-  }
-});
+// GET /rewards is served by the inline handler in server.js — it is registered
+// before this router is mounted, so a copy here would never be reached
+// (removed in Phase 5 B10). The write routes below are reachable and stay.
 
 // =============================================
 // POST /api/loyalty/rewards

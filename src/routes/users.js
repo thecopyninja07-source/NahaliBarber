@@ -64,7 +64,9 @@ router.delete('/:id', authenticate, requireOwner, async (req, res) => {
     // 5. If user has appointments, soft delete (deactivate) instead of hard delete
     if (hasAppointments) {
       await query(
-        'UPDATE users SET is_active = false, updated_at = CURRENT_TIMESTAMP WHERE id = $1',
+        // token_version + 1 revokes every token the account holds: a deactivated
+        // user cannot keep calling the API with the session they already had.
+        'UPDATE users SET is_active = false, token_version = token_version + 1, updated_at = CURRENT_TIMESTAMP WHERE id = $1',
         [id]
       );
       userCache.invalidateUser(id);
@@ -326,37 +328,40 @@ router.get('/', authenticate, requireOwner, async (req, res) => {
     const offset = (page - 1) * limit;
     const { role, search } = req.query;
 
-    let sql = `
-      SELECT id, email, name, phone, role, avatar_url, is_active, created_at
-      FROM users
-      WHERE 1=1
-    `;
+    // One WHERE clause feeds both the count and the page query so the two can
+    // never drift apart. (The previous version rewrote the page query into a
+    // count with a regex that no longer matched this multi-line SQL: `total`
+    // came back NaN on every request, and a search matching nothing threw on
+    // `rows[0].count` and answered 500.)
+    const conditions = ['1=1'];
     const params = [];
-    let paramCount = 1;
 
     if (role) {
-      sql += ` AND role = $${paramCount++}`;
       params.push(role);
+      conditions.push(`role = $${params.length}`);
     }
 
     if (search) {
-      sql += ` AND (name ILIKE $${paramCount} OR email ILIKE $${paramCount})`;
       params.push(`%${search}%`);
-      paramCount++;
+      conditions.push(`(name ILIKE $${params.length} OR email ILIKE $${params.length})`);
     }
 
-    // Count total
-    const countSql = sql.replace(
-      /SELECT id, email, name, phone, role, avatar_url, is_active, created_at FROM/,
-      'SELECT COUNT(*) FROM'
+    const where = `WHERE ${conditions.join(' AND ')}`;
+
+    const countResult = await query(
+      `SELECT COUNT(*)::int AS count FROM users ${where}`,
+      params
     );
-    const countResult = await query(countSql, params);
-    const total = parseInt(countResult.rows[0].count);
+    const total = countResult.rows[0] ? countResult.rows[0].count : 0;
 
-    sql += ` ORDER BY created_at DESC LIMIT $${paramCount++} OFFSET $${paramCount++}`;
-    params.push(limit, offset);
-
-    const result = await query(sql, params);
+    const result = await query(
+      `SELECT id, email, name, phone, role, avatar_url, is_active, created_at
+       FROM users
+       ${where}
+       ORDER BY created_at DESC, id ASC
+       LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
+      [...params, limit, offset]
+    );
 
     res.json({
       success: true,
