@@ -17,17 +17,44 @@ const path = require('path'); // ✅ ADDED for file uploads
 // Load environment variables
 dotenv.config();
 
+// Pin the process clock to the shop's timezone BEFORE anything reads a date —
+// every date in this API is shop wall-clock (see src/config/timezone.js).
+const { SHOP_TZ, timezoneDiagnostics, verifyShopTimezoneSetting } = require('./src/config/timezone');
+
 // Import database connection
-const { query } = require('./src/config/database');
+const { query, overlapGuardStatus } = require('./src/config/database');
 
 // Import authentication middleware
 const { authenticate } = require('./src/middleware/auth');
 const { requireUuid } = require('./src/middleware/validateUuid');
+const { canViewCredibility } = require('./src/utils/authorization');
 
 // Import request logger
 const { requestLogger } = require('./src/middleware/requestLogger');
+// Response interceptor: mirrors inline 5xx/429 answers into the owner's error
+// page (own module so the error pipeline is regression-tested — see
+// scripts/error-pipeline.test.js).
+const { backendFaultMirror } = require('./src/middleware/backendFaultMirror');
 const { createLogger } = require('./src/utils/logger');
 const log = createLogger('SERVER');
+
+// Say which clock this process is on. On a host whose zone differs from the
+// shop's, every reminder band and day boundary would silently be shifted, and
+// the symptom (late reminders, wrong "today") looks like an app bug.
+{
+  const tz = timezoneDiagnostics();
+  const fmtOffset = (m) => (m === null ? 'unknown'
+    : `UTC${m >= 0 ? '+' : '-'}${String(Math.floor(Math.abs(m) / 60)).padStart(2, '0')}:${String(Math.abs(m) % 60).padStart(2, '0')}`);
+  if (tz.matches) {
+    console.log(`🕐 Timezone: ${tz.shopTimezone} (process clock matches the shop)`);
+  } else {
+    console.warn(
+      `⚠️  Timezone mismatch: shop is ${tz.shopTimezone} (${fmtOffset(tz.shopOffsetMinutes)}) ` +
+      `but the process clock is ${fmtOffset(tz.hostOffsetMinutes)} — reminders and day boundaries will be shifted. ` +
+      `Pin TZ=${tz.shopTimezone} at process start.`
+    );
+  }
+}
 
 // Import routes
 const authRoutes = require('./src/routes/auth');
@@ -44,6 +71,7 @@ const userRoutes = require('./src/routes/users');
 const reviewRoutes = require('./src/routes/reviews');
 const loyaltyRoutes = require('./src/routes/loyalty');
 const clientErrorRoutes = require('./src/routes/errors');
+const healthRoutes = require('./src/routes/health');
 
 // Import reminder service
 const { sendReminders } = require('./src/services/reminderService');
@@ -194,34 +222,9 @@ app.use(express.json({ limit: '1mb' }));
 app.use(express.urlencoded({ extended: true }));
 
 // Response interceptor — watch every JSON answer and mirror the server faults
-// (5xx, 429) into the owner's error page. Most routes answer errors inline
-// with res.status(500).json(...) and never reach the global error handler, so
-// without this an entire class of outages stayed invisible to monitoring.
-// One hook at res.json covers every route at once — no call-site changes.
-app.use((req, res, next) => {
-  const originalJson = res.json.bind(res);
-  res.json = (body) => {
-    try {
-      const status = res.statusCode;
-      if ((status >= 500 || status === 429) && !res.locals.backendRecorded) {
-        res.locals.backendRecorded = true;
-        const { recordBackendError } = require('./src/utils/backendMonitor');
-        setImmediate(() =>
-          recordBackendError({
-            status,
-            method: req.method,
-            path: req.originalUrl,
-            message: (body && (body.error || body.message)) || `HTTP ${status}`,
-            stack: (body && body.stack) || null,
-            severity: status === 429 ? 'warning' : 'error',
-          })
-        );
-      }
-    } catch { /* monitoring must never break the response */ }
-    return originalJson(body);
-  };
-  next();
-});
+// (5xx, 429) into the owner's error page. See backendFaultMirror.js for the
+// handshake with the global error handler.
+app.use(backendFaultMirror);
 
 // Request/response logging — every request is logged with timing
 app.use(requestLogger);
@@ -302,6 +305,11 @@ setTimeout(() => {
   runScheduledWork('boot').catch(() => {});
 }, 5000).unref();
 
+// The pinned clock and the shop's configured timezone must be the same answer.
+// If the owner changed one and not the other, say so at boot instead of letting
+// reminders drift silently until someone notices.
+verifyShopTimezoneSetting().catch(() => {});
+
 // =============================================
 // ✅ PUBLIC ROUTES - NO AUTH REQUIRED
 // =============================================
@@ -311,14 +319,33 @@ app.get('/health', async (req, res) => {
   const scheduler = schedulerState.snapshot();
   try {
     await query('SELECT 1');
+    // Whether THIS database actually carries the overlap guard. The migration
+    // at boot is best-effort (the app must still start without it), so without
+    // this line a failed migration would only ever exist as a log message.
+    // A failure here is reported as `unknown` instead of turning a reachable
+    // database into a 503.
+    let overlapGuard;
+    try {
+      overlapGuard = await overlapGuardStatus();
+    } catch (guardErr) {
+      overlapGuard = { status: 'unknown', error: guardErr.message };
+    }
     // The scheduler is part of "healthy": a server that answers queries but has
-    // stopped sending reminders is not serving its users. `degraded` stays a 200
-    // so an uptime monitor can still see the distinction in the body.
-    const status = scheduler.running ? 'healthy' : 'degraded';
+    // stopped sending reminders is not serving its users. The overlap guard is
+    // too: a server that accepts bookings it cannot stop from double-booking
+    // the same barber is degraded, even while it answers every request.
+    // `degraded` stays a 200 so an uptime monitor can still see the distinction
+    // in the body (Render only requires a 2xx).
+    const status = scheduler.running && overlapGuard.status === 'active' ? 'healthy' : 'degraded';
     res.json({
       status,
       database: 'connected',
       scheduler,
+      // Database-level double-booking guard; see docs/OVERLAP-GUARD.md.
+      overlapGuard,
+      // Which clock the process is on. A mismatch here means every reminder
+      // band and day boundary is shifted from the shop's wall clock.
+      timezone: timezoneDiagnostics(),
       uptime: process.uptime(),
       timestamp: new Date().toISOString()
     });
@@ -431,10 +458,22 @@ const realtime = require('./src/services/realtime');
 app.get('/api/v1/events', realtime.handleSSE);
 app.get('/api/events', realtime.handleSSE);
 
+// Health — public liveness probe (version + uptime, no database). Registered
+// before the general limiter, same rule as the stream: a monitor polling
+// during an incident must never be throttled into reporting a false outage.
+app.use('/api/health', healthRoutes);
+app.use('/api/v1/health', healthRoutes);
+
 // General API throttle. Mounted once at '/api' — which also covers '/api/v1'
 // because Express prefix-matches. Mounting it at both paths would count every
 // v1 request twice and halve the effective limit.
 app.use('/api', apiLimiter);
+
+// The stream's credential. The account JWT is never put in the SSE URL — the
+// client exchanges it here for a single-use, 60-second ticket. Throttled with
+// the rest of the API on purpose (it is registered after apiLimiter).
+app.post('/api/v1/events/ticket', authenticate, realtime.handleTicket);
+app.post('/api/events/ticket', authenticate, realtime.handleTicket);
 
 // Authentication — rate limiter only on POST routes (login/register)
 app.use('/api/auth/login', authLimiter);
@@ -499,8 +538,44 @@ app.use('/api/v1/loyalty', loyaltyRoutes);
 app.get('/api/credibility/:clientId', authenticate, requireUuid('clientId', 'client ID'), async (req, res) => {
   try {
     const { clientId } = req.params;
+
+    // A score is behavioural data about a person: the owner sees everyone, a
+    // client sees their own, and a barber only the clients he has actually
+    // served. This endpoint had no check at all, so any logged-in account could
+    // read any customer's score, no-show count and streak by id. The lookup
+    // only runs for a barber — the other roles need no database answer.
+    let hasRelationship = false;
+    if (req.userRole === 'barber') {
+      const rel = await query(
+        `SELECT 1 FROM appointments
+          WHERE barber_id = $1 AND client_id = $2 AND status != 'cancelled'
+          LIMIT 1`,
+        [req.userId, clientId]
+      );
+      hasRelationship = rel.rows.length > 0;
+    }
+    if (!canViewCredibility({
+      requesterId: req.userId,
+      requesterRole: req.userRole,
+      clientId,
+      hasRelationship,
+    })) {
+      return res.status(403).json({
+        success: false,
+        error: 'You can only view credibility for yourself or one of your clients'
+      });
+    }
+
     let result = await query('SELECT * FROM credibility WHERE client_id = $1', [clientId]);
     if (result.rows.length === 0) {
+      // A row for a real client is created lazily; a uuid that belongs to no
+      // user must not be inserted — the FK rejects it, and the 500 that came
+      // back echoed the raw constraint name to the caller and into the owner's
+      // error feed. There is nothing to show for a missing client: 404.
+      const clientExists = await query('SELECT 1 FROM users WHERE id = $1', [clientId]);
+      if (clientExists.rows.length === 0) {
+        return res.status(404).json({ success: false, error: 'Client not found' });
+      }
       const id = uuidv4();
       await query(
         `INSERT INTO credibility (id, client_id, score, total_completed, total_no_shows, total_cancellations)
@@ -511,15 +586,50 @@ app.get('/api/credibility/:clientId', authenticate, requireUuid('clientId', 'cli
     }
     res.json({ success: true, data: result.rows[0] });
   } catch (error) {
-    res.status(500).json({ success: false, error: error.message });
+    // Log the detail server-side; never echo a raw database message (it can
+    // carry constraint/table names) back to the client or the error feed.
+    console.error('❌ Credibility lookup failed:', error.message);
+    res.status(500).json({ success: false, error: 'Failed to fetch credibility' });
   }
 });
 
 app.get('/api/v1/credibility/:clientId', authenticate, requireUuid('clientId', 'client ID'), async (req, res) => {
   try {
     const { clientId } = req.params;
+
+    // Same rule as the un-versioned route above (see the comment there).
+    let hasRelationship = false;
+    if (req.userRole === 'barber') {
+      const rel = await query(
+        `SELECT 1 FROM appointments
+          WHERE barber_id = $1 AND client_id = $2 AND status != 'cancelled'
+          LIMIT 1`,
+        [req.userId, clientId]
+      );
+      hasRelationship = rel.rows.length > 0;
+    }
+    if (!canViewCredibility({
+      requesterId: req.userId,
+      requesterRole: req.userRole,
+      clientId,
+      hasRelationship,
+    })) {
+      return res.status(403).json({
+        success: false,
+        error: 'You can only view credibility for yourself or one of your clients'
+      });
+    }
+
     let result = await query('SELECT * FROM credibility WHERE client_id = $1', [clientId]);
     if (result.rows.length === 0) {
+      // A row for a real client is created lazily; a uuid that belongs to no
+      // user must not be inserted — the FK rejects it, and the 500 that came
+      // back echoed the raw constraint name to the caller and into the owner's
+      // error feed. There is nothing to show for a missing client: 404.
+      const clientExists = await query('SELECT 1 FROM users WHERE id = $1', [clientId]);
+      if (clientExists.rows.length === 0) {
+        return res.status(404).json({ success: false, error: 'Client not found' });
+      }
       const id = uuidv4();
       await query(
         `INSERT INTO credibility (id, client_id, score, total_completed, total_no_shows, total_cancellations)
@@ -530,87 +640,23 @@ app.get('/api/v1/credibility/:clientId', authenticate, requireUuid('clientId', '
     }
     res.json({ success: true, data: result.rows[0] });
   } catch (error) {
-    res.status(500).json({ success: false, error: error.message });
+    // Log the detail server-side; never echo a raw database message (it can
+    // carry constraint/table names) back to the client or the error feed.
+    console.error('❌ Credibility lookup failed:', error.message);
+    res.status(500).json({ success: false, error: 'Failed to fetch credibility' });
   }
 });
 
-// =============================================
-// LOYALTY CLIENT ROUTES
-// =============================================
-
-app.get('/api/loyalty/:clientId', authenticate, requireUuid('clientId', 'client ID'), async (req, res) => {
-  try {
-    const { clientId } = req.params;
-    let result = await query('SELECT * FROM loyalty WHERE client_id = $1', [clientId]);
-    if (result.rows.length === 0) {
-      const id = uuidv4();
-      await query(
-        `INSERT INTO loyalty (id, client_id, points, tier)
-         VALUES ($1, $2, 0, 'Bronze')`,
-        [id, clientId]
-      );
-      result = await query('SELECT * FROM loyalty WHERE client_id = $1', [clientId]);
-    }
-    res.json({ success: true, data: result.rows[0] });
-  } catch (error) {
-    res.status(500).json({ success: false, error: error.message });
-  }
-});
-
-app.get('/api/v1/loyalty/:clientId', authenticate, requireUuid('clientId', 'client ID'), async (req, res) => {
-  try {
-    const { clientId } = req.params;
-    let result = await query('SELECT * FROM loyalty WHERE client_id = $1', [clientId]);
-    if (result.rows.length === 0) {
-      const id = uuidv4();
-      await query(
-        `INSERT INTO loyalty (id, client_id, points, tier)
-         VALUES ($1, $2, 0, 'Bronze')`,
-        [id, clientId]
-      );
-      result = await query('SELECT * FROM loyalty WHERE client_id = $1', [clientId]);
-    }
-    res.json({ success: true, data: result.rows[0] });
-  } catch (error) {
-    res.status(500).json({ success: false, error: error.message });
-  }
-});
-
-// =============================================
-// MESSAGES BARBERS ALL ROUTE
-// =============================================
-
-app.get('/api/messages/barbers/all', authenticate, async (req, res) => {
-  try {
-    const result = await query(
-      `SELECT id, name, email, phone, avatar_url
-       FROM users 
-       WHERE role = 'barber' AND is_active = true
-       ORDER BY name`
-    );
-    res.json({ success: true, data: result.rows });
-  } catch (error) {
-    res.status(500).json({ success: false, error: error.message });
-  }
-});
-
-app.get('/api/v1/messages/barbers/all', authenticate, async (req, res) => {
-  try {
-    const result = await query(
-      `SELECT id, name, email, phone, avatar_url
-       FROM users 
-       WHERE role = 'barber' AND is_active = true
-       ORDER BY name`
-    );
-    res.json({ success: true, data: result.rows });
-  } catch (error) {
-    res.status(500).json({ success: false, error: error.message });
-  }
-});
+// Loyalty (`/:clientId`) and messages (`/barbers/all`) are served by their
+// routers, which are mounted above — the duplicated handlers that used to live
+// here were unreachable (registration order decides, and the router wins).
+// They were deleted in Phase 5 (B10); see src/routes/loyalty.js and
+// src/routes/messages.js.
 
 // Client-side error reports (own tight limit — public and unauthenticated)
 app.use('/api/errors', errorReportLimiter, clientErrorRoutes);
 app.use('/api/v1/errors', errorReportLimiter, clientErrorRoutes);
+
 
 // =============================================
 // 404 & ERROR HANDLERS

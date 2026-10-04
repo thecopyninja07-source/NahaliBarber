@@ -27,6 +27,7 @@ const HEALTHY_SOURCES = new Set(['in-process', 'external']);
 const state = {
   mode: 'in-process',
   lastRunAt: null,
+  lastSuccessAt: null,
   lastSource: null,
   lastDurationMs: null,
   lastError: null,
@@ -56,6 +57,8 @@ function staleAfterMs() {
 /**
  * Stamp a completed run. `error` is the failure message when the sweep threw —
  * the run still counts (it was attempted) but is not treated as a healthy beat.
+ * `lastSuccessAt` (reported to the owner) only advances on a run that finished
+ * without throwing, so a failing trigger cannot look like a working one.
  */
 function markRun({ source, durationMs = null, error = null } = {}) {
   state.lastRunAt = Date.now();
@@ -70,6 +73,7 @@ function markRun({ source, durationMs = null, error = null } = {}) {
   else if (source === 'boot') state.bootRuns += 1;
 
   if (error) state.failures += 1;
+  else state.lastSuccessAt = Date.now();
 }
 
 /**
@@ -95,6 +99,7 @@ function snapshot(now = Date.now()) {
     running: !isStale(now),
     staleAfterMs: staleAfterMs(),
     lastRunAt: state.lastRunAt ? new Date(state.lastRunAt).toISOString() : null,
+    lastSuccessAt: state.lastSuccessAt ? new Date(state.lastSuccessAt).toISOString() : null,
     lastRunAgeMs: ageMs,
     lastSource: state.lastSource,
     lastDurationMs: state.lastDurationMs,
@@ -112,6 +117,7 @@ function snapshot(now = Date.now()) {
 /** Tests need a clean slate; nothing else should call this. */
 function reset() {
   state.lastRunAt = null;
+  state.lastSuccessAt = null;
   state.lastSource = null;
   state.lastDurationMs = null;
   state.lastError = null;
