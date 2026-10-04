@@ -16,6 +16,7 @@ import WriteFeedback from '@/components/WriteFeedback';
 import { useI18n } from '@/lib/i18n';
 import { useRealtime } from '@/lib/useRealtime';
 import { useApiStatus } from '@/lib/apiStatus';
+import { reportAuthExpired } from '@/lib/sessionExpiry';
 import { BRAND } from '@/lib/brand';
 import {
   IconScissors,
@@ -25,6 +26,11 @@ import {
 } from '@/components/icons';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000';
+
+// The boot-time session check runs once per tab load, not once per page mount:
+// the token does not change between client-side navigations, and re-asking on
+// every route change would add a request to each one.
+let sessionChecked = false;
 
 interface NavItem {
   href: string;
@@ -101,6 +107,26 @@ export default function PortalShell({ role, roleLabel, navItems, accent, classNa
     }
     refreshUnread();
   }, [router, refreshUnread]);
+
+  // Boot-time session check: a token that is expired, revoked (password change
+  // / deactivation) or belongs to a deleted account must land on the login
+  // screen, instead of leaving every page showing generic errors forever.
+  useEffect(() => {
+    if (sessionChecked) return;
+    sessionChecked = true;
+    const token = localStorage.getItem('token');
+    if (!token) return;
+    fetch(`${API_URL}/api/v1/auth/me`, {
+      headers: { Authorization: `Bearer ${token}` },
+      cache: 'no-store',
+    })
+      .then((res) => {
+        if (res.status === 401 || res.status === 403) reportAuthExpired();
+      })
+      .catch(() => {
+        // An unreachable API is not a session verdict — the API status bar owns it.
+      });
+  }, []);
 
   // Refetch the badge whenever the route changes (e.g. returning from the chat
   // after marking messages read).
@@ -361,7 +387,12 @@ export default function PortalShell({ role, roleLabel, navItems, accent, classNa
           </p>
         </div>
 
-        <main className="max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-5 md:py-6 pb-28 md:pb-6 flex-1">
+        {/* pt-16 on phones reserves the band the floating notification bell
+            hovers over (see PushNotificationManager). Without it the bell sits
+            on the first control of the page — the appointment filter chips, or
+            the search field on the lists — and swallows taps meant for them.
+            md:py-6 restores the normal rhythm once the bell moves aside. */}
+        <main className="max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 pt-16 pb-28 md:py-6 md:pb-6 flex-1">
           <ApiStatusBar />
           {api.blocked && <ApiErrorState />}          {/* The page stays MOUNTED while blocked — only hidden. Unmounting it
               would tear down its data layer, leaving nothing able to refetch
@@ -534,7 +565,13 @@ export default function PortalShell({ role, roleLabel, navItems, accent, classNa
           {/* Mobile: a plain block, so the document scrolls and the sticky
               header behaves (`pb-36` clears the fixed tab bar).
               Desktop: the scroll container of the `h-dvh` column. */}
-          <main className="px-4 pt-4 pb-36 overscroll-contain md:flex-1 md:overflow-y-auto md:p-6">
+          {/* pt-16 on phones, md:pt-14 on desktop: both reserve the band the
+              floating notification bell hovers over, so it never covers the
+              first row of controls (the search fields and the Refresh/Add
+              buttons). Without it the bell sat on top of them at every width —
+              the desktop sweep never noticed because it only looked for console
+              and network errors, not for what covers what. */}
+          <main className="px-4 pt-16 pb-36 overscroll-contain md:flex-1 md:overflow-y-auto md:px-6 md:pb-6 md:pt-14">
             <ApiStatusBar />
             {api.blocked && <ApiErrorState />}            {/* See the client branch above: kept mounted (hidden) so it can
                 heal itself, and keyed so a retry can re-mount it. */}

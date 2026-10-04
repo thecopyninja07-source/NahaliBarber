@@ -4,6 +4,13 @@
  * Retries on network errors (Failed to fetch, DNS, TLS) and 5xx responses.
  * Does NOT retry 4xx client errors (401, 403, 404 etc.) — those won't self-heal.
  *
+ * ONLY IDEMPOTENT REQUESTS ARE RETRIED (GET/HEAD) unless the call site opts in
+ * with `retryNonIdempotent`. A request that returned 5xx is not proof the write
+ * did not happen (the server can fail after the INSERT), and a network error is
+ * even weaker proof: re-sending a POST can create the record twice. Call sites
+ * may opt in for genuinely idempotent writes (a PUT that replaces by id, a
+ * DELETE) and must leave it off for POSTs that create rows.
+ *
  * When all retries are exhausted on a network failure:
  *  - If offline → queues the GET request for automatic replay when back online.
  *  - If online but server is down → throws (server is unreachable).
@@ -14,13 +21,23 @@
  */
 import { enqueue, isOnline } from './offlineQueue';
 import { reportApiFailure, reportApiReachable } from './apiStatus';
+import { reportAuthExpired } from './sessionExpiry';
 
 export async function fetchWithRetry(
   url: string,
   init?: RequestInit,
-  options?: { retries?: number; baseDelayMs?: number; maxDelayMs?: number }
+  options?: {
+    retries?: number;
+    baseDelayMs?: number;
+    maxDelayMs?: number;
+    /** Opt in to replaying this request on 5xx/network failure. Only for
+     *  requests that are safe to send twice (PUT/DELETE); never a creating POST. */
+    retryNonIdempotent?: boolean;
+  }
 ): Promise<Response> {
-  const { retries = 2, baseDelayMs = 800, maxDelayMs = 8000 } = options ?? {};
+  const { retries = 2, baseDelayMs = 800, maxDelayMs = 8000, retryNonIdempotent = false } = options ?? {};
+  const method = (init?.method || 'GET').toUpperCase();
+  const mayRetry = retryNonIdempotent || method === 'GET' || method === 'HEAD';
   let lastError: unknown;
 
   for (let attempt = 0; attempt <= retries; attempt++) {
@@ -40,8 +57,19 @@ export async function fetchWithRetry(
         return res;
       }
 
-      // Retry on 5xx (server errors that may self-heal)
-      if (res.status >= 500 && attempt < retries) {
+      // The session itself was refused while this request carried a token:
+      // no retry can fix that. Only a *coded* 401 counts (the API marks
+      // expired / revoked / deleted sessions with a `code`); a plain 401 such
+      // as "current password is incorrect" leaves the session alone.
+      if (res.status === 401 && carriesAuthorization(init) && (await refusedSession(res))) {
+        reportAuthExpired();
+        return res;
+      }
+
+      // Retry on 5xx (server errors that may self-heal) — but only when this
+      // request is safe to replay. A non-retryable one falls through and is
+      // returned as-is.
+      if (res.status >= 500 && mayRetry && attempt < retries) {
         await sleep(backoff(attempt, baseDelayMs, maxDelayMs));
         continue;
       }
@@ -59,6 +87,9 @@ export async function fetchWithRetry(
       lastError = err;
 
       // Network-level failure (Failed to fetch, DNS, CORS, etc.)
+      // A mutation gets exactly one attempt: the request may have reached the
+      // server even though the response did not come back.
+      if (!mayRetry) break;
       if (attempt < retries) {
         // If we're offline, don't waste time retrying — queue for later
         if (!isOnline()) {
@@ -82,6 +113,34 @@ export async function fetchWithRetry(
   reportApiFailure(isOnline() ? 'unreachable' : 'offline');
 
   throw lastError;
+}
+
+/**
+ * Did this request carry a Bearer token? A 401 on such a request is the API
+ * answering about the session, not about the resource.
+ */
+function carriesAuthorization(init?: RequestInit): boolean {
+  const headers = init?.headers as Headers | Record<string, string> | undefined;
+  if (!headers) return false;
+  if (typeof (headers as Headers).get === 'function') {
+    return Boolean((headers as Headers).get('authorization'));
+  }
+  return Object.keys(headers).some((key) => key.toLowerCase() === 'authorization');
+}
+
+/**
+ * Does the 401 body carry the API's session-failure marker? The body is cloned
+ * because the caller still owns the original response. An unreadable body is
+ * NOT treated as a session verdict (fail open — the portal shell's boot check
+ * still catches a stale token).
+ */
+async function refusedSession(res: Response): Promise<boolean> {
+  try {
+    const body = await res.clone().json();
+    return typeof body?.code === 'string' && body.code.length > 0;
+  } catch {
+    return false;
+  }
 }
 
 /**

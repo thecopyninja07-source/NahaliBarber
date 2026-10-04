@@ -19,6 +19,10 @@ const BACKEND_ERROR_MAP: Record<string, string> = {
   'Your account has been deactivated. Please contact the administrator.': 'auth.accountDeactivated',
   'Too many attempts. Please try again in 15 minutes.': 'auth.rateLimited',
   'Email already registered': 'auth.emailExists',
+  // The API's own format rule (src/utils/validation.js). It is also checked at
+  // the field, but a stale client still lands here and must not read as a
+  // credential problem.
+  'Invalid email format': 'auth.invalidEmail',
   'Owner registration is restricted. Please contact support.': 'auth.ownerSecretRestricted',
 
   // ---- Booking ----
@@ -32,6 +36,9 @@ const BACKEND_ERROR_MAP: Record<string, string> = {
   'Time is outside working hours': 'errors.outsideHours',
   "This time overlaps with the barber's break time": 'errors.breakOverlap',
   'This time slot is already booked': 'errors.slotBooked',
+  // Raised by the unique index when a cancelled appointment is revived onto a
+  // live slot — same meaning to the user, different sentence from the server.
+  'That time slot is already taken by another appointment': 'errors.slotBooked',
 
   // ---- Rate limiting (general API limiter) ----
   'Too many requests. Please slow down.': 'errors.rateLimited',
@@ -72,6 +79,11 @@ const BACKEND_ERROR_MAP: Record<string, string> = {
   'You can only update your own appointments': 'errors.ownAppointments',
   'You can only view your own appointments': 'errors.ownAppointments',
   'Completed appointment not found': 'errors.appointmentNotFound',
+  // The server's start-time guard (src/utils/appointmentTiming.js). The barber
+  // calendar answers these with the appointment's own hour; this keeps the
+  // write-failure card from falling back to a generic "rejected".
+  'This appointment has not started yet — it cannot be completed before its scheduled time': 'errors.appointmentNotStarted',
+  'This appointment has not started yet — a no-show can only be recorded from its scheduled time': 'errors.appointmentNotStarted',
 
   // ---- Profile / password ----
   'Current password is incorrect': 'errors.wrongPassword',

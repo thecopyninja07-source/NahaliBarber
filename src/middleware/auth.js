@@ -4,6 +4,7 @@
 const jwt = require('jsonwebtoken');
 const User = require('../models/User');
 const userCache = require('../utils/userCache');
+const { tokenVersionAllows } = require('../utils/tokenVersion');
 const { createLogger } = require('../utils/logger');
 const log = createLogger('AUTH-MW');
 
@@ -76,6 +77,7 @@ async function authenticate(req, res, next) {
       // No token — expected for public routes, silent
       return res.status(401).json({
         success: false,
+        code: 'AUTH_REQUIRED',
         error: 'Authentication required. Please provide a valid token.'
       });
     }
@@ -93,6 +95,7 @@ async function authenticate(req, res, next) {
       log.warn(`User not found: ${decoded.id}`);
       return res.status(401).json({
         success: false,
+        code: 'USER_NOT_FOUND',
         error: 'User not found. Please login again.'
       });
     }
@@ -102,7 +105,23 @@ async function authenticate(req, res, next) {
       log.warn(`Account deactivated: ${user.email}`);
       return res.status(403).json({
         success: false,
+        code: 'ACCOUNT_DEACTIVATED',
         error: 'Your account has been deactivated. Please contact the administrator.'
+      });
+    }
+
+    // Session revocation: the JWT carries the token version it was issued with
+    // (`tv`). A bump — password change, deactivation — makes every older token
+    // stale, and retrying can never fix that: the caller must log in again.
+    // Tokens issued before this feature (no `tv`) stay valid only while the
+    // account has never bumped (version 0), so deploying this does not log the
+    // whole shop out.
+    if (!tokenVersionAllows(user, decoded)) {
+      log.warn(`Session revoked: tv=${decoded.tv ?? 'none'} vs account v${user.token_version ?? 0} (${user.email})`);
+      return res.status(401).json({
+        success: false,
+        code: 'SESSION_REVOKED',
+        error: 'Your session has ended. Please login again.'
       });
     }
 
@@ -119,6 +138,7 @@ async function authenticate(req, res, next) {
     if (error.name === 'JsonWebTokenError') {
       return res.status(401).json({
         success: false,
+        code: 'TOKEN_INVALID',
         error: 'Invalid token. Please login again.'
       });
     }
@@ -126,6 +146,7 @@ async function authenticate(req, res, next) {
     if (error.name === 'TokenExpiredError') {
       return res.status(401).json({
         success: false,
+        code: 'TOKEN_EXPIRED',
         error: 'Token expired. Please login again.'
       });
     }
@@ -140,9 +161,12 @@ async function authenticate(req, res, next) {
       });
     }
 
+    // Anything that reaches here is a server-side fault, not a bad token.
+    // Keep the detail in the log — never in the response.
+    log.error(`Auth-MW unexpected failure: ${error.name} ${String(error && error.message).slice(0, 200)}`);
     res.status(500).json({
       success: false,
-      error: 'Authentication failed: ' + error.message
+      error: 'Authentication failed. Please try again.'
     });
   }
 }

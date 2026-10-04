@@ -15,7 +15,7 @@ const userCache = require('../utils/userCache');
  */
 async function findByEmail(email) {
   const result = await query(
-    'SELECT id, email, password_hash, name, phone, role, avatar_url, is_walkin, is_active, locale, created_at FROM users WHERE email = $1',
+    'SELECT id, email, password_hash, name, phone, role, avatar_url, is_walkin, is_active, locale, token_version, created_at FROM users WHERE email = $1',
     [email]
   );
   return result.rows[0] || null;
@@ -27,7 +27,7 @@ async function findByEmail(email) {
  */
 async function findById(id) {
   const result = await query(
-    'SELECT id, email, name, phone, role, avatar_url, is_walkin, is_active, locale, created_at FROM users WHERE id = $1',
+    'SELECT id, email, name, phone, role, avatar_url, is_walkin, is_active, locale, token_version, created_at FROM users WHERE id = $1',
     [id]
   );
   return result.rows[0] || null;
@@ -79,14 +79,43 @@ async function update(id, data) {
 }
 
 /**
+ * Clear a user's profile picture.
+ *
+ * `update()` writes avatar_url through COALESCE so a profile save that does not
+ * mention the picture leaves it alone — which is also why passing `null` there
+ * was a no-op: DELETE /auth/avatar removed the stored file and reported
+ * success, yet the column kept its old value and the avatar came back (as a
+ * broken image) on the next reload. Removing the picture needs its own
+ * statement.
+ */
+async function clearAvatar(id) {
+  const result = await query(
+    `UPDATE users
+     SET avatar_url = NULL,
+         updated_at = CURRENT_TIMESTAMP
+     WHERE id = $1
+     RETURNING id, email, name, phone, role, avatar_url, locale`,
+    [id]
+  );
+
+  // The auth middleware serves this row from a short-lived cache.
+  userCache.invalidateUser(id);
+
+  return result.rows[0] || null;
+}
+
+/**
  * Update a user's password
  */
 async function updatePassword(id, newPassword) {
   const salt = await bcrypt.genSalt(10);
   const password_hash = await bcrypt.hash(newPassword, salt);
   
+  // A password change revokes every token issued before it: the caller's own
+  // token included, so other devices (and a stolen token) die immediately.
+  // The client must log in again with the new password.
   await query(
-    'UPDATE users SET password_hash = $1, updated_at = CURRENT_TIMESTAMP WHERE id = $2',
+    'UPDATE users SET password_hash = $1, token_version = token_version + 1, updated_at = CURRENT_TIMESTAMP WHERE id = $2',
     [password_hash, id]
   );
 
@@ -177,6 +206,7 @@ module.exports = {
   findById,
   create,
   update,
+  clearAvatar,
   updatePassword,
   comparePassword,
   exists,

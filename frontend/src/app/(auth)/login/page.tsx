@@ -14,6 +14,7 @@ import CursorGlow from '@/components/CursorGlow';
 import { useI18n } from '@/lib/i18n';
 import { BRAND } from '@/lib/brand';
 import { reportError } from '@/lib/errorLogger';
+import { isValidEmail } from '@/lib/validation';
 import {
   IconScissors,
   IconMail,
@@ -43,6 +44,16 @@ export default function LoginPage() {
     if (emailRef.current) {
       emailRef.current.focus();
     }
+  }, []);
+
+  // Arriving from reportAuthExpired(): explain why the session ended, so the
+  // redirect does not look like a random logout.
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    if (new URLSearchParams(window.location.search).get('expired')) {
+      setError(t('auth.sessionExpired'));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // The brand panel is one 3D scene — the pointer orbits it exactly like
@@ -79,6 +90,14 @@ export default function LoginPage() {
 
     if (!email || !password) {
       setError(t('auth.fillFields'));
+      return;
+    }
+
+    // Answer an obviously malformed address here: the server would refuse it
+    // too, and its refusal surfaces as "invalid email or password", which sends
+    // the user hunting for a password problem instead of a typo.
+    if (!isValidEmail(email)) {
+      setError(t('auth.invalidEmail'));
       return;
     }
 
