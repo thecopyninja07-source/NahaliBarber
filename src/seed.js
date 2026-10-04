@@ -59,18 +59,19 @@ const CLIENTS = [
 
 const SERVICES = {
   [BARBERS[0].id]: [
-    { id: id(), name: 'Haircut', description: 'Classic men\'s haircut', price: 45, duration_minutes: 30 },
-    { id: id(), name: 'Beard Trim', description: 'Precision beard shaping', price: 25, duration_minutes: 15 },
-    { id: id(), name: 'Hot Towel Shave', description: 'Traditional hot towel shave', price: 35, duration_minutes: 20 },
-    { id: id(), name: 'Hair + Beard Combo', description: 'Haircut and beard trim together', price: 60, duration_minutes: 40 },
-    { id: id(), name: 'Kids Haircut', description: 'Haircut for children under 12', price: 20, duration_minutes: 20 },
-    { id: id(), name: 'Premium Styling', description: 'Premium cut with styling products', price: 80, duration_minutes: 45 },
+    // Prices are in Tunisian dinar (the shop trades in TND, not euros).
+    { id: id(), name: 'Haircut', description: 'Classic men\'s haircut', price: 20, duration_minutes: 30 },
+    { id: id(), name: 'Beard Trim', description: 'Precision beard shaping', price: 8, duration_minutes: 15 },
+    { id: id(), name: 'Hot Towel Shave', description: 'Traditional hot towel shave', price: 15, duration_minutes: 20 },
+    { id: id(), name: 'Hair + Beard Combo', description: 'Haircut and beard trim together', price: 30, duration_minutes: 40 },
+    { id: id(), name: 'Kids Haircut', description: 'Haircut for children under 12', price: 10, duration_minutes: 20 },
+    { id: id(), name: 'Premium Styling', description: 'Premium cut with styling products', price: 40, duration_minutes: 45 },
   ],
   [BARBERS[1].id]: [
-    { id: id(), name: 'Buzz Cut', description: 'Quick and clean buzz cut', price: 30, duration_minutes: 15 },
-    { id: id(), name: 'Fade Cut', description: 'Mid or high fade', price: 50, duration_minutes: 35 },
-    { id: id(), name: 'Beard Sculpting', description: 'Detailed beard sculpting', price: 35, duration_minutes: 20 },
-    { id: id(), name: 'Full Service', description: 'Cut, shave, and style', price: 90, duration_minutes: 60 },
+    { id: id(), name: 'Buzz Cut', description: 'Quick and clean buzz cut', price: 10, duration_minutes: 15 },
+    { id: id(), name: 'Fade Cut', description: 'Mid or high fade', price: 25, duration_minutes: 35 },
+    { id: id(), name: 'Beard Sculpting', description: 'Detailed beard sculpting', price: 12, duration_minutes: 20 },
+    { id: id(), name: 'Full Service', description: 'Cut, shave, and style', price: 55, duration_minutes: 60 },
   ],
 };
 

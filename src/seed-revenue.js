@@ -21,12 +21,13 @@ const FAKE_BARBERS = [
 ];
 
 const FAKE_SERVICES = [
-  { name: 'Haircut', price: 45, duration: 30 },
-  { name: 'Beard Trim', price: 25, duration: 15 },
-  { name: 'Hot Towel Shave', price: 35, duration: 20 },
-  { name: 'Hair + Beard Combo', price: 60, duration: 40 },
-  { name: 'Kids Haircut', price: 20, duration: 20 },
-  { name: 'Premium Styling', price: 80, duration: 45 },
+  // Prices in Tunisian dinar (TND).
+  { name: 'Haircut', price: 20, duration: 30 },
+  { name: 'Beard Trim', price: 8, duration: 15 },
+  { name: 'Hot Towel Shave', price: 15, duration: 20 },
+  { name: 'Hair + Beard Combo', price: 30, duration: 40 },
+  { name: 'Kids Haircut', price: 10, duration: 20 },
+  { name: 'Premium Styling', price: 40, duration: 45 },
 ];
 
 const FAKE_CLIENTS = [
@@ -72,7 +73,7 @@ async function seed() {
         services.push(res.rows[0]);
       }
     }
-    console.log(`Services: ${services.map((s) => `${s.name} (${s.price}€)`).join(', ')}`);
+    console.log(`Services: ${services.map((s) => `${s.name} (${s.price} DT)`).join(', ')}`);
 
     // ── 3. Find or create clients ──
     let clients = (await client.query(`SELECT id, name FROM users WHERE role = 'client' LIMIT 10`)).rows;

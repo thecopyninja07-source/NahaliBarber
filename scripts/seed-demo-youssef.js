@@ -172,7 +172,7 @@ const apply = async (context) => {
     );
     const completed = rows.filter((r) => r.status === 'completed');
     console.log(`   schedule: inserted ${inserted.rowCount} appointments for today (${inserted.rowCount - completed.length} still to come)`);
-    console.log(`   revenue so far today: ${completed.reduce((sum, r) => sum + Number(r.service_price), 0)}€`);
+    console.log(`   revenue so far today: ${completed.reduce((sum, r) => sum + Number(r.service_price), 0)} DT`);
   }
   if (skipped.length) console.log(`   skipped: ${skipped.join(', ')}`);
 
@@ -250,7 +250,7 @@ const clean = async ({ barber }) => {
 
     console.log('');
     console.log(`Demo day for ${barber.name} <${barberEmail}> — mode: ${mode} — ${localTodayStr()}`);
-    console.log(`   services: ${services.map((s) => `${s.name} ${s.price}€/${s.duration_minutes}m`).join(', ') || 'none'}`);
+    console.log(`   services: ${services.map((s) => `${s.name} ${s.price} DT/${s.duration_minutes}m`).join(', ') || 'none'}`);
     console.log(`   working today: ${todayRule?.is_working ? 'yes' : 'no'}`);
     console.log(`   already booked today: ${existingToday} appointments`);
     console.log(`   existing reviews: ${reviews} · waiting for today: ${waiting}`);
@@ -266,7 +266,7 @@ const clean = async ({ barber }) => {
       const taken = takenSlots(context.todayAppointments);
       const { rows, skipped } = buildDay({ clients: context.clients, services, taken });
       console.log(`Would create ${rows.length} appointments for today:`);
-      rows.forEach((r) => console.log(`   ${r.time}  ${r.status.padEnd(9)} ${r.service_name} — ${r.service_price}€`));
+      rows.forEach((r) => console.log(`   ${r.time}  ${r.status.padEnd(9)} ${r.service_name} — ${r.service_price} DT`));
       if (skipped.length) console.log(`   skipped: ${skipped.join(', ')}`);
       if (!todayRule?.is_working) console.log(`   plus: turn today's rota on (09:00–18:00, break 12:30–13:30)`);
       console.log('\nNothing was written. Re-run with --apply to write it.\n');

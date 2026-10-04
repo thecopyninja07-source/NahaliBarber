@@ -206,7 +206,7 @@ async function seedDay() {
     const todayRows = added.filter((a) => a.date === todayStr);
     console.log(`\n📅 Today (${todayStr}) — ${todayRows.length} appointments on the books`);
     console.log(`   pending: ${todayByStatus.pending}   confirmed: ${todayByStatus.confirmed}   completed: ${todayByStatus.completed}   cancelled: ${todayByStatus.cancelled}`);
-    console.log(`   completed revenue: ${todayRevenue}€`);
+    console.log(`   completed revenue: ${todayRevenue} DT`);
 
     if (todayRows.length) {
       console.log('\n   time   barber    service                  status');
