@@ -14,6 +14,7 @@ import CursorGlow from '@/components/CursorGlow';
 import { useI18n } from '@/lib/i18n';
 import { BRAND } from '@/lib/brand';
 import { reportError } from '@/lib/errorLogger';
+import { isValidEmail } from '@/lib/validation';
 import {
   IconScissors,
   IconUser,
@@ -163,6 +164,11 @@ export default function RegisterPage() {
     }
     if (!email.trim()) {
       setError(t('auth.emailRequired'));
+      return;
+    }
+    // Same rule the API applies: catch "john@gmail" before the round trip.
+    if (!isValidEmail(email)) {
+      setError(t('auth.invalidEmail'));
       return;
     }
     if (!phone.trim()) {
@@ -368,7 +374,13 @@ export default function RegisterPage() {
                     <button
                       key={acc.key}
                       type="button"
-                      onClick={() => setUserType(acc.key)}
+                      onClick={() => {
+                        setUserType(acc.key);
+                        // A refusal tied to the previous tab ("Owner
+                        // registration is restricted") must not outlive the
+                        // switch to the other account type.
+                        setError('');
+                      }}
                       className={`py-3 rounded-xl border text-sm font-medium transition-all flex flex-col items-center gap-1.5 ${
                         userType === acc.key ? acc.active : acc.idle
                       }`}

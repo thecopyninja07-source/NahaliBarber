@@ -4,6 +4,7 @@
 'use client';
 
 import PortalShell from '@/components/PortalShell';
+import PortalAccessGate from '@/components/PortalAccessGate';
 import {
   IconDashboard,
   IconCalendar,
@@ -20,22 +21,24 @@ const navItems = [
 
 export default function BarberLayout({ children }: { children: React.ReactNode }) {
   return (
-    <PortalShell
-      role="barber"
-      roleLabel="Barber"
-      navItems={navItems}
-      accent={{
-        badge: 'bg-emerald-100 text-emerald-800',
-        active: 'bg-gradient-to-r from-emerald-100 to-emerald-50 text-emerald-800 shadow-sm',
-        avatar: 'bg-gradient-to-br from-emerald-400 to-emerald-600 text-white',
-        gradient: 'bg-gradient-to-br from-emerald-500 to-emerald-700',
-        mobileActiveText: 'text-emerald-700',
-        mobileActiveBg: 'bg-emerald-50',
-        mobileIndicator: 'from-emerald-400 to-emerald-500',
-      }}
-      className="barber-portal"
-    >
-      {children}
-    </PortalShell>
+    <PortalAccessGate role="barber">
+      <PortalShell
+        role="barber"
+        roleLabel="Barber"
+        navItems={navItems}
+        accent={{
+          badge: 'bg-emerald-100 text-emerald-800',
+          active: 'bg-gradient-to-r from-emerald-100 to-emerald-50 text-emerald-800 shadow-sm',
+          avatar: 'bg-gradient-to-br from-emerald-400 to-emerald-600 text-white',
+          gradient: 'bg-gradient-to-br from-emerald-500 to-emerald-700',
+          mobileActiveText: 'text-emerald-700',
+          mobileActiveBg: 'bg-emerald-50',
+          mobileIndicator: 'from-emerald-400 to-emerald-500',
+        }}
+        className="barber-portal"
+      >
+        {children}
+      </PortalShell>
+    </PortalAccessGate>
   );
 }

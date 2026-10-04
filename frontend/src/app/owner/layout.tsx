@@ -4,6 +4,7 @@
 'use client';
 
 import PortalShell from '@/components/PortalShell';
+import PortalAccessGate from '@/components/PortalAccessGate';
 import {
   IconDashboard,
   IconCalendar,
@@ -24,26 +25,28 @@ const navItems = [
 
 export default function OwnerLayout({ children }: { children: React.ReactNode }) {
   return (
-    <PortalShell
-      role="owner"
-      roleLabel="Owner"
-      navItems={navItems}
-      // The console runs on a cool blue accent (see .owner-portal in
-      // globals.css) — the warm brand gold is reserved for client-facing
-      // pages. `.cool-portal` is the shared page surface used by the landing
-      // and auth pages too.
-      accent={{
-        badge: 'bg-blue-100 text-blue-800',
-        active: 'bg-gradient-to-r from-blue-100 to-blue-50 text-blue-800 shadow-sm',
-        avatar: 'bg-gradient-to-br from-blue-400 to-blue-600 text-white',
-        gradient: 'bg-gradient-to-br from-blue-500 to-blue-700',
-        mobileActiveText: 'text-blue-700',
-        mobileActiveBg: 'bg-blue-50',
-        mobileIndicator: 'from-blue-500 to-blue-600',
-      }}
-      className="cool-portal owner-portal"
-    >
-      {children}
-    </PortalShell>
+    <PortalAccessGate role="owner">
+      <PortalShell
+        role="owner"
+        roleLabel="Owner"
+        navItems={navItems}
+        // The console runs on a cool blue accent (see .owner-portal in
+        // globals.css) — the warm brand gold is reserved for client-facing
+        // pages. `.cool-portal` is the shared page surface used by the landing
+        // and auth pages too.
+        accent={{
+          badge: 'bg-blue-100 text-blue-800',
+          active: 'bg-gradient-to-r from-blue-100 to-blue-50 text-blue-800 shadow-sm',
+          avatar: 'bg-gradient-to-br from-blue-400 to-blue-600 text-white',
+          gradient: 'bg-gradient-to-br from-blue-500 to-blue-700',
+          mobileActiveText: 'text-blue-700',
+          mobileActiveBg: 'bg-blue-50',
+          mobileIndicator: 'from-blue-500 to-blue-600',
+        }}
+        className="cool-portal owner-portal"
+      >
+        {children}
+      </PortalShell>
+    </PortalAccessGate>
   );
 }
