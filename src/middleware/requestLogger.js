@@ -1,7 +1,7 @@
 // src/middleware/requestLogger.js
 // One clean line per request: +0s ✓ GET /api/v1/auth/me → 200 (12ms)
 
-const { createLogger } = require('../utils/logger');
+const { createLogger, redactUrl } = require('../utils/logger');
 
 const log = createLogger('HTTP');
 
@@ -29,7 +29,7 @@ function requestLogger(req, res, next) {
     const status = res.statusCode;
     const level = status >= 500 ? 'error' : status >= 400 ? 'warn' : 'info';
 
-    const msg = `${req.method} ${req.originalUrl || req.url} → ${status} (${ms}ms)`;
+    const msg = `${req.method} ${redactUrl(req.originalUrl || req.url)} → ${status} (${ms}ms)`;
 
     // Only log extra details for errors
     if (status >= 400 && body?.message) {

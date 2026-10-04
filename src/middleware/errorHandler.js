@@ -4,7 +4,7 @@
 /**
  * Global error handler middleware
  */
-const { createLogger } = require('../utils/logger');
+const { createLogger, redactUrl } = require('../utils/logger');
 const {
   isTransientConnectionError,
   connectionErrorResponse,
@@ -28,31 +28,13 @@ function errorHandler(err, req, res, next) {
     err.databaseUnavailable = true;
   }
 
-  const line = `${req.method} ${req.originalUrl} → ${err.statusCode || 500}: ${err.message}`;
+  // Both halves are redacted: the URL in case a credential rides a path/query
+  // segment, and the message because handlers embed the path in it (the 404
+  // handler does exactly that).
+  const line = `${req.method} ${redactUrl(req.originalUrl)} → ${err.statusCode || 500}: ${redactUrl(err.message || '')}`;
   // A lost connection is warning-level: the app is fine, the network is not.
   if (connectionLost) log.warn(line);
   else log.error(line);
-
-  // Mirror real server faults into the owner's error page. Only 5xx/429 are
-  // faults — a 400 validation miss or a 409 conflict is a normal business
-  // answer, not an outage. `setImmediate` keeps recording off the response
-  // path; the recorder itself is fire-and-forget and deduplicates per minute.
-  const finalStatus = err.statusCode || 500;
-  if (finalStatus >= 500 || finalStatus === 429) {
-    const { recordBackendError } = require('../utils/backendMonitor');
-    setImmediate(() =>
-      recordBackendError({
-        status: finalStatus,
-        method: req.method,
-        path: req.originalUrl,
-        message: err.message || 'Internal server error',
-        stack: err.stack,
-        // A lost connection is infrastructure flapping, not an app bug — keep
-        // it on the owner's page but out of the "something is broken" bucket.
-        severity: finalStatus === 429 || err.databaseUnavailable ? 'warning' : 'error',
-      })
-    );
-  }
 
   // Default error response
   let statusCode = err.statusCode || 500;
@@ -65,6 +47,13 @@ function errorHandler(err, req, res, next) {
       case '23505': // Unique violation
         statusCode = 409;
         errorMessage = 'Duplicate entry: ' + (err.detail || '');
+        break;
+      case '23P01': // Exclusion violation — two overlapping appointments
+        // The overlap guard (`appointments_no_overlap`) refusing a write is a
+        // normal business answer, not a server fault: without this case it
+        // would fall through to a 500 and land in the owner's error feed.
+        statusCode = 409;
+        errorMessage = 'That time slot is already taken by another appointment';
         break;
       case '23503': // Foreign key violation
         statusCode = 400;
@@ -116,6 +105,35 @@ function errorHandler(err, req, res, next) {
     errorMessage = 'Unexpected file field';
   }
 
+  // Mirror real server faults into the owner's error page — but only when the
+  // response really is a fault. The status is read AFTER the mapping above: a
+  // PG unique violation answers 409, and recording it as a 500 put phantom
+  // "server faults" on the owner's page.
+  //
+  // `res.locals.backendRecorded` marks the failure as already filed so the
+  // response interceptor (src/middleware/backendFaultMirror.js) — which
+  // mirrors inline `res.status(500).json(...)` answers — does not file a
+  // second row for the same failure. Without the flag one thrown 500 produced
+  // two rows whenever the mapped body differed from the raw message: the
+  // recorder de-duplicates by digest + message, so 'Database error: …' and the
+  // original message looked like two different faults.
+  if (statusCode >= 500 || statusCode === 429) {
+    res.locals.backendRecorded = true;
+    const { recordBackendError } = require('../utils/backendMonitor');
+    setImmediate(() =>
+      recordBackendError({
+        status: statusCode,
+        method: req.method,
+        path: req.originalUrl,
+        message: err.message || 'Internal server error',
+        stack: err.stack,
+        // A lost connection is infrastructure flapping, not an app bug — keep
+        // it on the owner's page but out of the "something is broken" bucket.
+        severity: statusCode === 429 || err.databaseUnavailable ? 'warning' : 'error',
+      })
+    );
+  }
+
   // Send error response
   res.status(statusCode).json({
     success: false,
@@ -133,7 +151,9 @@ function errorHandler(err, req, res, next) {
  * Not found handler (404)
  */
 function notFound(req, res, next) {
-  const error = new Error(`Route not found: ${req.method} ${req.path}`);
+  // The path goes into the response body AND the log line, so a JWT-shaped
+  // segment must not survive into either of them.
+  const error = new Error(`Route not found: ${req.method} ${redactUrl(req.path)}`);
   error.statusCode = 404;
   next(error);
 }

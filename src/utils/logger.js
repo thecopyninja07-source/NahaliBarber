@@ -70,7 +70,9 @@ function shouldLog(msg, level) {
   return true;
 }
 
-setInterval(() => {
+// Housekeeping must never be the reason a process stays alive (tests require
+// this module too). In the server the HTTP listeners hold the process open.
+const dedupTimer = setInterval(() => {
   const now = Date.now();
   for (const [msg, info] of recentErrors.entries()) {
     if (now - info.lastSeen > DEDUP_WINDOW && info.count > 1) {
@@ -86,6 +88,7 @@ setInterval(() => {
     }
   }
 }, 30_000);
+dedupTimer.unref();
 
 // ── Core log ─────────────────────────────────────────────
 function log(level, mod, msg, data) {
@@ -118,6 +121,35 @@ function log(level, mod, msg, data) {
   process.stdout.write(line + '\n');
 }
 
+// ── URL redaction ────────────────────────────────────────
+// A URL can carry a credential in its query string (the SSE stream used to
+// carry the account JWT; tickets are short-lived but still credentials). No log
+// line may contain one: replace the VALUE of any sensitive parameter, leaving
+// the name visible so the request stays diagnosable.
+const SENSITIVE_PARAM = /([?&][^=\s&]*(?:token|ticket|secret|password|api[_-]?key)[^=\s&]*=)[^&\s]*/gi;
+
+/**
+ * Collapse JWT-shaped credentials wherever a URL can carry them, so a token
+ * never survives into server logs, monitoring tables or URLs.
+ *
+ *   /some/path/<jwt>          → /some/path/[REDACTED]
+ *   /verify/<jwt>?step=2      → /verify/[REDACTED]?step=2
+ *   /callback?next=<jwt>      → /callback?next=[REDACTED]
+ *   /api/v1/events?ticket=xxx → /api/v1/events?ticket=***    (existing)
+ *
+ * A JWT is dot-separated base64url segments; requiring a long first segment
+ * keeps ordinary dotted paths (version numbers like /v1.2.3, file names like
+ * report.final.pdf) out of the match. A path segment is preceded by `/`, a
+ * query value by `=`, hence the lookbehind.
+ */
+const JWT_SHAPE = /(?<=[\/=])[a-zA-Z0-9_-]{10,}(?:\.[a-zA-Z0-9_-]{2,}){2,}(?=[\/?#&\s]|$)/g;
+
+function redactUrl(url) {
+  return String(url ?? '')
+    .replace(JWT_SHAPE, '[REDACTED]')
+    .replace(SENSITIVE_PARAM, '$1***');
+}
+
 // ── Public API ───────────────────────────────────────────
 function createLogger(mod) {
   return {
@@ -132,4 +164,4 @@ function createRequestLogger(req) {
   return createLogger(req.method || 'HTTP');
 }
 
-module.exports = { createLogger, createRequestLogger, log };
+module.exports = { createLogger, createRequestLogger, log, redactUrl };

@@ -19,6 +19,8 @@
 //     instead of retry-storming whatever is already broken.
 
 const { query } = require('../config/database');
+const { routeShape } = require('./routeShape');
+const { redactUrl } = require('./logger');
 
 const DEDUP_MS = 60_000;
 const recent = new Map(); // dedup key → last-recorded timestamp
@@ -40,14 +42,28 @@ let quietUntil = 0; // cooldown after a recording failure
  *   recordBackendError({ status: 500, method: 'GET', path: '/api/v1/x',
  *                        message: '...', stack: '...', severity: 'error' })
  */
-async function recordBackendError({ status, method, path, message, stack, severity }) {
+async function recordBackendError({
+  status,
+  method,
+  path,
+  message,
+  stack,
+  severity,
+  // Optional overrides for faults that are not an HTTP request of ours (push
+  // sends, background jobs): `digest`/`url` replace the route-derived pair and
+  // `userId` records the affected account. Everything else is unchanged.
+  digest = null,
+  url = null,
+  userId = null,
+}) {
   try {
     if (Date.now() < quietUntil) return;
     if (path && (path.startsWith('/api/v1/errors') || path.startsWith('/api/errors'))) return;
 
     const kind = status || 'fatal';
-    const route = `${method || '-'} ${path || '-'}`;
-    const key = `${kind}::${route}::${message}`;
+    const route = routeShape(method, path);
+    const rowDigest = digest || `backend:${kind}:${route}`;
+    const key = `${rowDigest}::${message}`;
     const now = Date.now();
     const last = recent.get(key);
     if (last && now - last < DEDUP_MS) return;
@@ -59,12 +75,15 @@ async function recordBackendError({ status, method, path, message, stack, severi
 
     await query(
       `INSERT INTO client_errors (message, stack, digest, url, user_id, user_role, client_timestamp, severity, source)
-       VALUES ($1, $2, $3, $4, NULL, NULL, NOW(), $5, 'backend')`,
+       VALUES ($1, $2, $3, $4, $5, NULL, NOW(), $6, 'backend')`,
       [
-        String(message).slice(0, 500),
+        // Same rule as the logs: a message that embeds a credential-shaped URL
+        // (a 404 echoing the path, say) is redacted before it is stored.
+        String(redactUrl(message)).slice(0, 500),
         stack ? String(stack).slice(0, 2048) : null,
-        `backend:${kind}:${route}`,
-        route.trim(),
+        rowDigest,
+        (url || route).trim(),
+        userId,
         sev,
       ]
     );
@@ -74,4 +93,28 @@ async function recordBackendError({ status, method, path, message, stack, severi
   }
 }
 
-module.exports = { recordBackendError };
+/**
+ * Record a genuine push-delivery failure (a push service that rejected the
+ * send, or could not be reached). Background sends have no HTTP request behind
+ * them, so this is their only path to the owner's error page.
+ *
+ * Safe by construction: the subscription (endpoint + auth/p256dh keys) is
+ * never passed in, the reason is stripped of URLs and truncated, and no stack
+ * is stored. An expired subscription (410) is deliberately NOT recorded — its
+ * removal is routine housekeeping, not an outage.
+ */
+function recordPushFailure({ userId = null, kind = 'generic', category = 'send', error } = {}) {
+  const raw = error && error.message ? String(error.message) : String(error || 'unknown failure');
+  const reason = raw.replace(/https?:\/\/\S+/gi, '[endpoint]').slice(0, 300);
+  const categorySafe = /^[a-z0-9._-]{1,40}$/i.test(String(category)) ? category : 'send';
+  const kindSafe = /^[a-z0-9._-]{1,60}$/i.test(String(kind)) ? kind : 'generic';
+  return recordBackendError({
+    message: `Push ${categorySafe} failed: ${reason}`,
+    severity: 'error',
+    userId,
+    digest: `backend:push:${categorySafe}:${kindSafe}`,
+    url: `push:${categorySafe}`,
+  });
+}
+
+module.exports = { recordBackendError, recordPushFailure };

@@ -24,6 +24,8 @@ interface TopError {
   /** 'client' = the page crashed · 'api' = a request it made failed */
   source: string | null;
   count: number;
+  /** First occurrence of the group (MIN(created_at) across its rows). */
+  firstSeen?: string | null;
   lastSeen: string;
   affectedRoles: string[];
 }
@@ -34,15 +36,38 @@ interface TimelineBucket {
   count: number;
 }
 
+interface SchedulerHealth {
+  mode: string;
+  running: boolean;
+  lastRunAt: string | null;
+  lastSuccessAt: string | null;
+  lastSource: string | null;
+  lastError: string | null;
+  runs: number;
+  externalRuns: number;
+  watchdogRuns: number;
+  failures: number;
+}
+
 interface ErrorStats {
   period: string;
   totalErrors: number;
   bySeverity: Record<string, number>;
   bySource: { client: number; api: number; backend: number };
+  /** Active groups only — last seen within the inactivity window. */
   topErrors: TopError[];
+  /** Groups that stopped occurring (older than the window); kept for history. */
+  resolvedTopErrors?: TopError[];
+  /** Group totals before the display caps. */
+  activeGroupCount?: number;
+  resolvedGroupCount?: number;
+  /** Inactivity window used for the split, in ms. */
+  activeWindowMs?: number;
   timeline: TimelineBucket[];
   affectedUsers: number;
   topUrls: { url: string; count: number }[];
+  /** Present once the API reports it; older payloads simply hide the card. */
+  scheduler?: SchedulerHealth;
 }
 
 // ── Severity config ──────────────────────────────────────
@@ -149,10 +174,12 @@ const ErrorRow = ({
   error,
   expanded,
   onToggle,
+  resolved = false,
 }: {
   error: TopError;
   expanded: boolean;
   onToggle: () => void;
+  resolved?: boolean;
 }) => {
   const { t } = useI18n();
   const sev = SEVERITY_CONFIG[error.severity] || SEVERITY_CONFIG.error;
@@ -181,6 +208,11 @@ const ErrorRow = ({
             <span className={`text-[10px] sm:text-xs font-semibold px-1.5 py-0.5 rounded ${source.bg}`}>
               {t(source.i18nKey)}
             </span>
+            {resolved && (
+              <span className="text-[10px] sm:text-xs font-semibold px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-700">
+                {t('owner.errors.resolved')}
+              </span>
+            )}
             <span className="text-[10px] sm:text-xs text-gray-400">
               {error.count}×
             </span>
@@ -224,6 +256,11 @@ const ErrorRow = ({
               count: error.count,
             })}
           </p>
+          {error.firstSeen && (
+            <p className="text-[10px] sm:text-xs text-gray-400 mt-1">
+              {t('owner.errors.firstSeen', { time: getTimeAgo(error.firstSeen) })}
+            </p>
+          )}
         </div>
       )}
     </div>
@@ -266,6 +303,15 @@ function getTimeAgo(iso: string): string {
   return `${days}d`;
 }
 
+/** "24h" / "90m" / "3d" — how long a quiet error stays on the active list. */
+function formatWindow(ms?: number): string {
+  if (!ms || !Number.isFinite(ms) || ms <= 0) return '24h';
+  const hours = ms / 3_600_000;
+  if (hours < 1) return `${Math.max(1, Math.round(ms / 60_000))}m`;
+  if (hours < 48) return `${Number.isInteger(hours) ? hours : hours.toFixed(1)}h`;
+  return `${Math.round(hours / 24)}d`;
+}
+
 // ── Main page ────────────────────────────────────────────
 export default function OwnerErrorsPage() {
   const { t } = useI18n();
@@ -289,6 +335,8 @@ export default function OwnerErrorsPage() {
   const [sourceFilter, setSourceFilter] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [expandedIndex, setExpandedIndex] = useState<number | null>(null);
+  // Which list the card shows: active groups (default) or resolved history.
+  const [listMode, setListMode] = useState<'active' | 'resolved'>('active');
 
   const fetchStats = useCallback(
     async (silent = false) => {
@@ -332,7 +380,7 @@ export default function OwnerErrorsPage() {
 
   // Client-side filter on top errors
   const filteredErrors = useMemo(() => {
-    let list = stats.topErrors;
+    let list = listMode === 'resolved' ? stats.resolvedTopErrors || [] : stats.topErrors;
     if (severityFilter) {
       list = list.filter((e) => e.severity === severityFilter);
     }
@@ -348,9 +396,10 @@ export default function OwnerErrorsPage() {
       );
     }
     return list;
-  }, [stats.topErrors, severityFilter, sourceFilter, searchQuery]);
+  }, [listMode, stats.topErrors, stats.resolvedTopErrors, severityFilter, sourceFilter, searchQuery]);
 
   const maxUrlCount = Math.max(...stats.topUrls.map((u) => u.count), 1);
+  const schedulerHealth = stats.scheduler;
 
   if (loading) {
     return (
@@ -401,6 +450,61 @@ export default function OwnerErrorsPage() {
         </div>
       </div>
 
+      {/* Scheduler health — reminders and expiries are swept by one job that
+          an external trigger owns in production. When the trigger dies, no
+          error is filed anywhere (nothing threw), so this card has to say it
+          out loud. Labels are English for now: translating them is a separate
+          i18n pass. */}
+      {schedulerHealth && (
+        <div className="card p-3 sm:p-5 animate-fade-up">
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="text-base sm:text-lg" aria-hidden>
+                {!schedulerHealth.running ? '🔴' : schedulerHealth.lastError ? '🟠' : '🟢'}
+              </span>
+              <h3 className="section-title text-sm sm:text-base">
+                {!schedulerHealth.running
+                  ? 'Scheduler stopped'
+                  : schedulerHealth.lastError
+                    ? 'Scheduler running — last sweep failed'
+                    : 'Scheduler running'}
+              </h3>
+              <span className="badge-gray text-[10px] sm:text-xs px-2 py-0.5">
+                {schedulerHealth.mode === 'external' ? 'External trigger' : 'In-process'}
+              </span>
+            </div>
+            <p className="text-[10px] sm:text-xs text-gray-500">
+              Last successful run:{' '}
+              <span className="font-semibold text-gray-700">
+                {schedulerHealth.lastSuccessAt
+                  ? new Date(schedulerHealth.lastSuccessAt).toLocaleString()
+                  : 'never since server start'}
+              </span>
+            </p>
+          </div>
+
+          {schedulerHealth.mode === 'external' && schedulerHealth.externalRuns === 0 && (
+            <p className="mt-2 text-[10px] sm:text-xs font-medium text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5">
+              ⚠️ The external trigger has not fired since the server started
+              {schedulerHealth.watchdogRuns > 0
+                ? ' — sweeps are only running via the watchdog fallback.'
+                : '.'}{' '}
+              Check the cron job that calls /api/v1/cron/run.
+            </p>
+          )}
+
+          {schedulerHealth.lastError && (
+            <p className="mt-2 text-[10px] sm:text-xs text-red-700">
+              Last sweep error: <span className="font-mono">{schedulerHealth.lastError}</span>
+            </p>
+          )}
+
+          <p className="mt-2 text-[10px] sm:text-xs text-gray-400">
+            Runs since server start: {schedulerHealth.runs} · failures: {schedulerHealth.failures}
+          </p>
+        </div>
+      )}
+
       {/* Summary cards */}
       <div className="grid grid-cols-2 lg:grid-cols-5 gap-2 sm:gap-4">
         <StatCard value={stats.totalErrors} label={t('owner.errors.total')} tone="default" />
@@ -439,12 +543,39 @@ export default function OwnerErrorsPage() {
         {/* Top errors list */}
         <div className="lg:col-span-2 card animate-fade-up">
           <div className="px-3 sm:px-4 py-3 border-b border-gray-100">
-            <div className="flex items-center justify-between gap-2 mb-2">
-              <h3 className="section-title text-sm sm:text-base">{t('owner.errors.topErrors')}</h3>
+            <div className="flex items-center justify-between gap-2 mb-1">
+              {/* Active (default) vs resolved history — never mixed. */}
+              <div className="flex gap-0.5 bg-gray-100 rounded-lg p-0.5">
+                <button
+                  onClick={() => { setListMode('active'); setExpandedIndex(null); }}
+                  aria-pressed={listMode === 'active'}
+                  className={`px-2.5 py-1 rounded text-[10px] sm:text-xs font-semibold transition-all ${
+                    listMode === 'active'
+                      ? 'bg-white text-gray-900 shadow-sm'
+                      : 'text-gray-500 hover:text-gray-700'
+                  }`}
+                >
+                  {t('owner.errors.active')} ({stats.activeGroupCount ?? stats.topErrors.length})
+                </button>
+                <button
+                  onClick={() => { setListMode('resolved'); setExpandedIndex(null); }}
+                  aria-pressed={listMode === 'resolved'}
+                  className={`px-2.5 py-1 rounded text-[10px] sm:text-xs font-semibold transition-all ${
+                    listMode === 'resolved'
+                      ? 'bg-white text-gray-900 shadow-sm'
+                      : 'text-gray-500 hover:text-gray-700'
+                  }`}
+                >
+                  {t('owner.errors.resolved')} ({stats.resolvedGroupCount ?? (stats.resolvedTopErrors?.length || 0)})
+                </button>
+              </div>
               <span className="badge-gray text-[10px] sm:text-xs px-2 py-0.5">
                 {filteredErrors.length}
               </span>
             </div>
+            <p className="text-[10px] sm:text-xs text-gray-400 mb-2">
+              {t('owner.errors.activeWindowNote', { window: formatWindow(stats.activeWindowMs) })}
+            </p>
             <div className="flex items-center gap-2">
               {/* Search */}
               <div className="flex-1 relative">
@@ -531,7 +662,11 @@ export default function OwnerErrorsPage() {
                 <IconAlert width={20} height={20} />
               </span>
               <p className="text-gray-500 font-medium text-xs sm:text-sm mt-2">
-                {stats.totalErrors === 0 ? t('owner.errors.noErrors') : t('owner.errors.noResults')}
+                {listMode === 'resolved'
+                  ? t('owner.errors.noResolved')
+                  : stats.totalErrors === 0
+                    ? t('owner.errors.noErrors')
+                    : t('owner.errors.noResults')}
               </p>
             </div>
           ) : (
@@ -542,6 +677,7 @@ export default function OwnerErrorsPage() {
                   error={err}
                   expanded={expandedIndex === i}
                   onToggle={() => setExpandedIndex(expandedIndex === i ? null : i)}
+                  resolved={listMode === 'resolved'}
                 />
               ))}
             </div>
