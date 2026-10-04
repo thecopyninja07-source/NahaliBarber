@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from 'react';
 import { registerChromeRefresher } from './apiStatus';
+import { reportAuthExpired } from './sessionExpiry';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000';
 
@@ -85,43 +86,37 @@ function destroySharedES() {
   connected = false;
 }
 
-/** Create (or reuse) the shared EventSource with retry logic. */
-function getSharedES(): EventSource | null {
-  const token = localStorage.getItem('token');
-  if (!token) return null;
-
-  // Token changed → fresh start
-  if (sharedToken !== token) {
-    destroySharedES();
-    sharedToken = token;
-    retryCount = 0;
-  }
-
-  // Already open and healthy → reuse
-  if (sharedES && sharedES.readyState === EventSource.OPEN) {
-    return sharedES;
-  }
-
-  // Already connecting (READY_STATE = 0) → don't duplicate
-  if (sharedES && sharedES.readyState === EventSource.CONNECTING) {
-    return sharedES;
-  }
-
-  // Exhausted retries → don't keep hammering the server
-  if (retryCount >= MAX_RETRIES) {
+/**
+ * Mint a stream ticket from the caller's Bearer token.
+ *
+ * The SSE URL must not carry the account JWT — URLs leak into proxy logs,
+ * monitoring rows and error reports — so the JWT travels in an Authorization
+ * header on this one POST, and the short-lived single-use ticket goes in the
+ * stream URL. A ticket is consumed by the connection, and a reconnect mints a
+ * new one.
+ *
+ * Returns null when the API refuses the session (401/403): no ticket will ever
+ * authenticate, so retrying is pointless until the token itself changes.
+ */
+async function mintTicket(token: string): Promise<string | null> {
+  const res = await fetch(`${API_URL}/api/v1/events/ticket`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  if (res.status === 401 || res.status === 403) {
+    // The session itself was refused (expired, revoked, deactivated): no
+    // ticket will ever authenticate. Clear it and go to the login screen
+    // instead of silently capping retries against a dead session.
+    reportAuthExpired();
     return null;
   }
+  if (!res.ok) throw new Error(`ticket request failed (${res.status})`);
+  const body = await res.json().catch(() => null);
+  return body?.data?.ticket ?? null;
+}
 
-  // Clean up any dead socket
-  destroySharedES();
-  sharedToken = token;
-
-  const es = new EventSource(`${API_URL}/api/v1/events?token=${encodeURIComponent(token)}`);
-  sharedES = es;
-
-  // Carry every page's subscriptions onto the fresh socket, so a reconnect
-  // restores push for pages that are already mounted and will never re-run
-  // their subscribe effect.
+/** Attach every mounted page's listeners to a freshly created socket. */
+function wireSocket(es: EventSource) {
   for (const entry of listenerRegistry) es.addEventListener(entry.event, entry.handler);
 
   es.onopen = () => {
@@ -132,26 +127,88 @@ function getSharedES(): EventSource | null {
   es.onerror = () => {
     connected = false;
     es.close();
+    scheduleReconnect();
+  };
+}
 
-    // Don't retry if token is gone (logged out)
-    if (!localStorage.getItem('token')) {
-      sharedES = null;
+/** Replace the current socket with one opened by a fresh ticket. */
+function openSharedES(ticket: string) {
+  destroySharedES();
+  const es = new EventSource(`${API_URL}/api/v1/events?ticket=${encodeURIComponent(ticket)}`);
+  sharedES = es;
+  wireSocket(es);
+}
+
+/** Wait and try again — unless logged out or out of retries. */
+function scheduleReconnect() {
+  // Don't retry if the token is gone (logged out)
+  if (!localStorage.getItem('token')) {
+    sharedES = null;
+    return;
+  }
+  if (retryCount >= MAX_RETRIES) return;
+
+  const delay = backoff(retryCount);
+  retryCount++;
+  if (reconnectTimer) clearTimeout(reconnectTimer);
+  reconnectTimer = setTimeout(() => {
+    reconnectTimer = null;
+    sharedES = null; // force a fresh mint + socket
+    void connectSharedES();
+  }, delay);
+}
+
+let connecting = false;
+
+/** Create (or reuse) the shared EventSource, minting a ticket when needed. */
+async function connectSharedES(): Promise<void> {
+  const token = localStorage.getItem('token');
+  if (!token) {
+    destroySharedES();
+    sharedToken = null;
+    return;
+  }
+
+  // Token changed (login / another account) → fresh start
+  if (sharedToken !== token) {
+    destroySharedES();
+    sharedToken = token;
+    retryCount = 0;
+  }
+
+  // Already open, or connecting → reuse
+  if (sharedES && (sharedES.readyState === EventSource.OPEN || sharedES.readyState === EventSource.CONNECTING)) {
+    return;
+  }
+
+  // Exhausted retries → don't keep hammering the server
+  if (retryCount >= MAX_RETRIES) return;
+
+  // One mint at a time
+  if (connecting) return;
+  connecting = true;
+  try {
+    const ticket = await mintTicket(token);
+    if (!ticket) {
+      // The session token itself was refused — every retry would be refused too.
+      // Stay stopped until the token changes (a new login resets retryCount).
+      destroySharedES();
+      retryCount = MAX_RETRIES;
       return;
     }
+    openSharedES(ticket);
+  } catch {
+    // Could not even mint (server unreachable) — treat it as a dropped stream.
+    scheduleReconnect();
+  } finally {
+    connecting = false;
+  }
+}
 
-    if (retryCount < MAX_RETRIES) {
-      const delay = backoff(retryCount);
-      retryCount++;
-      reconnectTimer = setTimeout(() => {
-        reconnectTimer = null;
-        // Force a fresh connection attempt
-        sharedES = null;
-        getSharedES();
-      }, delay);
-    }
-  };
-
-  return es;
+/** Sync entry point used by the hook; the connection work happens in the background. */
+function getSharedES(): EventSource | null {
+  void connectSharedES();
+  return sharedES;
 }
 
 /** Whether the SSE stream is currently connected (exported for polling logic). */

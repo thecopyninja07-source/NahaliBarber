@@ -14,12 +14,15 @@
 //     (and logged), never broadcast: a forgotten audience must fail loudly and
 //     privately, never loudly-and-publicly.
 //
-// Endpoint: GET /api/v1/events?token=<jwt>   (native EventSource on the client)
+// Auth: POST /api/v1/events/ticket (Bearer JWT) → GET /api/v1/events?ticket=…
+// The account JWT is NEVER put in the stream URL: it would leak through proxy
+// logs, error reports and monitoring rows. The ticket is single-use and dies in
+// a minute, so a leaked URL carries no session (see services/sseTickets.js).
 
 const { EventEmitter } = require('events');
-const jwt = require('jsonwebtoken');
 const User = require('../models/User');
 const { selectClients, encodeEvent } = require('../utils/realtimeAudience');
+const { issueTicket, consumeTicket } = require('./sseTickets');
 
 const bus = new EventEmitter();
 const clients = new Set(); // { res, userId, role }
@@ -58,19 +61,33 @@ function emit(event, payload = {}, audience) {
 }
 
 /**
- * SSE handler: validates ?token=, keeps the connection open, streams events.
+ * Mint a stream ticket for the authenticated caller. The frontend calls this
+ * with its Bearer token, then opens EventSource with the short-lived ticket.
+ */
+async function handleTicket(req, res) {
+  if (!req.user || !req.user.id) {
+    return res.status(401).json({ success: false, error: 'Authentication required' });
+  }
+  const { ticket, expiresInMs } = issueTicket(req.user.id, req.user.token_version);
+  res.json({ success: true, data: { ticket, expiresIn: Math.round(expiresInMs / 1000) } });
+}
+
+/**
+ * SSE handler: redeems ?ticket= (single use), keeps the connection open and
+ * streams the events addressed to that user.
+ *
+ * There is deliberately no ?token= path — an account JWT must never be accepted
+ * from the URL, or it will end up in logs and monitoring rows.
  */
 async function handleSSE(req, res) {
-  const token = req.query.token;
-  if (!token) {
-    return res.status(401).json({ success: false, error: 'Missing token' });
+  const ticket = req.query.ticket;
+  if (!ticket) {
+    return res.status(401).json({ success: false, error: 'Missing ticket' });
   }
 
-  let decoded;
-  try {
-    decoded = jwt.verify(token, process.env.JWT_SECRET);
-  } catch (err) {
-    return res.status(401).json({ success: false, error: 'Invalid token' });
+  const record = consumeTicket(ticket);
+  if (!record) {
+    return res.status(401).json({ success: false, error: 'Invalid or expired ticket' });
   }
 
   // Must not reject: this handler is async and Express does not catch it, so a
@@ -78,7 +95,7 @@ async function handleSSE(req, res) {
   // treats as fatal and kills the whole server (every other route with it).
   let user;
   try {
-    user = await User.findById(decoded.id);
+    user = await User.findById(record.userId);
   } catch (err) {
     console.error('⚠️  SSE: user lookup failed —', err.message);
     return res.status(503).json({ success: false, error: 'Service temporarily unavailable' });
@@ -86,6 +103,12 @@ async function handleSSE(req, res) {
 
   if (!user || user.is_active === false) {
     return res.status(401).json({ success: false, error: 'User not found' });
+  }
+
+  // A ticket inherits the token version it was minted with, so a password
+  // change or deactivation between mint and connect revokes the ticket too.
+  if ((Number(user.token_version) || 0) !== record.tokenVersion) {
+    return res.status(401).json({ success: false, error: 'Invalid or expired ticket' });
   }
 
   res.writeHead(200, {
@@ -117,4 +140,4 @@ async function handleSSE(req, res) {
   });
 }
 
-module.exports = { emit, handleSSE, selectClients, bus, clients };
+module.exports = { emit, handleSSE, handleTicket, selectClients, bus, clients };
