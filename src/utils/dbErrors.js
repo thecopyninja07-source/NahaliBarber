@@ -4,7 +4,9 @@
 // The routes already pre-check what they can (slot availability, ownership, …),
 // but two things slip past a pre-check by design:
 //   * a race — two requests for the same slot both pass the check, and the
-//     `idx_appointments_slot_unique` index refuses the second INSERT;
+//     database refuses the second write: `idx_appointments_slot_unique` for an
+//     identical start time (23505), `appointments_no_overlap` for any
+//     overlapping window (23P01);
 //   * a revive — that index only covers `status <> 'cancelled'`, so a cancelled
 //     appointment can share a slot with a live one until something revives it.
 // Both used to surface as a 500 that echoed the raw Postgres text (including the
@@ -16,11 +18,20 @@
 // bare object keys — `22P02` would be a syntax error.
 const DEFAULT_MESSAGES = {
   '23505': 'That time slot is already taken by another appointment',
+  // 23P01 is the overlap exclusion constraint — same meaning, same answer as
+  // 23505. Which of the two objects refuses a write is an implementation detail
+  // of the database, so the client must not be able to tell them apart.
+  '23P01': 'That time slot is already taken by another appointment',
   '23503': 'Referenced record not found',
   '23502': 'Required field is missing',
   '22P02': 'Invalid data format',
   '22007': 'Invalid date or time format',
   '22008': 'Date or time out of range',
+  // 40P01 is a deadlock: Postgres aborted ONE statement after detecting a
+  // lock cycle. The statement was rolled back whole, so it wrote nothing and
+  // the client can safely retry the request — a 409 would falsely claim the
+  // slot was taken, so this is a 503 with retry wording.
+  '40P01': 'The service was briefly busy (database contention). Please try again in a moment.',
 };
 
 /**
@@ -31,10 +42,34 @@ const DEFAULT_MESSAGES = {
 function postgresErrorResponse(error, messages = {}) {
   const code = error && error.code;
   if (!code || !(code in DEFAULT_MESSAGES)) return null;
-  return { status: code === '23505' ? 409 : 400, error: messages[code] || DEFAULT_MESSAGES[code] };
+  const status = code === '23505' || code === '23P01' ? 409
+    : code === '40P01' ? 503
+    : 400;
+  return {
+    status,
+    error: messages[code] || DEFAULT_MESSAGES[code],
+  };
 }
 
 const isUniqueViolation = (error) => Boolean(error) && error.code === '23505';
+
+/**
+ * Postgres detected a deadlock and aborted this statement (SQLSTATE 40P01).
+ * The statement was rolled back whole: it is safe to run again, but only as a
+ * STANDALONE statement — inside an explicit transaction the transaction itself
+ * is aborted and must be retried as a unit.
+ */
+const isDeadlock = (error) => Boolean(error) && error.code === '40P01';
+
+/**
+ * Did this write lose the slot race? Two database objects can refuse the same
+ * booking — the partial unique index (an identical start time, 23505) and the
+ * overlap exclusion constraint (any overlapping window, 23P01). Callers that
+ * have their own half-finished work to unwind (a proposal whose hold just lost
+ * the race) must ask this, not match one code: which index catches the write
+ * first is not something the application can or should predict.
+ */
+const isSlotConflict = (error) => Boolean(error) && (error.code === '23505' || error.code === '23P01');
 
 // =============================================
 // CONNECTION LOSS
@@ -126,9 +161,50 @@ function connectionErrorResponse(message = CONNECTION_ERROR_MESSAGE) {
   return { status: 503, error: message };
 }
 
+// =============================================
+// DEADLOCK RETRY
+//
+// The retry itself is deliberately tiny and lives here so it can be unit
+// tested without importing the database module (which runs migrations on
+// import): one attempt, one jittered pause, one re-run — never a loop.
+// `statement` must be a standalone query; see `isDeadlock` above.
+// =============================================
+
+const DEADLOCK_RETRY_DELAY_MS = 100;
+const DEADLOCK_RETRY_JITTER_MS = 100;
+
+const defaultSleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/**
+ * Run `statement`; if it fails with a deadlock, wait a small jittered moment
+ * and run it exactly once more. A second deadlock is NOT retried again — it
+ * surfaces to the caller (the routes answer 503 through
+ * `postgresErrorResponse`).
+ *
+ * @param {() => Promise<any>} statement
+ * @param {{label?: string, sleep?: (ms: number) => Promise<void>}} [options]
+ * @returns {Promise<any>}
+ */
+async function retryOnDeadlock(statement, { label = '', sleep = defaultSleep } = {}) {
+  try {
+    return await statement();
+  } catch (err) {
+    if (!isDeadlock(err)) throw err;
+    const waitMs = DEADLOCK_RETRY_DELAY_MS + Math.floor(Math.random() * (DEADLOCK_RETRY_JITTER_MS + 1));
+    console.warn(
+      `⚠️  Deadlock detected (40P01): retrying the statement once in ${waitMs}ms${label ? ` — ${label}` : ''}`
+    );
+    await sleep(waitMs);
+    return statement();
+  }
+}
+
 module.exports = {
   postgresErrorResponse,
   isUniqueViolation,
+  isSlotConflict,
+  isDeadlock,
+  retryOnDeadlock,
   isTransientConnectionError,
   connectionErrorResponse,
   CONNECTION_ERROR_MESSAGE,

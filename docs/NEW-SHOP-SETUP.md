@@ -82,6 +82,11 @@ Replace these files in `frontend/public/`:
    - Service role key
    - Database connection string
 
+> **Overlap guard:** the double-booking guard (`btree_gist` + the
+> `appointments_no_overlap` constraint) is applied automatically on the first
+> backend boot. `GET /health` reports whether it is active. To apply it by hand
+> or roll it back, follow [OVERLAP-GUARD.md](./OVERLAP-GUARD.md).
+
 ### Step 4: Set environment variables
 
 **Backend `.env`:**
@@ -94,6 +99,8 @@ VAPID_PRIVATE_KEY=xxx
 VAPID_EMAIL=mailto:contact@newshop.com
 OWNER_SECRET=choose-a-secret-here
 RUN_CRON=external
+# Optional: how long a quiet error group stays "active" on the Owner Error page (hours, default 24)
+# ERROR_ACTIVE_WINDOW_HOURS=24
 PORT=5000
 ```
 

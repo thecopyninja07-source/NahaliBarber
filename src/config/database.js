@@ -1,5 +1,20 @@
 // src/config/database.js
-const { Pool } = require('pg');
+const { Pool, types } = require('pg');
+
+// ── Timestamp reading: `timestamp without time zone` means UTC ──
+//
+// Every connection this app opens runs in UTC (the pooler's default), so the
+// TIMESTAMP columns — created_at, updated_at, check_in_sent_at… — hold UTC
+// wall-clock values. node-postgres, however, parses `timestamp without time
+// zone` as the PROCESS's local time. This process runs with TZ=Africa/Tunis
+// (see config/timezone.js), so a stored 06:34 was read back as 05:34Z: every
+// such timestamp the API returned was one hour early, and the browser
+// faithfully rendered it an hour behind. The storage convention is UTC, so
+// read it back as UTC — no stored value is rewritten, and no display code
+// needs to know about it.
+types.setTypeParser(1114, (value) =>
+  value === null ? null : new Date(`${value.replace(' ', 'T')}Z`)
+);
 
 const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
@@ -46,6 +61,11 @@ async function runMigrations() {
     await client.query("ALTER TABLE appointments ADD COLUMN IF NOT EXISTS barber_notified_at TIMESTAMP");
     await client.query("ALTER TABLE appointments ADD COLUMN IF NOT EXISTS reminders_sent TEXT DEFAULT ''");
     await client.query("ALTER TABLE users ADD COLUMN IF NOT EXISTS locale TEXT DEFAULT 'en'");
+    // Session revocation: a JWT's `tv` claim must equal this column, so bumping
+    // it (password change, deactivation) invalidates every JWT issued before
+    // the bump. Existing rows default to 0, and old tokens without `tv` stay
+    // valid only while the column is 0 (see utils/tokenVersion.js).
+    await client.query("ALTER TABLE users ADD COLUMN IF NOT EXISTS token_version INTEGER NOT NULL DEFAULT 0");
     await client.query("ALTER TABLE waiting_list ADD COLUMN IF NOT EXISTS offer_expires_at TIMESTAMPTZ");
     await client.query("ALTER TABLE waiting_list ADD COLUMN IF NOT EXISTS offer_count INTEGER DEFAULT 0");
     await client.query("ALTER TABLE appointments ADD COLUMN IF NOT EXISTS offer_expires_at TIMESTAMPTZ");
@@ -91,6 +111,56 @@ async function runMigrations() {
   } finally {
     client.release();
   }
+
+  // ── Overlap guard: the database refuses two live appointments that overlap ──
+  //
+  // `idx_appointments_slot_unique` only refuses an IDENTICAL start time; two
+  // requests for different start times whose windows overlap (10:00–11:00 and
+  // 10:30–11:30) both passed every read-then-write check and both got written.
+  // Availability is read before the write in every booking path, so no amount
+  // of care in the route can close that window — the database has to be the one
+  // that decides.
+  //
+  // `btree_gist` gives a GiST index the `=` operator for the uuid, so one index
+  // can say "same barber AND overlapping window". `date + time` is the
+  // timestamp the window starts at and `duration_minutes * interval '1 minute'`
+  // is how long it runs; half-open ranges keep back-to-back appointments
+  // (10:00–11:00 then 11:00–12:00) sellable.
+  //
+  // The predicate is deliberate: pending/confirmed are the rows that can still
+  // be served, and holds (waiting_offer / walkin_hold) are pending rows, so
+  // they block too. Cancelled rows are free by definition; completed rows are
+  // history — a few seeded ones already overlap each other from before the
+  // guard existed, and they can never be re-served.
+  //
+  // Runs in its OWN transaction: if the extension or the constraint cannot be
+  // created on this database, the migrations above must still stand and the app
+  // must still boot with the old (unique-index-only) guard. To undo the guard:
+  // ALTER TABLE appointments DROP CONSTRAINT appointments_no_overlap.
+  const overlapClient = await pool.connect();
+  try {
+    await overlapClient.query('BEGIN');
+    await overlapClient.query('CREATE EXTENSION IF NOT EXISTS btree_gist');
+    await overlapClient.query(`
+      DO $$
+      BEGIN
+        IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'appointments_no_overlap') THEN
+          ALTER TABLE appointments ADD CONSTRAINT appointments_no_overlap
+            EXCLUDE USING gist (
+              barber_id WITH =,
+              tsrange(date + time, date + time + duration_minutes * interval '1 minute') WITH &&
+            ) WHERE (status IN ('pending', 'confirmed'));
+        END IF;
+      END $$;
+    `);
+    await overlapClient.query('COMMIT');
+    console.log('✅ Overlap guard active (appointments_no_overlap)');
+  } catch (err) {
+    await overlapClient.query('ROLLBACK').catch(() => {});
+    console.error('❌ Overlap guard migration failed:', err.message);
+  } finally {
+    overlapClient.release();
+  }
 }
 
 runMigrations();
@@ -110,7 +180,17 @@ runMigrations();
 // same unique index the booking race already depends on (or is naturally
 // idempotent, like the sweeps). Retrying once is worth that; retrying twice is
 // not, so there is no loop.
-const { isTransientConnectionError } = require('../utils/dbErrors');
+//
+// A deadlock (40P01) is retried once as well, for a different reason: Postgres
+// aborted the statement after a lock cycle (concurrent writes tripping the
+// `appointments_no_overlap` exclusion check), and the statement was rolled back
+// whole — it wrote nothing. Re-running it is therefore safe, and it either wins
+// or loses cleanly (23P01/23505 → 409). This only holds for a STANDALONE
+// statement: this wrapper always runs one statement per pooled query, so it is
+// never inside an explicit transaction (begun via `pool.connect()` + BEGIN, as
+// the migrations do). Never use `query()` after a manual BEGIN — an aborted
+// transaction must be retried as a unit, which this wrapper cannot do.
+const { isTransientConnectionError, isDeadlock, retryOnDeadlock } = require('../utils/dbErrors');
 const DB_RETRY_DELAY_MS = parseInt(process.env.DB_RETRY_DELAY_MS || '', 10) || 150;
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -121,11 +201,17 @@ const query = async (text, params) => {
   try {
     result = await pool.query(text, params);
   } catch (err) {
-    if (!isTransientConnectionError(err)) throw err;
-    const clean = text.replace(/\s+/g, ' ').trim().substring(0, 80);
-    console.warn(`🔁 Database connection lost, retrying once (${err.message}) — ${clean}`);
-    await sleep(DB_RETRY_DELAY_MS);
-    result = await pool.query(text, params);
+    if (isDeadlock(err)) {
+      const clean = text.replace(/\s+/g, ' ').trim().substring(0, 80);
+      result = await retryOnDeadlock(() => pool.query(text, params), { label: clean });
+    } else if (isTransientConnectionError(err)) {
+      const clean = text.replace(/\s+/g, ' ').trim().substring(0, 80);
+      console.warn(`🔁 Database connection lost, retrying once (${err.message}) — ${clean}`);
+      await sleep(DB_RETRY_DELAY_MS);
+      result = await pool.query(text, params);
+    } else {
+      throw err;
+    }
   }
   const duration = Date.now() - start;
   if (duration > 500) {
@@ -135,4 +221,40 @@ const query = async (text, params) => {
   return result;
 };
 
-module.exports = { pool, query };
+// ── Overlap-guard status: does THIS database actually have the guard? ──
+// The migration above is deliberately best-effort — it logs and moves on so
+// the app can boot on a database that cannot install the extension. The cost
+// of that safety is that a failed guard is invisible after boot, which is
+// exactly how the double-booking bug went unnoticed in the first place. This
+// reads the catalog so /health can report it as a fact instead of a log line
+// someone has to remember.
+//
+// Catalog reads only (no table scan) and safe on an empty database:
+// `to_regclass` returns NULL when the table does not exist instead of throwing.
+async function overlapGuardStatus() {
+  const { rows } = await query(`
+    SELECT
+      EXISTS (
+        SELECT 1 FROM pg_constraint
+        WHERE conname = 'appointments_no_overlap'
+          AND contype = 'x'
+          AND conrelid = to_regclass('public.appointments')
+      ) AS installed,
+      EXISTS (SELECT 1 FROM pg_extension WHERE extname = 'btree_gist') AS extension_installed
+  `);
+  const row = rows[0] || {};
+  const installed = row.installed === true;
+  return {
+    status: installed ? 'active' : 'missing',
+    constraint: 'appointments_no_overlap',
+    extension: 'btree_gist',
+    // The constraint cannot outlive the extension (dropping it CASCADEs), so
+    // these agree in practice; the pair is reported to make drift diagnosable.
+    extensionInstalled: row.extension_installed === true,
+    // `missing` means two overlapping live appointments for the same barber can
+    // be written again (the exact bug the constraint closes). See
+    // docs/OVERLAP-GUARD.md for the migration and rollback steps.
+  };
+}
+
+module.exports = { pool, query, overlapGuardStatus };
