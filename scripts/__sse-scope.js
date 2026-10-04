@@ -56,12 +56,28 @@ async function api(who, method, path, body) {
   return { status: res.status, body: parsed };
 }
 
+/** Exchange a person's JWT (Bearer header) for a one-use stream ticket. */
+async function mintTicket(name) {
+  const res = await fetch(`${ORIGIN}/api/v1/events/ticket`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${tokens[name]}` },
+  });
+  const body = await res.json().catch(() => null);
+  if (!res.ok || !body?.data?.ticket) {
+    throw new Error(`ticket for ${name} — HTTP ${res.status} ${body?.error || ''}`);
+  }
+  return body.data.ticket;
+}
+
 async function openStream(name) {
+  // The account JWT never goes in the URL; the ticket is single-use, so each
+  // stream gets its own.
+  const ticket = await mintTicket(name);
   const ctrl = new AbortController();
   const seen = [];
   streams[name] = { seen, ctrl };
   (async () => {
-    const res = await fetch(`${ORIGIN}/api/v1/events?token=${encodeURIComponent(tokens[name])}`, { signal: ctrl.signal });
+    const res = await fetch(`${ORIGIN}/api/v1/events?ticket=${encodeURIComponent(ticket)}`, { signal: ctrl.signal });
     const reader = res.body.getReader();
     const dec = new TextDecoder();
     let buf = '';
@@ -163,10 +179,16 @@ async function main() {
     `SELECT * FROM credibility WHERE client_id = ANY($1::uuid[])`, [[actor.id, other.id]]
   )).rows;
   const dow = (await sql(`SELECT EXTRACT(DOW FROM CURRENT_DATE)::int d`)).rows[0].d;
+  // The offer engine decides "shop is open now" from the SERVER's local day of
+  // week (new Date().getDay()), while the DB's CURRENT_DATE runs in UTC. Around
+  // midnight the two disagree, so patch every day either side may consult.
+  const serverDow = new Date().getDay();
+  const patchDows = [...new Set([dow, serverDow])];
   const rotaBefore = (await sql(
-    `SELECT start_time, end_time, break_start, break_end, is_working
-       FROM barber_availability WHERE barber_id = $1 AND day_of_week = $2`, [barber.id, dow]
-  )).rows[0];
+    `SELECT day_of_week, start_time, end_time, break_start, break_end, is_working
+       FROM barber_availability WHERE barber_id = $1 AND day_of_week = ANY($2::int[])
+      ORDER BY day_of_week`, [barber.id, patchDows]
+  )).rows;
 
   const tomorrow = (await sql(`SELECT to_char(CURRENT_DATE + 1, 'YYYY-MM-DD') d`)).rows[0].d;
   // The offer family runs on a FAR day so the only person queued for it is this
@@ -247,7 +269,7 @@ async function main() {
   // ══ E. the offer family (needs the shop to count as open NOW) ═══════════════
   console.log("\nE. the waiting-list OFFER path — one customer is offered a slot, the other hears NOTHING");
   await sql(`UPDATE barber_availability SET start_time='00:00', end_time='23:59', break_start=NULL, break_end=NULL
-              WHERE barber_id=$1 AND day_of_week=$2`, [barber.id, dow]);
+              WHERE barber_id=$1 AND day_of_week = ANY($2::int[])`, [barber.id, patchDows]);
 
   const queue = await api('other', 'POST', '/waiting-list/join', {
     barber_id: barber.id, preferred_date: far, service_id: service.id, preferred_time: H_T3,
@@ -311,12 +333,15 @@ async function main() {
     () => api('actor', 'PUT', `/appointments/${apptA}/cancel`),
     ['actor', 'barber', 'owner'], ['other']);
 
-  // no-show: a past appointment of the second customer, marked by the barber
+  // no-show: a past appointment of the second customer, marked by the barber.
+  // The fixture must be past in the SHOP's terms whatever hour the audit runs:
+  // 'yesterday' is past in any timezone, while `CURRENT_DATE` at 07:30 is still
+  // in the future for most of the day (and CURRENT_DATE is UTC on the pooler).
   const noShowId = require('node:crypto').randomUUID();
   await sql(
     `INSERT INTO appointments (id, client_id, barber_id, service_id, service_name, service_price,
                                date, time, duration_minutes, status, notes, is_walkin, booking_source)
-     VALUES ($1,$2,$3,$4,$5,$6,CURRENT_DATE,'07:30'::time,$7,'confirmed','__sse-scope no-show',false,'barber')`,
+     VALUES ($1,$2,$3,$4,$5,$6,CURRENT_DATE - 1,'07:30'::time,$7,'confirmed','__sse-scope no-show',false,'barber')`,
     [noShowId, other.id, barber.id, service.id, service.name, 0, service.duration_minutes]);
   await trigger('appointment:changed:no-show → that client, their barber + owner',
     () => api('barber', 'PUT', `/appointments/${noShowId}/no-show`),
@@ -400,10 +425,12 @@ async function main() {
     await sql('ROLLBACK');
     console.log(`cleanup failed: ${e.message}`);
   }
-  await sql(`UPDATE barber_availability SET start_time=$1, end_time=$2, break_start=$3, break_end=$4, is_working=$5
-              WHERE barber_id=$6 AND day_of_week=$7`,
-    [rotaBefore.start_time, rotaBefore.end_time, rotaBefore.break_start, rotaBefore.break_end,
-      rotaBefore.is_working, barber.id, dow]);
+  for (const row of rotaBefore) {
+    await sql(`UPDATE barber_availability SET start_time=$1, end_time=$2, break_start=$3, break_end=$4, is_working=$5
+                WHERE barber_id=$6 AND day_of_week=$7`,
+      [row.start_time, row.end_time, row.break_start, row.break_end,
+        row.is_working, barber.id, row.day_of_week]);
+  }
   for (const row of credBefore) {
     await sql(`UPDATE credibility SET score=$2, total_completed=$3, total_no_shows=$4,
                                       total_cancellations=$5, current_streak=$6
@@ -417,9 +444,10 @@ async function main() {
     console.log(`  ${t.padEnd(14)} ${left === 0 ? 'restored (0 new rows left)' : `${left} ROW(S) LEFT`}`);
   }
   const rotaAfter = (await sql(
-    `SELECT to_char(start_time,'HH24:MI') s, to_char(end_time,'HH24:MI') e
-       FROM barber_availability WHERE barber_id=$1 AND day_of_week=$2`, [barber.id, dow])).rows[0];
-  console.log(`  rota           restored (${rotaAfter.s}–${rotaAfter.e})`);
+    `SELECT day_of_week, to_char(start_time,'HH24:MI') s, to_char(end_time,'HH24:MI') e
+       FROM barber_availability WHERE barber_id=$1 AND day_of_week = ANY($2::int[])
+      ORDER BY day_of_week`, [barber.id, patchDows])).rows;
+  console.log(`  rota           restored (${rotaAfter.map((r) => `dow ${r.day_of_week} ${r.s}–${r.e}`).join(', ')})`);
   const credAfter = (await sql(
     `SELECT client_id, score FROM credibility WHERE client_id = ANY($1::uuid[])`,
     [[actor.id, other.id]])).rows;

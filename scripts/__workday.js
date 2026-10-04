@@ -207,12 +207,20 @@ function errorLines() {
 // ── realtime: open a stream per person and record what THEY receive ──
 const streams = [];
 async function openStream(name, token, id, role) {
+  // The account JWT goes in the Bearer header of the ticket request; only the
+  // short-lived single-use ticket goes in the stream URL.
+  const ticketRes = await fetch(`${ORIGIN}/api/v1/events/ticket`, {
+    method: 'POST', headers: { Authorization: `Bearer ${token}` },
+  });
+  const ticketBody = await ticketRes.json().catch(() => null);
+  const ticket = ticketBody?.data?.ticket;
+  if (!ticket) throw new Error(`ticket for ${name} — HTTP ${ticketRes.status} ${ticketBody?.error || ''}`);
   const ctrl = new AbortController();
   const seen = [];
   streams.push({ name, seen, ctrl, id, role });
   (async () => {
     try {
-      const res = await fetch(`${ORIGIN}/api/v1/events?token=${encodeURIComponent(token)}`, { signal: ctrl.signal });
+      const res = await fetch(`${ORIGIN}/api/v1/events?ticket=${encodeURIComponent(ticket)}`, { signal: ctrl.signal });
       const reader = res.body.getReader();
       const dec = new TextDecoder();
       let buf = '';

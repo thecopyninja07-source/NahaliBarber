@@ -133,11 +133,15 @@ async function phaseMatrix(ids) {
     { p: `/barbers/${ids.barber}/services`, roles: ['public', 'client'] },
     { p: `/barbers/${ids.barber}/availability`, roles: ['public', 'client'] },
     { p: `/barbers/${ids.barber}/available-slots?date=${today}&duration=30`, roles: ['public', 'client'] },
-    { p: `/barbers/${ids.barber}/reviews`, roles: ['public', 'client'] },
+    // The barber's own review console: clients read a barber's reviews through
+    // /reviews/barber/:id instead, which is why this one is asserted as a refusal
+    // below rather than as an allowed read.
+    { p: `/barbers/${ids.barber}/reviews`, roles: ['barber', 'owner'] },
     { p: '/appointments/client', roles: ['client'] },
     { p: '/appointments/barber', roles: ['barber'] },
     { p: '/appointments/owner', roles: ['owner'] },
-    { p: `/appointments/${ids.appointment}`, roles: ['client', 'owner'] },
+    { p: `/appointments/${ids.appointment}`, roles: ['owner'] },
+    { p: `/appointments/${ids.clientAppointment}`, roles: ['client'] },
     { p: '/waiting-list/status', roles: ['client'] },
     { p: `/waiting-list/barber/${ids.barber}`, roles: ['barber'] },
     { p: '/messages/conversations', roles: ['client', 'barber'] },
@@ -148,7 +152,7 @@ async function phaseMatrix(ids) {
     { p: '/notifications/unread/count', roles: ['client', 'barber', 'owner'] },
     { p: '/notifications/types', roles: ['owner'] },
     { p: `/loyalty/${ids.client}`, roles: ['client', 'owner'] },
-    { p: `/users/${ids.client}`, roles: ['client', 'owner'] },
+    { p: `/users/${ids.client}`, roles: ['owner'] },
     { p: '/users', roles: ['owner'] },
     { p: '/owner/clients', roles: ['owner'] },
     { p: `/owner/clients/${ids.client}`, roles: ['owner'] },
@@ -173,6 +177,21 @@ async function phaseMatrix(ids) {
       else if (!r.ok) fail(`GET ${p} [${role}]`, `${r.status} ${rec(r)}`);
       else pass(`GET ${p} [${role}]`, `${r.status} ${r.ms}ms`);
     }
+  }
+
+  // Refusals are part of the contract too. Each of these endpoints is
+  // deliberately narrow — a client reads their own appointment, not anyone's, and
+  // the barber's review console belongs to the barber — so a regression that
+  // opens one up has to fail here rather than pass silently.
+  for (const [role, p, code] of [
+    ['public', `/barbers/${ids.barber}/reviews`, 401],
+    ['client', `/barbers/${ids.barber}/reviews`, 403],
+    ['client', `/appointments/${ids.appointment}`, 403],
+    ['client', `/users/${ids.client}`, 403],
+    ['client', `/users/${ids.barber}`, 403],
+  ]) {
+    const r = await req(role, 'GET', p);
+    expect(r.status === code, `GET ${p} [${role}] is refused with ${code}`, `got ${r.status} ${rec(r)}`);
   }
 
   // Cross-role refusals (a client must not read the owner's console)
@@ -200,14 +219,23 @@ async function phaseWrites(ids) {
   const restore = [];
 
   // ---- 1. Booking ----
-  const slots = await req('client', 'GET', `/barbers/${ids.barber}/available-slots?date=${today}&duration=15`);
-  const free = ((slots.body && slots.body.data && slots.body.data.slots) || []).filter((s) => s.available);
-  expect(free.length > 0, 'A free 15-min slot exists today for the test barber', `${free.length} free`);
+  // Late in the evening today has no bookable slot left, and this phase books,
+  // moves and cancels one real appointment, so run it on the first day (today or
+  // later) that still has a free 15-minute slot.
+  let bookDate = null;
+  let free = [];
+  for (let offset = 0; offset <= 7 && !bookDate; offset++) {
+    const d = new Date(Date.now() + offset * 86400000).toISOString().slice(0, 10);
+    const slots = await req('client', 'GET', `/barbers/${ids.barber}/available-slots?date=${d}&duration=15`);
+    const available = ((slots.body && slots.body.data && slots.body.data.slots) || []).filter((s) => s.available);
+    if (available.length) { bookDate = d; free = available; }
+  }
+  expect(Boolean(bookDate), 'A free 15-min slot exists within the next week for the test barber', `${free.length} free on ${bookDate}`);
   const slot = free[free.length - 1];
 
   if (slot) {
     const book = await req('client', 'POST', '/appointments', {
-      barber_id: ids.barber, service_id: ids.shortService, date: today, time: slot.time, notes: 'AUDIT-TEST',
+      barber_id: ids.barber, service_id: ids.shortService, date: bookDate, time: slot.time, notes: 'AUDIT-TEST',
     });
     expect(book.ok, 'Client can book an appointment', `${book.status} ${rec(book)}`);
     const apptId = book.body && book.body.data && book.body.data.id;
@@ -216,7 +244,7 @@ async function phaseWrites(ids) {
     if (apptId) {
       // double booking the same slot must be refused
       const dup = await req('client', 'POST', '/appointments', {
-        barber_id: ids.barber, service_id: ids.shortService, date: today, time: slot.time, notes: 'AUDIT-DUP',
+        barber_id: ids.barber, service_id: ids.shortService, date: bookDate, time: slot.time, notes: 'AUDIT-DUP',
       });
       expect(!dup.ok && (dup.status === 409 || dup.status === 400), 'Double-booking the same slot is refused', `got ${dup.status}`);
 
@@ -227,7 +255,7 @@ async function phaseWrites(ids) {
         const prev = tokens.client;
         tokens.client = otherTok;
         const rival = await req('client', 'POST', '/appointments', {
-          barber_id: ids.barber, service_id: ids.shortService, date: today, time: slot.time, notes: 'AUDIT-RIVAL',
+          barber_id: ids.barber, service_id: ids.shortService, date: bookDate, time: slot.time, notes: 'AUDIT-RIVAL',
         });
         expect(!rival.ok, 'A second client cannot take a booked slot', `got ${rival.status}`);
         tokens.client = prev;
@@ -236,7 +264,7 @@ async function phaseWrites(ids) {
       // ---- 2. Barber proposes a move, client answers ----
       const altSlot = free.find((s) => s.time !== slot.time);
       if (altSlot) {
-        const prop = await req('barber', 'PUT', `/appointments/${apptId}/reschedule`, { date: today, time: altSlot.time });
+        const prop = await req('barber', 'PUT', `/appointments/${apptId}/reschedule`, { date: bookDate, time: altSlot.time });
         expect(prop.ok, 'Barber can propose a new time', `${prop.status} ${rec(prop)}`);
         const row = (await sql('SELECT proposed_date, proposed_time, proposal_by, proposal_expires_at FROM appointments WHERE id = $1', [apptId])).rows[0];
         expect(row && row.proposed_time && row.proposal_by, 'Proposal is stored on the appointment', JSON.stringify(row));
@@ -248,7 +276,7 @@ async function phaseWrites(ids) {
         const after = (await sql('SELECT date, time, proposed_time, proposal_by FROM appointments WHERE id = $1', [apptId])).rows[0];
         expect(!after.proposed_time && !after.proposal_by, 'Declining clears the proposal and keeps the slot', JSON.stringify(after));
 
-        const prop2 = await req('barber', 'PUT', `/appointments/${apptId}/reschedule`, { date: today, time: altSlot.time });
+        const prop2 = await req('barber', 'PUT', `/appointments/${apptId}/reschedule`, { date: bookDate, time: altSlot.time });
         const acc = await req('client', 'PUT', `/appointments/${apptId}/reschedule/respond`, { accept: true });
         expect(prop2.ok && acc.ok, 'Client can accept a proposal', `${prop2.status}/${acc.status}`);
         const moved = (await sql('SELECT date::text d, time, proposed_time, proposal_by FROM appointments WHERE id = $1', [apptId])).rows[0];
@@ -258,7 +286,7 @@ async function phaseWrites(ids) {
       // ---- 3. Client self-move ----
       if (free.length > 2) {
         const target = free[0];
-        const selfMove = await req('client', 'PUT', `/appointments/${apptId}/reschedule`, { date: today, time: target.time });
+        const selfMove = await req('client', 'PUT', `/appointments/${apptId}/reschedule`, { date: bookDate, time: target.time });
         expect(selfMove.ok, 'Client can move their own appointment', `${selfMove.status} ${rec(selfMove)}`);
         const moved = (await sql('SELECT time, proposed_time FROM appointments WHERE id = $1', [apptId])).rows[0];
         expect(hm(moved.time) === hm(target.time), 'Client move is applied immediately', JSON.stringify(moved));
@@ -277,7 +305,7 @@ async function phaseWrites(ids) {
   // ---- 5. Walk-in (barber) ----
   const walkTime = (free[0] && free[0].time) || '10:00';
   const walk = await req('barber', 'POST', '/appointments/walk-in', {
-    client_name: 'AUDIT WALKIN', barber_id: ids.barber, service_id: ids.shortService, date: today, time: walkTime, duration_minutes: 15,
+    client_name: 'AUDIT WALKIN', barber_id: ids.barber, service_id: ids.shortService, date: bookDate, time: walkTime, duration_minutes: 15,
   });
   expect(walk.ok, 'Barber can create a walk-in', `${walk.status} ${rec(walk)}`);
   const walkId = walk.body && walk.body.data && walk.body.data.id;
@@ -287,7 +315,7 @@ async function phaseWrites(ids) {
     expect(w2 && w2.is_walkin, 'Walk-in is flagged as walk-in', JSON.stringify(w2));
     // moving a walk-in must apply immediately (nobody to ask)
     const moveTo = free[1] ? free[1].time : '10:30';
-    const wm = await req('barber', 'PUT', `/appointments/${walkId}/reschedule`, { date: today, time: moveTo });
+    const wm = await req('barber', 'PUT', `/appointments/${walkId}/reschedule`, { date: bookDate, time: moveTo });
     expect(wm.ok, 'Barber can move a walk-in', `${wm.status} ${rec(wm)}`);
     const wmRow = (await sql('SELECT time, proposed_time FROM appointments WHERE id = $1', [walkId])).rows[0];
     expect(hm(wmRow.time) === hm(moveTo) && !wmRow.proposed_time, 'Walk-in move applies immediately (no proposal)', JSON.stringify(wmRow));
@@ -562,7 +590,13 @@ async function main() {
     barber: (await sql("SELECT id FROM users WHERE email = 'youssef@nahali.tn'")).rows[0].id,
     client: (await sql("SELECT id FROM users WHERE email = 'karim@test.tn'")).rows[0].id,
     appointment: (await sql('SELECT id FROM appointments ORDER BY date DESC LIMIT 1')).rows[0].id,
-    shortService: (await sql('SELECT id FROM services ORDER BY duration_minutes ASC LIMIT 1')).rows[0].id,
+    // An appointment this client actually owns: /appointments/:id is scoped to the
+    // caller, so testing it with an arbitrary row only ever proved the 403.
+    clientAppointment: (await sql("SELECT id FROM appointments WHERE client_id = (SELECT id FROM users WHERE email = 'karim@test.tn') ORDER BY date DESC LIMIT 1")).rows[0].id,
+    // The shortest service THIS barber offers. An unscoped "shortest service in the
+    // shop" is both ambiguous (Buzz Cut and Beard Trim are both 15 minutes) and
+    // wrong for a barber who does not offer it — the API rightly refuses that now.
+    shortService: (await sql("SELECT id FROM services WHERE barber_id = (SELECT id FROM users WHERE email = 'youssef@nahali.tn') AND is_active = true ORDER BY duration_minutes ASC, id LIMIT 1")).rows[0].id,
   };
 
   await phaseAuth();

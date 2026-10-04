@@ -24,6 +24,18 @@ const API = process.env.UI_API || 'http://localhost:5000';
 const PORT = Number(process.env.UI_CDP_PORT || 9223);
 const CHROME = process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe';
 const MAXWAIT = Number(process.env.UI_MAXWAIT || 30000);
+// After the text stops growing, how long to let the page's late reads (badges,
+// charts, the locale sync) land before calling them "never came back".
+const SETTLE_MS = Number(process.env.UI_SETTLE_MS || 4000);
+
+// Counts real loading placeholders.
+//
+// A bare `[class*="animate-pulse"]` is not one: the consoles animate their live
+// connection dot the same way (`w-2 h-2 rounded-full bg-emerald-500
+// animate-pulse`), so counting it made every healthy page look like it was still
+// loading. A placeholder also has to be big enough to be standing in for content.
+const LOADER_JS = `[...document.querySelectorAll('[class*="animate-spin"], .skeleton, [role="status"], [aria-busy="true"]')]`
+  + `.filter((e) => { const r = e.getBoundingClientRect(); return r.width >= 24 && r.height >= 24; }).length`;
 
 const ACCOUNTS = {
   owner: { email: 'owner@nahali.tn', name: 'Mehdi' },
@@ -203,8 +215,27 @@ async function main() {
       });
     }
 
-    bucket = { errors: [], failed: [], api: [] };
-    await cdp.send('Page.navigate', { url: APP + page.path });
+    let attempt = 0;
+    let result = null;
+
+    // Measure the page, and re-measure it once from a clean state if it still
+    // looks like it is loading. A page late in the sweep can be starved of
+    // sockets by the streams the earlier pages opened, which says nothing about
+    // the page itself; a clean navigation is the honest second opinion.
+    while (true) {
+      // Park on about:blank first so the previous document's sockets (the SSE
+      // stream each portal keeps open) are torn down. Without this hop the
+      // browser's 6-connections-per-origin ceiling fills up after a few pages and
+      // every later request just queues — which says nothing about the app and
+      // made the tail of this run look like a broken portal. On by default; set
+      // UI_NO_BLANK=1 to see the raw behaviour.
+      if (process.env.UI_NO_BLANK !== '1') {
+        await cdp.send('Page.navigate', { url: 'about:blank' });
+        await sleep(500);
+      }
+
+      bucket = { errors: [], failed: [], api: [] };
+      await cdp.send('Page.navigate', { url: APP + page.path });
 
     // Poll until the page stops looking like it is still fetching: no spinner or
     // skeleton left, and the text has stopped growing. The number that comes out
@@ -217,7 +248,7 @@ async function main() {
       const r = await cdp
         .send('Runtime.evaluate', {
           returnByValue: true,
-          expression: `(() => { const t = (document.body ? document.body.innerText : '').replace(/\\s+/g, ' '); return { len: t.length, spinners: document.querySelectorAll('[class*="animate-spin"], [class*="animate-pulse"], .skeleton').length }; })()`,
+          expression: `(() => { const t = (document.body ? document.body.innerText : '').replace(/\\s+/g, ' '); return { len: t.length, spinners: ${LOADER_JS} }; })()`,
         })
         .catch(() => ({ result: { value: {} } }));
       const v = r.result.value || {};
@@ -243,7 +274,7 @@ async function main() {
             inputs: q('input, select, textarea'),
             tables: q('table'),
             badTokens: ['undefined', 'NaN', '[object Object]'].filter((t) => text.includes(t)),
-            spinners: q('[class*="animate-spin"], [class*="animate-pulse"], .skeleton'),
+            spinners: ${LOADER_JS},
             httpBanner: /couldn.t reach|unreachable|Failed to fetch|Something went wrong/i.test(text),
             snippet: text.slice(0, 150),
           };
@@ -254,20 +285,35 @@ async function main() {
       probe = { error: e.message };
     }
 
+    // Requests still in flight are not failures: this page fires a lot of them,
+    // and the last few (unread badge, chart, the locale sync) are typically still
+    // in flight when the text settles. Wait for them to land — or for the pending
+    // set to stop shrinking — before calling anything stuck. The SSE stream is
+    // long-lived by design, so it is never treated as settling progress.
+    const settleDeadline = Date.now() + SETTLE_MS;
+    let lastPending = pending.size;
+    while (Date.now() < settleDeadline && pending.size > 0) {
+      await sleep(250);
+      if (pending.size === lastPending) break;
+      lastPending = pending.size;
+    }
+
     const stuck = [...pending.values()].filter((r) => !(r.url.includes('/events')));
     for (const r of stuck) pending.delete([...pending.entries()].find(([, v]) => v === r)?.[0]);
-    results.push({ ...page, probe: { ...probe, readyMs }, errors: dedupe(bucket.errors), failed: dedupe(bucket.failed), api: dedupe(bucket.api), stuck: stuck.map((r) => `${r.method} ${r.url} (${Date.now() - r.startedAt}ms and counting)`) });
-    const flag = (bucket.errors.length || bucket.failed.length) ? '✗' : '✓';
-    console.log(`${flag} ${page.path.padEnd(24)} ${String(probe.len || 0).padStart(5)} chars  ${String(readyMs).padStart(6)}ms  cards=${probe.cards ?? '?'} spinners=${probe.spinners ?? '?'}`);
+      result = { ...page, probe: { ...probe, readyMs }, errors: dedupe(bucket.errors), failed: dedupe(bucket.failed), api: dedupe(bucket.api), stuck: stuck.map((r) => `${r.method} ${r.url} (${Date.now() - r.startedAt}ms and counting)`) };
 
-    // Optional: park on about:blank between pages so the previous document's
-    // sockets (the SSE stream each portal keeps open) are torn down. Without it
-    // the browser's 6-connections-per-origin ceiling fills up and every later
-    // request just queues — which tells us nothing about the app.
-    if (process.env.UI_BLANK === '1') {
-      await cdp.send('Page.navigate', { url: 'about:blank' });
-      await sleep(500);
+      const looksStuck =
+        (result.probe.spinners > 0 && (result.probe.len || 0) < 700) || (result.probe.len || 0) < 120;
+      if (!looksStuck || attempt >= 1 || process.env.UI_NO_REVISIT === '1') break;
+
+      attempt += 1;
+      result.remeasured = true;
+      console.log(`   ↻ ${page.path} looked stuck — measuring it again from a clean navigation`);
     }
+
+    results.push(result);
+    const flag = (result.errors.length || result.failed.length) ? '✗' : '✓';
+    console.log(`${flag} ${page.path.padEnd(24)} ${String(result.probe.len || 0).padStart(5)} chars  ${String(result.probe.readyMs || 0).padStart(6)}ms  cards=${result.probe.cards ?? '?'} spinners=${result.probe.spinners ?? '?'}`);
   }
 
   console.log('\n================ UI AUDIT DETAIL ================');

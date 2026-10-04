@@ -27,6 +27,14 @@ const SW_PATH = path.join(__dirname, '..', 'frontend', 'public', 'sw.js');
 const OFFLINE_PATH = path.join(__dirname, '..', 'frontend', 'public', 'offline.html');
 const APP = 'https://app.nahali.example';
 
+// The worker's own cache name, read from the source instead of hard-coded here:
+// a release that bumps the version must not turn this suite red as collateral
+// damage (and if the name disappears entirely that IS a failure worth having).
+const SW_SOURCE = fs.readFileSync(SW_PATH, 'utf8');
+const CACHE_NAME = (SW_SOURCE.match(/CACHE_NAME\s*=\s*'([^']+)'/) || [])[1] || '';
+// Any other name stands for "a previous release": activate must delete it.
+const PREVIOUS_CACHE = 'yourshop-previous-release';
+
 // `node --test` runs each test file in a child process whose stdout carries the
 // v8-serialized protocol back to the runner. Raw text written there can
 // desynchronise the parent's parser (it scans for the v8 magic header and can
@@ -124,7 +132,7 @@ const sandbox = {
   clearTimeout,
 };
 vm.createContext(sandbox);
-vm.runInContext(fs.readFileSync(SW_PATH, 'utf8'), sandbox, { filename: 'sw.js' });
+vm.runInContext(SW_SOURCE, sandbox, { filename: 'sw.js' });
 
 // ── drive events ──
 async function fireInstall() {
@@ -161,14 +169,16 @@ async function runPolicy() {
   check('precache list includes /offline.html', precached.some((u) => u.endsWith('/offline.html')));
 
   // ── 0b. activating clears the previous release's cache ──
-  caches_.set('yourshop-v2', new Map([['https://app.nahali.example/', new Response('stale')]]));
+  check('sw.js declares the cache it owns', CACHE_NAME !== '', 
+    CACHE_NAME ? CACHE_NAME : 'no CACHE_NAME found in sw.js');
+  caches_.set(PREVIOUS_CACHE, new Map([['https://app.nahali.example/', new Response('stale')]]));
   await fireActivate();
-  check('activation drops the previous version\'s cache', !caches_.has('yourshop-v2'), `caches: ${[...caches_.keys()].join(', ')}`);
-  check('activation keeps its own cache', caches_.has('yourshop-v3'));
+  check('activation drops the previous version\'s cache', !caches_.has(PREVIOUS_CACHE), `caches: ${[...caches_.keys()].join(', ')}`);
+  check('activation keeps its own cache', CACHE_NAME !== '' && caches_.has(CACHE_NAME), `expected ${CACHE_NAME || '?'}`);
 
   // ── 1. the SSE stream is never intercepted ──
   const sse = await fireFetch(
-    req({ url: APP + '/api/v1/events?token=abc.def.ghi', headers: { Accept: 'text/event-stream' } })
+    req({ url: APP + '/api/v1/events?ticket=one-time-ticket', headers: { Accept: 'text/event-stream' } })
   );
   await tick();
   check('SSE stream /api/v1/events is NOT intercepted', sse === null);

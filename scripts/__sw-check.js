@@ -192,15 +192,25 @@ async function main() {
 
   // ── 1. the SSE stream must open normally (it is not wrapped by the SW)
   const sse = await cdp.eval(`
-    new Promise((resolve) => {
-      const es = new EventSource(${JSON.stringify(API + '/api/v1/events?token=')} + encodeURIComponent(localStorage.getItem('token')));
-      let messages = 0;
-      const t = setTimeout(() => { es.close(); resolve({ readyState: 1, messages, timedOut: true }); }, 5000);
-      es.onopen = () => { es.close(); clearTimeout(t); resolve({ readyState: 1, messages, opened: true }); };
-      es.onmessage = () => { messages++; };
-      es.onerror = () => { clearTimeout(t); es.close(); resolve({ readyState: es.readyState, messages, error: true }); };
-    })`).catch((e) => ({ error: e.message }));
-  check('SSE stream opens through the service worker', sse && sse.readyState === 1 && !sse.error, JSON.stringify(sse));
+    (async () => {
+      // The account JWT goes in the Bearer header; the stream URL carries only
+      // the short-lived single-use ticket.
+      const tr = await fetch(${JSON.stringify(API + '/api/v1/events/ticket')}, {
+        method: 'POST', headers: { Authorization: 'Bearer ' + localStorage.getItem('token') },
+      });
+      const tb = await tr.json().catch(() => null);
+      const ticket = tb && tb.data && tb.data.ticket;
+      if (!ticket) return { ticketError: tr.status };
+      return new Promise((resolve) => {
+        const es = new EventSource(${JSON.stringify(API + '/api/v1/events?ticket=')} + encodeURIComponent(ticket));
+        let messages = 0;
+        const t = setTimeout(() => { es.close(); resolve({ readyState: 1, messages, timedOut: true }); }, 5000);
+        es.onopen = () => { es.close(); clearTimeout(t); resolve({ readyState: 1, messages, opened: true }); };
+        es.onmessage = () => { messages++; };
+        es.onerror = () => { clearTimeout(t); es.close(); resolve({ readyState: es.readyState, messages, error: true }); };
+      });
+    })()`).catch((e) => ({ error: e.message }));
+  check('SSE stream opens through the service worker', sse && sse.readyState === 1 && !sse.error && !sse.ticketError, JSON.stringify(sse));
 
   // ── 2. API responses must NOT be cached
   const apiCheck = await cdp.eval(`

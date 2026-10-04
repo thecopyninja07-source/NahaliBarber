@@ -30,6 +30,15 @@ const BASE = process.env.AUDIT_BASE || 'http://localhost:5000/api/v1';
 const STORM = Math.max(2, parseInt(process.argv[2] || '25', 10) || 25);
 const MARK = '__concurrency-storm';
 
+// Notifications the scheduler can create on its own clock while a storm is
+// running (reminders, check-in prompts, sweep notices). Those are the app
+// working, not the storm leaving something behind — so the count comparison
+// excludes them and only watches everything else.
+const NOT_SCHEDULER_NOTIFICATION =
+  `type NOT LIKE 'reminder.%' AND type NOT LIKE 'checkin.%' `+
+  `AND type != 'noshow.sweep.client' AND type NOT LIKE 'waitinglist.expired.%' `+
+  `AND type NOT LIKE 'appointment.reschedule.expired.%'`;
+
 const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
   ssl: process.env.DATABASE_SSL === 'true' ? { rejectUnauthorized: false } : false,
@@ -187,7 +196,7 @@ async function main() {
 
   const before = {
     appointments: (await sql('SELECT count(*)::int c FROM appointments')).rows[0].c,
-    notifications: (await sql('SELECT count(*)::int c FROM notifications')).rows[0].c,
+    notifications: (await sql(`SELECT count(*)::int c FROM notifications WHERE ${NOT_SCHEDULER_NOTIFICATION}`)).rows[0].c,
     waiting_list: (await sql('SELECT count(*)::int c FROM waiting_list')).rows[0].c,
     notificationIds: new Set((await sql('SELECT id FROM notifications')).rows.map((r) => r.id)),
   };
@@ -248,13 +257,13 @@ async function main() {
 
   const after = {
     appointments: (await sql('SELECT count(*)::int c FROM appointments')).rows[0].c,
-    notifications: (await sql('SELECT count(*)::int c FROM notifications')).rows[0].c,
+    notifications: (await sql(`SELECT count(*)::int c FROM notifications WHERE ${NOT_SCHEDULER_NOTIFICATION}`)).rows[0].c,
     waiting_list: (await sql('SELECT count(*)::int c FROM waiting_list')).rows[0].c,
   };
   check('appointments count is back to where it started', after.appointments === before.appointments,
     `${before.appointments} → ${after.appointments}`);
-  check('notifications count is back to where it started', after.notifications === before.notifications,
-    `${before.notifications} → ${after.notifications}${after.notifications !== before.notifications ? ' (a scheduled reminder may have fired during the run)' : ''}`);
+  check('notifications count is back to where it started (scheduler notices excluded)', after.notifications === before.notifications,
+    `${before.notifications} → ${after.notifications}`);
 
   const failed = results.filter((r) => !r.ok);
   emit(`\n================ ${results.length - failed.length}/${results.length} concurrency conditions held (storm of ${STORM}) ================`);

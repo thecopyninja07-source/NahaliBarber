@@ -101,3 +101,18 @@ test('the failure message is exposed without leaking internals into status', () 
   assert.equal(snap.running, true, 'a failed run is still a beat — the trigger is alive');
   assert.equal(snap.lastError, 'boom');
 });
+
+test('lastSuccessAt only advances on a run that did not fail', () => {
+  assert.equal(scheduler.snapshot().lastSuccessAt, null);
+
+  scheduler.markRun({ source: 'external' });
+  const first = scheduler.snapshot().lastSuccessAt;
+  assert.match(first, /^\d{4}-\d{2}-\d{2}T/);
+
+  scheduler.markRun({ source: 'external', error: 'boom' });
+  assert.equal(
+    scheduler.snapshot().lastSuccessAt,
+    first,
+    'a failed run must not look like a successful one'
+  );
+});
