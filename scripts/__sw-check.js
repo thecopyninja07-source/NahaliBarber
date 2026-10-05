@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // scripts/__sw-check.js — verify the service worker's fetch policy in a real browser.
 //
-//   UI_APP=http://localhost:3000 node scripts/__sw-check.js
+//   UI_APP=http://localhost:3000 node scripts/__sw-check.js    (reduced: dev origin)
+//   UI_APP=https://<public-host>  node scripts/__sw-check.js    (full policy)
 //
 // Registers frontend/public/sw.js on the running app and proves:
 //   1. the SSE stream (/api/v1/events) is NOT intercepted — it opens and streams
@@ -12,9 +13,12 @@
 //   5. coming back online recovers
 //
 // Two things are easy to get wrong and both are handled here:
-//   · locally the app unregisters its own worker and sw.js treats `localhost` as
-//     dev, so a real production run needs a non-localhost origin — which plain
-//     http is not a secure context for, hence the origin-promoting flag below;
+//   · sw.js decides dev-vs-production from ITS OWN origin: anything that is not
+//     https on a public hostname is dev (every local/LAN address is), and in dev
+//     the worker deliberately passes every request straight through — no
+//     precache, no offline handling. The caching/offline checks below can only
+//     run against an HTTPS origin on a public host (a deployment, or a tunnel);
+//     on a dev origin they are reported as SKIPPED, never as failures;
 //   · CDP network emulation is per-target, so going "offline" must be applied to
 //     the service worker target as well. Otherwise the worker's own fetch()
 //     still reaches the network and the offline path is never exercised.
@@ -40,6 +44,24 @@ const check = (name, ok, detail = '') => {
   results.push({ name, ok, detail });
   console.log(`${ok ? '✓' : '✗'} ${name}${detail ? ' — ' + detail : ''}`);
 };
+
+// sw.js decides dev-vs-production from its own origin, so mirror that decision:
+// on a dev origin (non-https or a private/mDNS hostname) the worker is a
+// pass-through BY DESIGN and the caching/offline checks cannot pass. Skipping
+// them keeps a local run honest; it never claims the policy was verified.
+const isPrivateHost = (host) =>
+  host === 'localhost' || host === '127.0.0.1' || host === '[::1]' || host === '::1' ||
+  host.endsWith('.local') || /^10\./.test(host) || /^192\.168\./.test(host) ||
+  /^172\.(1[6-9]|2\d|3[01])\./.test(host);
+const DEV_ORIGIN = (() => {
+  const u = new URL(APP);
+  return u.protocol !== 'https:' || isPrivateHost(u.hostname);
+})();
+const skipCheck = (name) => {
+  results.push({ name, ok: true, skipped: true });
+  console.log(`○ ${name} — skipped: dev origin, the worker runs in pass-through mode`);
+};
+const checkProd = (name, ok, detail = '') => (DEV_ORIGIN ? skipCheck(name) : check(name, ok, detail));
 
 async function httpJson(url, method = 'GET') {
   const res = await fetch(url, { method });
@@ -80,9 +102,9 @@ async function launch() {
   const app = new URL(APP);
   const extra = ['--ignore-certificate-errors'];
   // Service workers only exist in a secure context. http://localhost qualifies,
-  // a bare LAN address does not — so when the app is served over plain http on
-  // something other than localhost (the only way to get real production
-  // behaviour, since the app skips registration on localhost), promote it.
+  // a bare LAN address does not — promote the origin so the worker can at least
+  // register. Its behaviour still stays dev-mode: sw.js keys off its own origin,
+  // and a non-https origin is dev no matter what this flag says.
   if (app.protocol !== 'https:' && !/^(localhost|127\.0\.0\.1)$/.test(app.hostname)) {
     extra.push('--unsafely-treat-insecure-origin-as-secure=' + app.origin);
   }
@@ -99,10 +121,22 @@ async function launch() {
 }
 
 async function main() {
+  if (DEV_ORIGIN) {
+    console.log(`\n⚠  ${APP} is a dev origin: sw.js intentionally passes every request`);
+    console.log('   straight through here, so the caching/offline checks will be SKIPPED.');
+    console.log('   For the full fetch policy run against an HTTPS public host, e.g.');
+    console.log('   UI_APP=https://<deployed-or-tunneled-host> node scripts/__sw-check.js\n');
+  }
   const pool = new Pool({ connectionString: process.env.DATABASE_URL, ssl: process.env.DATABASE_SSL === 'true' ? { rejectUnauthorized: false } : false });
-  const client = (await pool.query("SELECT id, name, email, role FROM users WHERE email = 'karim@test.tn'")).rows[0];
+  const client = (await pool.query("SELECT id, name, email, role, token_version FROM users WHERE email = 'karim@test.tn'")).rows[0];
   await pool.end();
-  const token = jwt.sign({ id: client.id }, process.env.JWT_SECRET, { expiresIn: '2h' });
+  // Real login claim set (generateToken): the portal guard reads `role` from
+  // the token, so an id-only token is bounced to /login.
+  const token = jwt.sign(
+    { id: client.id, email: client.email, role: client.role, tv: Number(client.token_version) || 0 },
+    process.env.JWT_SECRET,
+    { expiresIn: '2h' }
+  );
 
   const { child, profile } = await launch();
   let target;
@@ -150,6 +184,14 @@ async function main() {
   // state is re-asserted around every navigation rather than set once.
   let offline = false;
   const go = async (url) => { await cdp.send('Page.navigate', { url }); await sleep(200); if (offline) await setOffline(true); };
+  const waitFor = async (expression, timeoutMs) => {
+    const end = Date.now() + timeoutMs;
+    while (Date.now() < end) {
+      if (await cdp.eval(expression).catch(() => false)) return true;
+      await sleep(300);
+    }
+    return false;
+  };
 
   // Collect every page-level error with the time it actually happened. Errors
   // raised while we deliberately pull the network out from under the app are
@@ -173,11 +215,17 @@ async function main() {
   await sleep(2000);
   await cdp.eval(`localStorage.setItem('token', ${JSON.stringify(token)});
                   localStorage.setItem('user', ${JSON.stringify(JSON.stringify({ id: client.id, name: client.name, email: client.email, role: 'client' }))});
+                  document.cookie = 'nahali_session=' + encodeURIComponent(${JSON.stringify(token)}) + '; Path=/; SameSite=Lax';
                   localStorage.setItem('nahali-theme', 'dark'); 'ok'`);
 
   // ── load a real page, then register the SW and let clients.claim() take over
   await go(APP + '/client/dashboard');
-  await sleep(4000);
+  // Page.navigate answers before the document finishes loading, a first visit
+  // compiles the route on demand, and the portal shell only mounts after
+  // hydration (PortalAccessGate) — so wait for the shell's nav link instead of
+  // guessing with a fixed sleep. Everything below assumes a mounted client page.
+  const shellMounted = await waitFor(`Boolean(document.querySelector('a[href$="/client/appointments"]'))`, 25000);
+  if (!shellMounted) console.log('⚠  the client shell did not mount in 25s — later checks may fail for that reason');
 
   await cdp.eval(`navigator.serviceWorker.register('/sw.js', { scope: '/' }).then(() => 'registered').catch(e => 'ERR: ' + e.message)`)
     .then((v) => check('service worker registers', v === 'registered', String(v)));
@@ -241,8 +289,8 @@ async function main() {
       const names = await caches.keys();
       return { shellCached: Boolean(hit), caches: names.length };
     })()`).catch((e) => ({ error: e.message }));
-  check('app shell is precached for offline', Boolean(cacheCheck.shellCached), JSON.stringify(cacheCheck));
-  check('static assets are cached (non-API entries exist)', (apiCheck.totalCached || 0) > 0, `${apiCheck.totalCached} cached URLs`);
+  checkProd('app shell is precached for offline', Boolean(cacheCheck.shellCached), JSON.stringify(cacheCheck));
+  checkProd('static assets are cached (non-API entries exist)', (apiCheck.totalCached || 0) > 0, `${apiCheck.totalCached} cached URLs`);
 
   // ── 4. offline: the app must stay usable
   offlineFrom.at = Date.now();
@@ -250,28 +298,46 @@ async function main() {
   await setOffline(true);
   await sleep(400);
 
-  const offlineNav = await cdp.eval(`
-    (async () => {
-      const before = location.pathname;
-      const a = document.querySelector('a[href="/client/appointments"]');
+  // Click synchronously, then read the page from a fresh eval: the click itself
+  // may navigate (a failed client-side route fetch falls back to a real
+  // navigation), and navigating destroys the execution context — an await after
+  // the click inside the same eval would be rejected and misread as "no link".
+  const offlineClick = await cdp.eval(`
+    (() => {
+      const a = document.querySelector('a[href$="/client/appointments"]');
       const btn = [...document.querySelectorAll('button')].find(b => /appointments/i.test(b.innerText));
-      if (a) a.click(); else if (btn) btn.click(); else return { clicked: false };
-      await new Promise(r => setTimeout(r, 2500));
-      const text = (document.body.innerText || '').replace(/\\\\s+/g, ' ');
-      return {
-        clicked: true, before, after: location.pathname, len: text.length,
-        shell: /Nahali/.test(text), apiState: /unreachable|couldn.t reach|offline|reconnect|retry|error/i.test(text),
-        snippet: text.slice(0, 120),
+      const target = a || btn;
+      if (!target) return {
+        clicked: false, path: location.pathname,
+        links: [...document.querySelectorAll('a')].map(x => x.getAttribute('href')).filter(Boolean).slice(0, 12),
       };
+      target.click();
+      return { clicked: true, before: location.pathname };
     })()`).catch((e) => ({ error: e.message }));
-  check('offline: client-side navigation still renders', (offlineNav.len || 0) > 150 && offlineNav.shell, `to ${offlineNav.after} · ${offlineNav.len} chars`);
-  check('offline: the app shows an offline/unreachable state instead of blanks', Boolean(offlineNav.apiState));
-
-  // A cached page, loaded cold with no network at all.
-  await go(APP + '/client/dashboard');
   await sleep(2500);
-  const offlineReload = await cdp.eval(`(() => { const t = (document.body.innerText || '').replace(/\\\\s+/g, ' '); return { len: t.length, snippet: t.slice(0, 90) }; })()`).catch((e) => ({ error: e.message }));
-  check('offline: a cached page still opens (not the browser error page)', (offlineReload.len || 0) > 20, `${offlineReload.len} chars: ${offlineReload.snippet}`);
+  const offlineNav = offlineClick.clicked
+    ? await cdp.eval(`({ after: location.pathname, text: (document.body.innerText || '').slice(0, 4000) })`)
+        .then((r) => {
+          const text = (r.text || '').replace(/\s+/g, ' ');
+          return {
+            clicked: true, before: offlineClick.before, after: r.after, len: text.length,
+            shell: /Nahali/.test(text),
+            apiState: /unreachable|couldn.t reach|offline|reconnect|retry|error/i.test(text),
+            snippet: text.slice(0, 120),
+          };
+        })
+        .catch((e) => ({ clicked: true, before: offlineClick.before, error: e.message }))
+    : offlineClick;
+  if (!offlineNav.clicked || offlineNav.error) console.log(`   · probe: ${JSON.stringify(offlineNav).slice(0, 300)}`);
+  checkProd('offline: client-side navigation still renders', (offlineNav.len || 0) > 150 && offlineNav.shell, `to ${offlineNav.after} · ${offlineNav.len} chars`);
+  checkProd('offline: the app shows an offline/unreachable state instead of blanks', Boolean(offlineNav.apiState));
+
+  // A cached page, loaded cold with no network at all. Wait for the hydrated
+  // shell instead of guessing: slow hydration must not read as "not cached".
+  await go(APP + '/client/dashboard');
+  await waitFor(`Boolean(document.body && /Nahali/.test(document.body.innerText || ''))`, 8000);
+  const offlineReload = await cdp.eval(`(() => { const t = (document.body.innerText || '').replace(/\\\\s+/g, ' '); return { len: t.length, snippet: t.slice(0, 200) }; })()`).catch((e) => ({ error: e.message }));
+  checkProd('offline: a cached page still opens with the app shell (not the browser error page)', (offlineReload.len || 0) > 20 && /Nahali/i.test(offlineReload.snippet || ''), `${offlineReload.len || 0} chars: ${offlineReload.snippet}`);
 
   // A page the worker holds nothing for: it has to answer with a real document.
   // This is exactly the case that used to end on a bodiless 503. Two details keep
@@ -291,11 +357,11 @@ async function main() {
         controlled: Boolean(navigator.serviceWorker.controller), online: navigator.onLine,
       };
     })()`).catch((e) => ({ error: e.message }));
-  check('offline: an uncached page renders the offline fallback, not a dead end',
+  checkProd('offline: an uncached page renders the offline fallback, not a dead end',
     /offline|hors ligne|غير متصل/i.test(coldOffline.text || '') && !/Nahali Coiff CLIENT Home/i.test(coldOffline.text || ''),
     `${coldOffline.len || 0} chars on ${coldOffline.url}: "${coldOffline.text}"`);
-  check('offline fallback offers a way back', /try again|réessayer|إعادة/i.test(coldOffline.btn || ''), `button: ${coldOffline.btn}`);
-  check('the offline fallback came from the worker, with the app still controlled', Boolean(coldOffline.controlled), `controlled=${coldOffline.controlled} online=${coldOffline.online}`);
+  checkProd('offline fallback offers a way back', /try again|réessayer|إعادة/i.test(coldOffline.btn || ''), `button: ${coldOffline.btn}`);
+  checkProd('the offline fallback came from the worker, with the app still controlled', Boolean(coldOffline.controlled), `controlled=${coldOffline.controlled} online=${coldOffline.online}`);
 
   // ── 5. back online
   offline = false;
@@ -318,8 +384,13 @@ async function main() {
   console.log('\n--- cached URL sample (non-API) ---');
   console.log((apiCheck.sample || []).join('\n') || '(none)');
 
-  const failed = results.filter((r) => !r.ok);
-  console.log(`\n================ ${results.length - failed.length}/${results.length} checks passed ================`);
+  const failed = results.filter((r) => !r.ok && !r.skipped);
+  const skipped = results.filter((r) => r.skipped);
+  const passed = results.filter((r) => r.ok && !r.skipped).length;
+  console.log(`\n================ ${passed}/${results.length - skipped.length} checks passed${skipped.length ? `, ${skipped.length} skipped` : ''} ================`);
+  if (skipped.length) console.log(DEV_ORIGIN
+    ? `  (${skipped.length} caching/offline checks skipped: dev origin — the worker is a pass-through. Run UI_APP=https://<public-host> for the full policy.)`
+    : `  (skipped: ${skipped.map((s) => s.name).join('; ')})`);
   if (failed.length) for (const f of failed) console.log(`  ✗ ${f.name} — ${f.detail}`);
 
   // ── tidy: unregister + drop caches so the running app's own state is untouched

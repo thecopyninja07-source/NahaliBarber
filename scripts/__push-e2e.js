@@ -175,10 +175,16 @@ async function main() {
   await waitForApp();
   await evalInPage(
     `localStorage.setItem('token', ${JSON.stringify(token)});` +
-      `localStorage.setItem('user', ${JSON.stringify(JSON.stringify(user))}); 'ok'`,
+      `localStorage.setItem('user', ${JSON.stringify(JSON.stringify(user))});` +
+      // The portal guard (src/proxy.ts) reads a cookie mirror of the session —
+      // the real login page sets it too, so a scripted sign-in must set both or
+      // every portal page bounces back to /login.
+      `document.cookie = 'nahali_session=' + encodeURIComponent(${JSON.stringify(token)}) + '; Path=/; SameSite=Lax'; 'ok'`,
     false
   );
-  await cdp.send('Page.reload', {}, sessionId);
+  // Navigate deliberately: the server-side portal guard redirects a signed-out
+  // visitor to /login, so a plain reload would just reload the login page.
+  await cdp.send('Page.navigate', { url: `${APP}/client/dashboard` }, sessionId);
   await waitForApp();
   await sleep(3000);
 

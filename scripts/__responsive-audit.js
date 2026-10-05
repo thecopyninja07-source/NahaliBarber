@@ -346,9 +346,15 @@ async function main() {
   });
   const session = {};
   for (const [role, acc] of Object.entries(ACCOUNTS)) {
-    const row = (await pool.query('SELECT id, name, role FROM users WHERE email = $1', [acc.email])).rows[0];
+    const row = (await pool.query('SELECT id, name, role, token_version FROM users WHERE email = $1', [acc.email])).rows[0];
     session[role] = {
-      token: jwt.sign({ id: row.id }, process.env.JWT_SECRET, { expiresIn: '2h' }),
+      // Real login claim set (generateToken): the portal guard reads `role`
+      // from the token, so an id-only token is bounced to /login.
+      token: jwt.sign(
+        { id: row.id, email: acc.email, role: row.role, tv: Number(row.token_version) || 0 },
+        process.env.JWT_SECRET,
+        { expiresIn: '2h' }
+      ),
       user: { id: row.id, name: row.name, email: acc.email, role: row.role },
     };
   }
@@ -397,8 +403,12 @@ async function main() {
           await cdp.send('Runtime.evaluate', {
             expression: (page.role === 'public'
               ? `localStorage.removeItem('token'); localStorage.removeItem('user');`
+                + `document.cookie = 'nahali_session=; Path=/; Max-Age=0';`
               : `localStorage.setItem('token', ${JSON.stringify(session[page.role].token)});`
-                + `localStorage.setItem('user', ${JSON.stringify(JSON.stringify(session[page.role].user))});`)
+                + `localStorage.setItem('user', ${JSON.stringify(JSON.stringify(session[page.role].user))});`
+                // Same cookie mirror the login page sets — without it the
+                // portal guard sends every authenticated page to /login.
+                + `document.cookie = 'nahali_session=' + encodeURIComponent(${JSON.stringify(session[page.role].token)}) + '; Path=/; SameSite=Lax';`)
               + `localStorage.setItem('yourshop-lang', ${JSON.stringify(locale)});`
               + `localStorage.setItem('nahali-theme', 'dark');`,
           });
