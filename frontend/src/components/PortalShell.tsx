@@ -17,6 +17,7 @@ import { useI18n } from '@/lib/i18n';
 import { useRealtime } from '@/lib/useRealtime';
 import { useApiStatus } from '@/lib/apiStatus';
 import { reportAuthExpired } from '@/lib/sessionExpiry';
+import { clearSessionCookie } from '@/lib/sessionCookie';
 import { BRAND } from '@/lib/brand';
 import {
   IconScissors,
@@ -197,6 +198,7 @@ export default function PortalShell({ role, roleLabel, navItems, accent, classNa
     localStorage.removeItem('token');
     localStorage.removeItem('user');
     localStorage.removeItem('rememberMe');
+    clearSessionCookie();
     router.push('/');
   };
 

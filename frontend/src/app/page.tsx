@@ -14,6 +14,7 @@ import useSceneCamera from "@/components/useSceneCamera";
 import CursorGlow from "@/components/CursorGlow";
 import { useI18n } from "@/lib/i18n";
 import { formatMoney } from "@/lib/money";
+import { clearSessionCookie } from "@/lib/sessionCookie";
 import { BRAND } from "@/lib/brand";
 import {
   IconScissors,
@@ -137,6 +138,7 @@ export default function Home() {
       ) {
         sessionStorage.setItem('sessionCleared', '1');
         localStorage.removeItem('token');
+        clearSessionCookie();
         localStorage.removeItem('user');
       }
 

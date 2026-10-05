@@ -10,6 +10,8 @@
  * to the login screen exactly once.
  */
 
+import { clearSessionCookie } from './sessionCookie';
+
 const LOGIN_PATH = '/login?expired=1';
 
 /** Prevents a dashboard firing ten 401s at once from scheduling ten redirects. */
@@ -25,6 +27,11 @@ export function reportAuthExpired(): void {
     // Storage can be blocked (private mode / storage disabled). The redirect
     // below still applies; the pages will re-check on their next mount.
   }
+
+  // Outside the try on purpose: a blocked localStorage must not leave the
+  // server-readable cookie alive, or the proxy would keep serving portal
+  // pages to a session the client has already given up on.
+  clearSessionCookie();
 
   if (redirecting) return;
   redirecting = true;

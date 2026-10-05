@@ -15,6 +15,7 @@ import { useI18n } from '@/lib/i18n';
 import { BRAND } from '@/lib/brand';
 import { reportError } from '@/lib/errorLogger';
 import { isValidEmail } from '@/lib/validation';
+import { setSessionCookie } from '@/lib/sessionCookie';
 import {
   IconScissors,
   IconUser,
@@ -230,6 +231,8 @@ export default function RegisterPage() {
         localStorage.setItem('user', JSON.stringify(user));
         // New accounts behave like "remember me" — stay logged in on reopen.
         localStorage.setItem('rememberMe', '1');
+        // New accounts behave like "remember me" — mirror for src/proxy.ts.
+        setSessionCookie(token, true);
 
         setSuccess(t('auth.registrationSuccess'));
 

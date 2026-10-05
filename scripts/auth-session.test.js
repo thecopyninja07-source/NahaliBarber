@@ -137,20 +137,24 @@ test('SSE tickets are bound to the minting session version', () => {
 
 const TS = require(path.join(ROOT, 'frontend', 'node_modules', 'typescript'));
 const SESSION_EXPIRY_SRC = path.join(ROOT, 'frontend', 'src', 'lib', 'sessionExpiry.ts');
+const SESSION_COOKIE_SRC = path.join(ROOT, 'frontend', 'src', 'lib', 'sessionCookie.ts');
+
+function transpileTs(file) {
+  const source = fs.readFileSync(file, 'utf8');
+  return TS.transpileModule(source, {
+    compilerOptions: { module: TS.ModuleKind.CommonJS, target: TS.ScriptTarget.ES2020, esModuleInterop: true },
+    fileName: path.basename(file),
+  }).outputText;
+}
 
 function loadSessionExpiry({ storageThrows = false } = {}) {
-  const source = fs.readFileSync(SESSION_EXPIRY_SRC, 'utf8');
-  const compiled = TS.transpileModule(source, {
-    compilerOptions: { module: TS.ModuleKind.CommonJS, target: TS.ScriptTarget.ES2020, esModuleInterop: true },
-    fileName: 'sessionExpiry.ts',
-  }).outputText;
-
   const store = new Map([['token', 'stale'], ['user', '{"id":"1"}']]);
   const navigations = [];
+  const cookies = [];
+  let cookieValue = '';
   const moduleObj = { exports: {} };
+  const cookieModule = { exports: {} };
   const sandbox = {
-    module: moduleObj,
-    exports: moduleObj.exports,
     console,
     localStorage: {
       removeItem: (key) => {
@@ -160,14 +164,46 @@ function loadSessionExpiry({ storageThrows = false } = {}) {
       getItem: (key) => (store.has(String(key)) ? store.get(String(key)) : null),
     },
     window: { location: { replace: (path) => navigations.push(path) } },
+    document: {
+      get cookie() {
+        return cookieValue;
+      },
+      set cookie(value) {
+        cookieValue = String(value);
+        cookies.push(cookieValue);
+      },
+    },
   };
   vm.createContext(sandbox);
-  vm.runInContext(compiled, sandbox, { filename: 'sessionExpiry.ts' });
-  return { api: moduleObj.exports, store, navigations };
+
+  // Each module gets its own wrapper so `module`/`exports`/`require` are
+  // function-local bindings. Sharing them as sandbox globals would let the
+  // second module overwrite the first one's, which silently turned the cookie
+  // name into `undefined`.
+  const requireImpl = (id) => {
+    // Hand sessionExpiry the REAL cookie helper — both modules are loaded in
+    // this context, so the expiry path is proven against the actual clearing
+    // code rather than a stub.
+    if (id === './sessionCookie') return cookieModule.exports;
+    throw new Error(`unexpected require from sessionExpiry.ts: ${id}`);
+  };
+  const loadModule = (file, target) => {
+    const factory = vm.runInContext(
+      `(function (module, exports, require) {\n${transpileTs(file)}\n})`,
+      sandbox,
+      { filename: path.basename(file) }
+    );
+    factory(target, target.exports, requireImpl);
+  };
+
+  loadModule(SESSION_COOKIE_SRC, cookieModule);
+  loadModule(SESSION_EXPIRY_SRC, moduleObj);
+
+  return { api: moduleObj.exports, store, navigations, cookies };
 }
 
 test('sessionExpiry: clears the dead credentials and redirects to login exactly once', () => {
-  const { api, store, navigations } = loadSessionExpiry();
+  const { api, store, navigations, cookies } = loadSessionExpiry();
   assert.equal(api.isRedirectingToLogin(), false);
   api.reportAuthExpired();
   api.reportAuthExpired(); // a dashboard fires many parallel 401s
@@ -175,13 +211,19 @@ test('sessionExpiry: clears the dead credentials and redirects to login exactly 
   assert.equal(navigations[0], '/login?expired=1', 'the login page explains the redirect');
   assert.equal(store.has('token'), false);
   assert.equal(store.has('user'), false);
+  // The server-readable mirror must go too, or the proxy keeps serving
+  // portal pages for a session the client has already given up on.
+  assert.match(cookies[cookies.length - 1], /^nahali_session=;/);
+  assert.match(cookies[cookies.length - 1], /Max-Age=0/);
   assert.equal(api.isRedirectingToLogin(), true);
 });
 
 test('sessionExpiry: blocked storage still lands on the login screen', () => {
-  const { api, navigations } = loadSessionExpiry({ storageThrows: true });
+  const { api, navigations, cookies } = loadSessionExpiry({ storageThrows: true });
   api.reportAuthExpired();
   assert.equal(navigations.length, 1);
+  // Blocked localStorage must not leave the cookie alive.
+  assert.match(cookies[cookies.length - 1], /^nahali_session=;/);
 });
 
 test('frontend wiring: realtime, portal shell and i18n all honour the expiry path', () => {

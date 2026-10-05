@@ -12,6 +12,7 @@ import AvatarUpload from '@/components/AvatarUpload';
 import ConfirmDialog from '@/components/ConfirmDialog';
 import { fetchWithRetry } from '@/lib/fetchWithRetry';
 import { writeRequest } from '@/lib/writeFeedback';
+import { clearSessionCookie } from '@/lib/sessionCookie';
 import {
   IconX,
   IconStore,
@@ -1183,6 +1184,7 @@ export default function OwnerSettingsPage() {
             danger
             onClick={() => {
               localStorage.removeItem('token');
+              clearSessionCookie();
               localStorage.removeItem('user');
               localStorage.removeItem('rememberMe');
               router.push('/');

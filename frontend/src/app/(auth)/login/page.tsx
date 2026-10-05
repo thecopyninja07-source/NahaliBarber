@@ -15,6 +15,7 @@ import { useI18n } from '@/lib/i18n';
 import { BRAND } from '@/lib/brand';
 import { reportError } from '@/lib/errorLogger';
 import { isValidEmail } from '@/lib/validation';
+import { setSessionCookie } from '@/lib/sessionCookie';
 import {
   IconScissors,
   IconMail,
@@ -125,6 +126,8 @@ export default function LoginPage() {
         // Remember me → session survives closing the app.
         // Unchecked → session is cleared on the next app launch (SessionGuard).
         localStorage.setItem('rememberMe', rememberMe ? '1' : '0');
+        // Server-readable mirror: src/proxy.ts guards portal routes before render.
+        setSessionCookie(token, rememberMe);
 
         if (user.role === 'client') {
           router.push('/client/dashboard');
