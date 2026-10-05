@@ -73,13 +73,15 @@ async function recordBackendError({
       severity ||
       (status ? (status >= 500 ? 'error' : 'warning') : 'fatal');
 
-    await query(
+    const storedMessage = String(redactUrl(message)).slice(0, 500);
+    const inserted = await query(
       `INSERT INTO client_errors (message, stack, digest, url, user_id, user_role, client_timestamp, severity, source)
-       VALUES ($1, $2, $3, $4, $5, NULL, NOW(), $6, 'backend')`,
+       VALUES ($1, $2, $3, $4, $5, NULL, NOW(), $6, 'backend')
+       RETURNING id`,
       [
         // Same rule as the logs: a message that embeds a credential-shaped URL
         // (a 404 echoing the path, say) is redacted before it is stored.
-        String(redactUrl(message)).slice(0, 500),
+        storedMessage,
         stack ? String(stack).slice(0, 2048) : null,
         rowDigest,
         (url || route).trim(),
@@ -87,6 +89,22 @@ async function recordBackendError({
         sev,
       ]
     );
+
+    // A brand-new kind of fault rings the owner's phone (see
+    // utils/errorAlerts.js). Fire-and-forget: recording must never wait on
+    // alerting, and the alerter never throws.
+    const rowId = inserted?.rows?.[0]?.id;
+    if (rowId !== undefined && rowId !== null) {
+      require('./errorAlerts')
+        .maybeAlertForNewError({
+          id: rowId,
+          message: storedMessage,
+          digest: rowDigest,
+          severity: sev,
+          source: 'backend',
+        })
+        .catch(() => {});
+    }
   } catch {
     // Recording failed — go quiet instead of hammering whatever is broken.
     quietUntil = Date.now() + 30_000;

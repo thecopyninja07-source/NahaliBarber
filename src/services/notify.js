@@ -141,6 +141,10 @@ const MESSAGES = {
       title: '🔔 Test Notification',
       body: 'This is a test push notification from Nahali Coiff!',
     },
+    'error.alert': {
+      title: '⚠️ New error in your shop',
+      body: '{message}',
+    },
   },
 
   fr: {
@@ -272,6 +276,10 @@ const MESSAGES = {
       title: '🔔 Notification de test',
       body: 'Ceci est une notification de test de Nahali Coiff !',
     },
+    'error.alert': {
+      title: '⚠️ Nouvelle erreur dans votre salon',
+      body: '{message}',
+    },
   },
 
   ar: {
@@ -402,6 +410,10 @@ const MESSAGES = {
     'push.test': {
       title: '🔔 إشعار تجريبي',
       body: 'هذا إشعار تجريبي من Nahali Coiff!',
+    },
+    'error.alert': {
+      title: '⚠️ خطأ جديد في صالونك',
+      body: '{message}',
     },
   },
 };

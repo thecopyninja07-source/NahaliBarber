@@ -25,6 +25,8 @@
     "audit:stale": "node scripts/__stale-sweep.js",
     "audit:ui": "node scripts/__ui-audit.js",
     "audit:responsive": "node scripts/__responsive-audit.js",
+    "audit:portal-guard": "node scripts/__portal-guard.js",
+    "audit:error-alerts": "node scripts/__error-alerts.js",
     "workday": "node scripts/__workday.js",
     "workday:dry": "node scripts/__workday.js --dry-run",
     "workday:cleanup": "node scripts/__workday.js --cleanup",

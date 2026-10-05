@@ -137,11 +137,13 @@ router.post('/', async (req, res) => {
     );
 
     // Optional: persist to database if the table exists
+    let insertedId = null;
     try {
       const { query } = require('../config/database');
-      await query(
+      const inserted = await query(
         `INSERT INTO client_errors (message, stack, digest, component_stack, url, user_agent, user_id, user_role, client_timestamp, severity, source)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+         RETURNING id`,
         [
           report.message,
           report.stack,
@@ -156,12 +158,27 @@ router.post('/', async (req, res) => {
           origin,
         ]
       );
+      insertedId = inserted?.rows?.[0]?.id ?? null;
     } catch (dbErr) {
       // Table may not exist yet — silently fall back to console-only logging.
       // The in-memory buffer still holds the error for /recent.
       if (dbErr.code !== '42P01') { // 42P01 = undefined_table
         log.warn('Failed to persist client error to DB: ' + dbErr.message);
       }
+    }
+
+    // A brand-new kind of error rings the owner's phone once — see
+    // utils/errorAlerts.js. Never blocks the reporter's response.
+    if (insertedId !== null) {
+      require('../utils/errorAlerts')
+        .maybeAlertForNewError({
+          id: insertedId,
+          message: report.message,
+          digest: digest || null,
+          severity: severitySafe,
+          source: origin,
+        })
+        .catch(() => {});
     }
 
     res.json({ success: true });
