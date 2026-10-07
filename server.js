@@ -24,6 +24,10 @@ const { SHOP_TZ, timezoneDiagnostics, verifyShopTimezoneSetting } = require('./s
 // Import database connection
 const { query, overlapGuardStatus } = require('./src/config/database');
 
+// CORS origin resolution, tolerant of the shapes that silently block a browser
+// (see src/config/cors.js).
+const { corsOptions, EXPOSED_RATE_LIMIT_HEADERS } = require('./src/config/cors');
+
 // Import authentication middleware
 const { authenticate } = require('./src/middleware/auth');
 const { requireUuid } = require('./src/middleware/validateUuid');
@@ -96,28 +100,10 @@ const PORT = process.env.PORT || 5000;
 // =============================================
 
 // CORS: allow-list via CORS_ORIGIN (comma-separated). Falls back to open
-// (any origin) for local development when unset.
-const corsOrigins = (process.env.CORS_ORIGIN || '')
-  .split(',')
-  .map((s) => s.trim())
-  .filter(Boolean);
-// Rate-limit headers are not CORS-safelisted, so the browser cannot read them
-// unless we expose them. The console uses them to show an accurate
-// "try again in Ns" instead of a guessed window.
-const exposedRateLimitHeaders = [
-  'Retry-After',
-  'RateLimit-Reset',
-  'RateLimit-Remaining',
-  'RateLimit-Limit',
-  'RateLimit-Policy',
-];
-app.use(
-  cors(
-    corsOrigins.length > 0
-      ? { origin: corsOrigins, credentials: true, exposedHeaders: exposedRateLimitHeaders }
-      : { exposedHeaders: exposedRateLimitHeaders }
-  )
-);
+// (any origin) for local development when unset. "*" and a trailing slash are
+// normalised rather than passed through — each of those used to fail closed with
+// no header and no server-side error (see src/config/cors.js).
+app.use(cors(corsOptions(process.env.CORS_ORIGIN, EXPOSED_RATE_LIMIT_HEADERS)));
 
 // Security headers
 app.use(helmet({
