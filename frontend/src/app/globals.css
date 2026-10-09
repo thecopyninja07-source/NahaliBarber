@@ -214,6 +214,11 @@ html.dark {
   --surface-card:    rgba(17, 23, 40, 0.6);
   --surface-raised:  rgba(22, 30, 49, 0.7);
   --surface-sunken:  rgba(11, 16, 28, 0.7);
+  /* Opaque companion to the surfaces above, for UI that floats OVER the page
+     (see `.floating-surface`). `--surface-card` is deliberately translucent,
+     which is right for a card sitting in the page and wrong for a bell
+     hovering above it — whatever scrolls underneath would show through. */
+  --surface-float:   #161e31;
   --hairline:        rgba(148, 163, 184, 0.12);
   --hairline-strong: rgba(148, 163, 184, 0.22);
   --text-strong:     #f5f7ff;
@@ -263,6 +268,7 @@ html.dark {
   --surface-card:    #ffffff;
   --surface-raised:  #f4f2ec;
   --surface-sunken:  #eeece5;
+  --surface-float:   #ffffff;
   --hairline:        rgb(28 26 22 / 0.09);
   --hairline-strong: rgb(28 26 22 / 0.16);
   --text-strong:     #1c1a16;
@@ -551,6 +557,18 @@ img, svg, video, canvas, audio, iframe, embed, object {
     pointer-events: none;
   }
 
+  /* Floating surface — UI that hovers ON TOP of the page (the notification
+     bell, its panel, the "Notifications On" pill) rather than sitting in it.
+     A card can be translucent because the page behind it never changes; these
+     cannot. The generic `.dark .bg-white` remap paints them at 60% alpha, and
+     because they float, whatever scrolls underneath (a photo, a gold header,
+     another card) showed straight through the bell and made it read as a hole
+     in the page. Opaque in both themes, with the crisp edge moved to the
+     border so the shape stays readable over busy content. */
+  .floating-surface {
+    @apply bg-white border border-gray-200/70 shadow-[var(--shadow-card-lg)];
+  }
+
   /* Empty state */
   .empty-icon { @apply w-16 h-16 rounded-2xl bg-gray-100 text-gray-400 flex items-center justify-center mx-auto mb-4; }
 
@@ -655,6 +673,13 @@ img, svg, video, canvas, audio, iframe, embed, object {
 .dark .bg-gray-50 { background-color: #0b101c; }
 .dark .bg-gray-50\/80 { background-color: rgba(11, 16, 28, 0.8); }
 .dark .bg-gray-50\/95 { background-color: rgba(11, 16, 28, 0.95); }
+/* The half-opacity gray fills mark SUNKEN areas (a panel footer, an inner
+   scroll box). Their /80 and /95 siblings were remapped; /60 and /50 were not,
+   and Tailwind inlines the light literal for an opacity modifier — so in dark
+   mode they painted a cream band inside a navy card. Mapped through the same
+   sunken token the design uses for recessed sections. */
+.dark .bg-gray-50\/60 { background-color: var(--surface-sunken); }
+.dark .bg-gray-50\/50 { background-color: rgba(11, 16, 28, 0.5); }
 .dark .bg-gray-100 { background-color: rgba(17, 23, 40, 0.5); }
 .dark .bg-gray-200 { background-color: rgba(22, 30, 49, 0.8); }
 .dark .bg-gray-300 { background-color: rgba(36, 46, 71, 0.8); }
@@ -665,6 +690,15 @@ img, svg, video, canvas, audio, iframe, embed, object {
 .dark .bg-gray-950\/80 { background-color: rgba(11, 16, 28, 0.8); }
 .dark .bg-gray-950\/90 { background-color: rgba(11, 16, 28, 0.9); }
 .dark .bg-gray-950\/50 { background-color: rgba(11, 16, 28, 0.5); }
+/* Floating surfaces opt OUT of the translucent remap above: their whole job is
+   to cover the page, so 60% alpha is the wrong answer for them. The colour
+   comes from `--surface-float`, which each scope declares as the opaque twin
+   of its own card layer — the barber portal repaints the ramp green-charcoal,
+   and a navy bell there would be as wrong as a transparent one. */
+.dark .floating-surface {
+  background-color: var(--surface-float);
+  border-color: var(--hairline-strong);
+}
 .dark .text-gray-900 { color: #f5f3ef; }
 .dark .text-gray-950 { color: #faf8f5; }
 .dark .text-gray-800 { color: #e8e4de; }
@@ -2186,6 +2220,7 @@ html.dark .barber-portal {
   --surface-card:    rgba(18, 25, 21, 0.6);
   --surface-raised:  rgba(25, 36, 30, 0.7);
   --surface-sunken:  rgba(8, 14, 11, 0.7);
+  --surface-float:   #16211b;   /* green-charcoal twin of the navy #161e31 */
   --hairline:        rgba(148, 180, 163, 0.12);
   --hairline-strong: rgba(148, 180, 163, 0.22);
   --text-strong:     #f1f6f3;

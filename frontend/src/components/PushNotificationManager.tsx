@@ -521,7 +521,7 @@ export default function PushNotificationManager() {
         onClick={showFromBell}
         title={t('notifications.title')}
         aria-label={t('notifications.title')}
-        className="fixed top-[calc(env(safe-area-inset-top)+5rem)] md:top-24 end-5 z-40 w-10 h-10 rounded-full bg-white border border-gray-200/70 shadow-[var(--shadow-card-lg)] flex items-center justify-center text-gray-500 hover:text-gold-700 hover:border-gold-300 transition-all duration-200 animate-pop"
+        className="fixed top-[calc(env(safe-area-inset-top)+5rem)] md:top-24 end-5 z-40 w-10 h-10 rounded-full floating-surface flex items-center justify-center text-gray-500 hover:text-gold-700 hover:border-gold-300 transition-all duration-200 animate-pop"
       >
         🔔
         {badge}
@@ -548,7 +548,7 @@ export default function PushNotificationManager() {
   const centerPanel = (
     <div
       id="push-notifications-panel"
-      className="w-[340px] max-w-[calc(100vw-2.5rem)] rounded-2xl bg-white shadow-[var(--shadow-card-lg)] border border-gray-200/70 overflow-hidden text-start animate-fade-up"
+      className="w-[340px] max-w-[calc(100vw-2.5rem)] rounded-2xl floating-surface overflow-hidden text-start animate-fade-up"
     >
       {/* Header */}
       <div className="flex items-center gap-2.5 p-4 pb-3">
@@ -699,7 +699,7 @@ export default function PushNotificationManager() {
           title={t('notifications.on')}
           aria-expanded={expanded}
           aria-controls="push-notifications-panel"
-          className="relative inline-flex items-center gap-2.5 rounded-full bg-white border border-gray-200/70 shadow-[var(--shadow-card-lg)] pl-3 pr-4 py-2.5 text-sm font-semibold text-gray-700 hover:border-gold-300 hover:text-gold-700 transition-all duration-200 animate-pop"
+          className="relative inline-flex items-center gap-2.5 rounded-full floating-surface pl-3 pr-4 py-2.5 text-sm font-semibold text-gray-700 hover:border-gold-300 hover:text-gold-700 transition-all duration-200 animate-pop"
         >
           <span className="relative flex h-2 w-2">
             <span className="absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-60 animate-ping" />
