@@ -70,8 +70,15 @@ Replace these files in `frontend/public/`:
 - `app-icon.png` (512x512)
 - `icon-192.png` (192x192)
 - `icon-512.png` (512x512)
-- `favicon.ico`
 - `apple-touch-icon.png`
+
+Then rebuild the browser-tab icon from the new logo. It lives in
+`frontend/src/app/favicon.ico` — the path Next.js serves — and is generated
+from `icon-512.png` so the tab can never drift from the home-screen icon:
+
+```
+node scripts/generate-favicon.js
+```
 
 ### Step 3: Create Supabase project
 1. Go to supabase.com → New project
