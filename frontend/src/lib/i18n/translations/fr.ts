@@ -382,6 +382,7 @@ const fr: Record<string, string> = {
   'home.review2': 'Les rappels sont une bouée de sauvetage. Mon barbier sait toujours que je viens.',
   'home.review3': 'Les points fidélité paient vraiment — déjà échangé un rasage gratuit.',
   'home.barberShop': 'BarberShop',
+  'home.poweredBy': 'Développé par',
   'home.contact': 'Contact',
   'home.open': 'Ouvert',
   'home.closed': 'Fermé',

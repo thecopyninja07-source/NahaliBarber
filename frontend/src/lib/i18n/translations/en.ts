@@ -389,6 +389,10 @@ const en: Record<string, string> = {
   'home.review2': 'The reminders are a lifesaver. My barber always knows I\'m coming.',
   'home.review3': 'Loyalty points actually pay off — already redeemed a free shave.',
   'home.barberShop': 'BarberShop',
+  // Credit line in the landing footer. The developer's NAME is not part of the
+  // string — a proper noun is never translated, so it lives in the markup and
+  // keeps its own styling.
+  'home.poweredBy': 'Powered by',
   'home.contact': 'Contact',
   'home.open': 'Open',
   'home.closed': 'Closed',

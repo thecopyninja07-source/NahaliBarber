@@ -382,6 +382,7 @@ const ar: Record<string, string> = {
   'home.review2': 'التذكيرات منقذة. حلاقي يعرف دائماً أنني قادم.',
   'home.review3': 'نقاط الولاء تستحق فعلاً — استبدلت حلاقة مجانية بالفعل.',
   'home.barberShop': 'للحلاقة',
+  'home.poweredBy': 'تطوير',
   'home.contact': 'اتصل بنا',
   'home.open': 'مفتوح',
   'home.closed': 'مغلق',

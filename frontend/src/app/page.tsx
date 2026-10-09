@@ -1076,10 +1076,18 @@ export default function Home() {
               <a href="#contact" className="nav-underline hover:text-gray-900 dark:hover:text-gray-100 transition-colors">{t('home.contact')}</a>
             </div>
 
-            {/* Copyright */}
-            <p className="text-xs text-gray-400 dark:text-gray-500">
-              © {new Date().getFullYear()} {shopName} {t('home.barberShop')}
-            </p>
+            {/* Copyright + the builder's signature */}
+            <div className="flex flex-col items-center gap-1 sm:items-end">
+              <p className="text-xs text-gray-400 dark:text-gray-500">
+                © {new Date().getFullYear()} {shopName} {t('home.barberShop')}
+              </p>
+              {/* The credit reads in the visitor's language, but the name keeps
+                  the wordmark's own gradient — a signature, not shop copy. */}
+              <p className="text-xs text-gray-400 dark:text-gray-500">
+                {t('home.poweredBy')}{' '}
+                <span className="gradient-text font-semibold tracking-wide">Kakashi</span>
+              </p>
+            </div>
           </div>
         </div>
       </footer>
