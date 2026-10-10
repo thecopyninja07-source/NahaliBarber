@@ -8,6 +8,7 @@ import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import { useI18n } from '@/lib/i18n';
 import { fetchWithRetry } from '@/lib/fetchWithRetry';
+import { bucketByHour, type TimelineBucket } from '@/lib/errorTimeline';
 import {
   IconRefresh,
   IconAlert,
@@ -28,12 +29,6 @@ interface TopError {
   firstSeen?: string | null;
   lastSeen: string;
   affectedRoles: string[];
-}
-
-interface TimelineBucket {
-  hour: string;
-  severity: string;
-  count: number;
 }
 
 interface SchedulerHealth {
@@ -118,53 +113,73 @@ const StatCard = ({
 
 // ── Simple timeline bar chart (last 24h, hourly) ─────────
 const TimelineChart = ({ buckets }: { buckets: TimelineBucket[] }) => {
-  // Aggregate by hour
-  const hourly = useMemo(() => {
-    const map = new Map<string, number>();
-    for (const b of buckets) {
-      const key = b.hour;
-      map.set(key, (map.get(key) || 0) + b.count);
-    }
-    // Fill last 24 hours
-    const result: { hour: string; count: number; label: string }[] = [];
-    const now = new Date();
-    for (let i = 23; i >= 0; i--) {
-      const d = new Date(now.getTime() - i * 3_600_000);
-      const key = d.toISOString().slice(0, 13); // "2026-09-02T10"
-      const label = `${d.getHours().toString().padStart(2, '0')}:00`;
-      result.push({ hour: key, count: map.get(key) || 0, label });
-    }
-    return result;
-  }, [buckets]);
+  const { t } = useI18n();
+  // Bucketing lives in lib/errorTimeline: the API sends each hour as a full
+  // instant while the columns are keyed by the hour alone, and that mismatch
+  // was drawing an empty axis. See scripts/error-timeline.test.js.
+  const hourly = useMemo(() => bucketByHour(buckets), [buckets]);
+
+  // No bucket at all means the API found nothing in its 24h window. Say that
+  // rather than drawing an axis with no bars, which reads as a broken chart.
+  if (buckets.length === 0) {
+    return (
+      <p className="h-28 sm:h-36 flex items-center justify-center text-xs sm:text-sm text-gray-500 font-medium">
+        {t('owner.errors.noRecentErrors')}
+      </p>
+    );
+  }
 
   const maxCount = Math.max(...hourly.map((h) => h.count), 1);
 
   return (
-    <div className="flex items-end gap-[2px] h-28 sm:h-36 pt-2">
-      {hourly.map((h, i) => {
-        const height = maxCount > 0 ? (h.count / maxCount) * 100 : 0;
-        return (
-          <div key={i} className="flex flex-col items-center flex-1 min-w-0 group relative">
-            {h.count > 0 && (
-              <div className="absolute -top-6 left-1/2 -translate-x-1/2 hidden group-hover:block z-10">
-                <span className="text-[10px] font-semibold bg-gray-900 text-white px-1.5 py-0.5 rounded whitespace-nowrap">
-                  {h.count} errors
-                </span>
-              </div>
-            )}
-            <div
-              className="w-full rounded-t bg-gradient-to-t from-orange-500 to-orange-300 transition-all duration-300"
-              style={{ height: `${Math.max(height, h.count > 0 ? 4 : 0)}%` }}
-            />
-            {/* Show label every 4 hours */}
-            {i % 4 === 0 && (
-              <span className="text-[8px] sm:text-[10px] text-gray-400 mt-1 font-medium">
-                {h.label}
-              </span>
-            )}
-          </div>
-        );
-      })}
+    <div className="flex flex-col h-28 sm:h-36">
+      {/* The plot area is its own row and every column fills it, so all 24 bars
+          resolve their percentage against one height and sit on one baseline.
+          The labels are a SEPARATE row underneath, not part of a column: a
+          label inside the column took height from the bar (flex children shrink),
+          which lifted the labelled hours ~19px off the axis — measured, the same
+          1-error count drew its bar bottom at 697px under a label and 716px
+          without one, so the chart looked crooked for no visible reason. */}
+      <div className="flex items-end gap-[2px] flex-1 min-h-0 pt-2">
+        {hourly.map((h, i) => {
+          const height = maxCount > 0 ? (h.count / maxCount) * 100 : 0;
+          return (
+            <div key={i} className="relative flex-1 min-w-0 h-full flex items-end group">
+              {h.count > 0 && (
+                <div className="absolute -top-5 left-1/2 -translate-x-1/2 hidden group-hover:block z-10">
+                  <span className="text-[10px] font-semibold bg-gray-900 text-white px-1.5 py-0.5 rounded whitespace-nowrap">
+                    {t(
+                      h.count === 1 ? 'owner.errors.hourCountOne' : 'owner.errors.hourCount',
+                      { count: h.count }
+                    )}
+                  </span>
+                </div>
+              )}
+              <div
+                className="w-full rounded-t bg-gradient-to-t from-orange-500 to-orange-300 transition-all duration-300"
+                style={{ height: `${Math.max(height, h.count > 0 ? 4 : 0)}%` }}
+              />
+            </div>
+          );
+        })}
+      </div>
+      {/* One label every 4 hours, counted from the NEWEST hour so the current
+          hour is always named — it is the bar an owner reads first, and the old
+          left-to-right run left the right-hand end of the axis unlabelled. */}
+      <div className="flex gap-[2px] mt-1.5" aria-hidden>
+        {hourly.map((h, i) => (
+          <span
+            key={i}
+            // whitespace-nowrap matters on a phone: a slot is only as wide as
+            // its bar (~12px), and "15:00" needs ~26px, so the label wrapped to
+            // "15:" / "00" and the axis read as broken. It overflows into the
+            // three empty slots beside it, which is what keeps it on one line.
+            className="flex-1 min-w-0 text-center whitespace-nowrap text-[8px] sm:text-[10px] text-gray-400 font-medium"
+          >
+            {(hourly.length - 1 - i) % 4 === 0 ? h.label : ''}
+          </span>
+        ))}
+      </div>
     </div>
   );
 };
@@ -530,13 +545,16 @@ export default function OwnerErrorsPage() {
         />
       </div>
 
-      {/* Timeline */}
-      {stats.timeline.length > 0 && (
-        <div className="card p-3 sm:p-5 animate-fade-up">
-          <h3 className="section-title text-sm sm:text-base mb-2">{t('owner.errors.last24h')}</h3>
+      {/* Timeline — always on screen, so a quiet 24h reads as "nothing went
+          wrong", not as a chart that failed to load. */}
+      <div className="card p-3 sm:p-5 animate-fade-up">
+        <h3 className="section-title text-sm sm:text-base mb-2">{t('owner.errors.last24h')}</h3>
+        {loading && stats.timeline.length === 0 ? (
+          <div className="h-28 sm:h-36 animate-pulse rounded-lg bg-gray-100" aria-hidden />
+        ) : (
           <TimelineChart buckets={stats.timeline} />
-        </div>
-      )}
+        )}
+      </div>
 
       {/* Top errors + Most affected pages */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-3 sm:gap-6 items-start">
