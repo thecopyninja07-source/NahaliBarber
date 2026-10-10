@@ -24,18 +24,14 @@ const ALLOWED_SEVERITIES = new Set(['fatal', 'error', 'warning']);
 const ALLOWED_ROLES = new Set(['client', 'barber', 'owner']);
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-// The front-end origins this API is prepared to serve (same variable the CORS
-// layer uses). Empty = open development setup, where there is nothing to check
-// against; then api-source reports are accepted as before.
-const CORS_ORIGINS = (process.env.CORS_ORIGIN || '')
-  .split(',')
-  .map((s) => s.trim())
-  .filter(Boolean);
-
-function originAllowed(req) {
-  if (CORS_ORIGINS.length === 0) return true;
-  return CORS_ORIGINS.includes(req.headers.origin || '');
-}
+// Whether an api-source report comes from an origin this API serves is decided
+// by the CORS layer's own predicate, not by a second reading of the setting
+// here. The copy that used to live in this file split CORS_ORIGIN the same way
+// but knew nothing about "*" or a trailing slash, so with the production value
+// ("*") it matched nothing and threw away every api-source report while
+// answering 200 — the owner's page never saw a single failed request from a real
+// user, and no local test could catch it because the setting is unset locally.
+const { isOriginAllowed } = require('../config/cors');
 
 // In-memory ring buffer for recent client errors (last 200).
 // Persisted to the database when a client_errors table exists,
@@ -95,7 +91,7 @@ router.post('/', async (req, res) => {
     // Origin header and one of our own front-ends; a script forging API
     // failures (and 'fatal' alerts) into the owner's page does not. Accepted
     // silently with a 200 so a legitimate reporter never retry-storms.
-    if (origin === 'api' && !originAllowed(req)) {
+    if (origin === 'api' && !isOriginAllowed(req.headers.origin, process.env.CORS_ORIGIN)) {
       log.warn(`Dropped an api-source error report from a disallowed origin: ${req.headers.origin || 'none'}`);
       return res.json({ success: true });
     }

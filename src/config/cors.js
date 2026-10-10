@@ -40,6 +40,37 @@ function parseCorsOrigins(raw) {
 }
 
 /**
+ * Is this setting configured to allow every origin? Unset (the documented
+ * local-development default) and "*" both mean yes.
+ */
+function corsAllowsAnyOrigin(raw) {
+  const origins = parseCorsOrigins(raw);
+  return origins.length === 0 || origins.includes('*');
+}
+
+/**
+ * May a browser origin call this API?
+ *
+ * THE one decision, shared. The error-report endpoint used to keep its own copy
+ * of this test — it split the setting the same way but stopped there, knowing
+ * neither "*" nor the trailing slash this file normalises. With CORS_ORIGIN="*"
+ * the API therefore served every origin while that copy compared the literal
+ * "*" against "https://shop.vercel.app", matched nothing, and dropped every
+ * api-source report with a 200 {"success":true}. On a developer's machine the
+ * setting is unset, so the copy allowed everything and the bug could not appear
+ * — production silently lost the most common real-user error (a failed request)
+ * while every local test passed.
+ *
+ * @param {string|undefined} origin  the request's Origin header
+ * @param {string|undefined} raw     the CORS_ORIGIN setting
+ * @returns {boolean}
+ */
+function isOriginAllowed(origin, raw) {
+  if (corsAllowsAnyOrigin(raw)) return true;
+  return parseCorsOrigins(raw).includes(String(origin ?? '').trim());
+}
+
+/**
  * cors() options for a CORS_ORIGIN value.
  *
  * Empty or containing "*" → any origin, credentials off (the browser has no
@@ -47,11 +78,16 @@ function parseCorsOrigins(raw) {
  * Otherwise → the normalised allow-list, with credentials on.
  */
 function corsOptions(raw, exposed = EXPOSED_RATE_LIMIT_HEADERS) {
-  const origins = parseCorsOrigins(raw);
-  if (origins.length === 0 || origins.includes('*')) {
+  if (corsAllowsAnyOrigin(raw)) {
     return { origin: '*', credentials: false, exposedHeaders: exposed };
   }
-  return { origin: origins, credentials: true, exposedHeaders: exposed };
+  return { origin: parseCorsOrigins(raw), credentials: true, exposedHeaders: exposed };
 }
 
-module.exports = { corsOptions, parseCorsOrigins, EXPOSED_RATE_LIMIT_HEADERS };
+module.exports = {
+  corsOptions,
+  corsAllowsAnyOrigin,
+  isOriginAllowed,
+  parseCorsOrigins,
+  EXPOSED_RATE_LIMIT_HEADERS,
+};
