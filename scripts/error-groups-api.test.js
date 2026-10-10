@@ -27,41 +27,48 @@ require.cache[authPath] = {
 };
 
 // ── 2. Fixture groups exactly as the aggregate query returns them ──
-const fixtureGroups = [
+let fixtureGroups = [
   {
     // new: one sighting a minute ago → active
     message: 'api:new fault', digest: 'api:500:GET /b', severity: 'error', source: 'api',
+    environment: 'production',
     count: 1, first_seen: new Date(NOW - 60_000), last_seen: new Date(NOW - 60_000), affected_roles: null,
   },
   {
     // repeated: the existing GROUP BY already merged 9 occurrences → one group, active
     message: 'client:repeated fault', digest: 'client:TypeError', severity: 'error', source: 'client',
+    environment: 'development',
     count: 9, first_seen: new Date(NOW - 2 * HOUR), last_seen: new Date(NOW - 2 * HOUR), affected_roles: ['client'],
   },
   {
     // returned after being quiet: old first sighting, fresh last one → active again
     message: 'backend:returned fault', digest: 'backend:500:GET /c', severity: 'error', source: 'backend',
+    environment: 'production',
     count: 2, first_seen: new Date(NOW - 30 * HOUR), last_seen: new Date(NOW - 5 * 60_000), affected_roles: ['barber'],
   },
   {
     // stopped occurring 25 h ago → resolved, history stays
     message: 'backend:old fault', digest: 'backend:500:GET /d', severity: 'warning', source: 'backend',
+    environment: 'development',
     count: 7, first_seen: new Date(NOW - 72 * HOUR), last_seen: new Date(NOW - 25 * HOUR), affected_roles: ['owner'],
   },
 ];
 
 // ── 3. Fake the SQL layer, capturing every statement ──
 const statements = [];
+// What the fake reports as deleted; a test that needs "nothing matched" sets 0.
+let deleteRowCount = 3;
 const fakeQuery = async (text, params) => {
   statements.push({ text: text.replace(/\s+/g, ' ').trim(), params });
   if (/GROUP BY severity, source/.test(text)) {
     return {
       rows: [
-        { severity: 'error', source: 'backend', count: 14 },
-        { severity: 'warning', source: 'client', count: 5 },
+        { severity: 'error', source: 'backend', environment: 'production', count: 14 },
+        { severity: 'warning', source: 'client', environment: 'development', count: 5 },
       ],
     };
   }
+  if (/^\s*DELETE/i.test(text)) return { rows: [], rowCount: deleteRowCount };
   if (/GROUP BY message, digest, severity, source/.test(text)) return { rows: fixtureGroups };
   if (/date_trunc\('hour'/.test(text)) return { rows: [] };
   if (/COUNT\(DISTINCT user_id\)/.test(text)) return { rows: [{ count: 2 }] };
@@ -161,6 +168,9 @@ test('existing statistics still work alongside the split', async () => {
   assert.equal(body.data.bySeverity.warning, 5);
   assert.equal(body.data.bySource.backend, 14);
   assert.equal(body.data.bySource.client, 5);
+  // The same rows, split by where they came from — a laptop fault is not news
+  // about customers.
+  assert.deepEqual(body.data.byEnvironment, { production: 14, development: 5, unknown: 0 });
   assert.equal(body.data.affectedUsers, 2);
   assert.equal(body.data.period, '7d');
   assert.ok(body.data.scheduler, 'scheduler health still rides along');
@@ -173,6 +183,160 @@ test('the classification is read-only — the route issues SELECTs only', async 
   assert.ok(statements.length >= 5, `expected the stats queries, saw ${statements.length}`);
   for (const s of statements) {
     assert.match(s.text, /^SELECT/i, `non-read statement: ${s.text.slice(0, 60)}`);
+  }
+});
+
+// ── Where the fault happened ─────────────────────────────
+// Both servers write to this table (a local `npm start` and Render share the
+// DATABASE_URL), so the owner's page must keep the two apart.
+
+test('the group query separates environments in the SQL itself', async () => {
+  await getStats();
+  const groupQuery = statements.find((s) => /GROUP BY message/.test(s.text));
+  assert.match(
+    groupQuery.text,
+    /GROUP BY message, digest, severity, source, environment/,
+    'a laptop fault and a live fault must not merge into one count'
+  );
+});
+
+test('the same fault on the owner’s machine and on the live site is two rows', async () => {
+  const saved = fixtureGroups;
+  fixtureGroups = [
+    {
+      message: 'same fault', digest: 'client:TypeError', severity: 'error', source: 'client',
+      environment: 'development',
+      count: 40, first_seen: new Date(NOW - 3 * HOUR), last_seen: new Date(NOW - 60_000), affected_roles: null,
+    },
+    {
+      message: 'same fault', digest: 'client:TypeError', severity: 'error', source: 'client',
+      environment: 'production',
+      count: 1, first_seen: new Date(NOW - 2 * HOUR), last_seen: new Date(NOW - 2 * HOUR), affected_roles: ['client'],
+    },
+  ];
+  try {
+    const body = await getStats();
+    assert.equal(body.data.activeGroupCount, 2, 'one laptop fault and one customer fault are not one row');
+    assert.deepEqual(
+      body.data.topErrors.map((g) => [g.environment, g.count]),
+      [['development', 40], ['production', 1]]
+    );
+  } finally {
+    fixtureGroups = saved;
+  }
+});
+
+test('a row whose address cannot say comes back as unknown, never as production', async () => {
+  // Rows written before the column existed and whose url is a route shape: the
+  // reading server's own NODE_ENV must not be used to guess, or the deployed API
+  // would relabel every one of the owner's old local crashes as live.
+  const saved = fixtureGroups;
+  fixtureGroups = [
+    {
+      message: 'old backend fault', digest: 'backend:500:GET /e', severity: 'error', source: 'backend',
+      environment: null,
+      count: 1, first_seen: new Date(NOW - 60_000), last_seen: new Date(NOW - 60_000), affected_roles: null,
+    },
+  ];
+  try {
+    const body = await getStats();
+    assert.equal(body.data.topErrors[0].environment, 'unknown');
+  } finally {
+    fixtureGroups = saved;
+  }
+});
+
+// ── Clearing the history ─────────────────────────────────
+
+async function clear(body) {
+  statements.length = 0;
+  const res = await fetch(`${base}/api/v1/errors/clear`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  return { status: res.status, body: await res.json() };
+}
+
+const deleteStatements = () => statements.filter((s) => /^DELETE/i.test(s.text));
+
+test('clearing resolved history deletes only what stopped occurring', async () => {
+  const { status, body } = await clear({ scope: 'resolved' });
+
+  assert.equal(status, 200);
+  assert.equal(body.success, true);
+  assert.equal(body.data.deleted, 3);
+  const del = deleteStatements();
+  assert.equal(del.length, 1, 'one statement, not one round trip per group');
+  assert.match(del[0].text, /MAX\(created_at\) AS last_seen/, 'a group is resolved by its newest sighting');
+  assert.deepEqual(del[0].params, [String(24 * HOUR)], 'the same inactivity window the page uses');
+});
+
+test('clearing everything refuses to run without an explicit confirmation', async () => {
+  const refused = await clear({ scope: 'everything' });
+  assert.equal(refused.status, 400);
+  assert.equal(refused.body.success, false);
+  assert.equal(deleteStatements().length, 0, 'nothing may be deleted on an unconfirmed request');
+
+  const confirmed = await clear({ scope: 'everything', confirm: true });
+  assert.equal(confirmed.status, 200);
+  assert.equal(confirmed.body.data.deleted, 3);
+  assert.match(deleteStatements()[0].text, /^DELETE FROM client_errors$/, 'every row, no predicate');
+});
+
+test('clearing one fault matches the five fields the page groups by', async () => {
+  const { status, body } = await clear({
+    scope: 'group',
+    message: 'noisy fault',
+    digest: null,
+    severity: 'error',
+    source: 'client',
+    environment: 'development',
+  });
+
+  assert.equal(status, 200);
+  assert.equal(body.data.deleted, 3);
+  const del = deleteStatements()[0];
+  assert.deepEqual(del.params, ['noisy fault', null, 'error', 'client', 'development']);
+  // A null digest must match the null rows, not every row.
+  assert.match(del.text, /IS NOT DISTINCT FROM/);
+});
+
+test('deleting one fault needs the message that names it', async () => {
+  const { status, body } = await clear({ scope: 'group' });
+  assert.equal(status, 400);
+  assert.equal(body.success, false);
+  assert.equal(deleteStatements().length, 0);
+});
+
+test('an unknown scope is refused rather than guessed at', async () => {
+  const { status, body } = await clear({ scope: 'halfway' });
+  assert.equal(status, 400);
+  assert.equal(body.success, false);
+  assert.equal(deleteStatements().length, 0);
+});
+
+test('deleting a single report needs a numeric id', async () => {
+  statements.length = 0;
+  const bad = await fetch(`${base}/api/v1/errors/not-an-id`, { method: 'DELETE' });
+  assert.equal(bad.status, 400);
+  assert.equal(deleteStatements().length, 0, 'a malformed id must not reach the database');
+
+  const ok = await fetch(`${base}/api/v1/errors/42`, { method: 'DELETE' });
+  assert.equal(ok.status, 200);
+  assert.equal((await ok.json()).data.deleted, 3);
+  assert.deepEqual(deleteStatements()[0].params, [42], 'the id is passed as a bound parameter');
+});
+
+test('a report that is already gone is a 404, not a silent success', async () => {
+  deleteRowCount = 0;
+  try {
+    statements.length = 0;
+    const res = await fetch(`${base}/api/v1/errors/43`, { method: 'DELETE' });
+    assert.equal(res.status, 404);
+    assert.equal((await res.json()).success, false);
+  } finally {
+    deleteRowCount = 3;
   }
 });
 

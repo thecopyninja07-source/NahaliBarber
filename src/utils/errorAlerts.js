@@ -30,8 +30,18 @@ const BURST_MAX = 6;
 const BURST_WINDOW_MS = 10 * 60 * 1000;
 const MESSAGE_LIMIT = 120;
 
-function groupKey({ message, digest, severity, source }) {
-  return JSON.stringify([message ?? '', digest ?? '', severity ?? '', source ?? '']);
+// Environment is part of the group here for the same reason it is part of the
+// page's grouping: a fault the owner hit on their own laptop must not silence
+// the alert for the same fault happening to a customer. Without it, crashing a
+// page locally once would mute the production alert for a day.
+function groupKey({ message, digest, severity, source, environment }) {
+  return JSON.stringify([
+    message ?? '',
+    digest ?? '',
+    severity ?? '',
+    source ?? '',
+    environment ?? '',
+  ]);
 }
 
 function shortMessage(message) {
@@ -66,14 +76,21 @@ function createErrorAlerter({
   const evaluating = new Set();
   const recentAlerts = [];
 
-  async function maybeAlertForNewError({ id, message, digest = null, severity, source = null }) {
+  async function maybeAlertForNewError({
+    id,
+    message,
+    digest = null,
+    severity,
+    source = null,
+    environment = null,
+  }) {
     if (id === undefined || id === null) return { alerted: false, reason: 'no_row' };
     if (!ALERTABLE_SEVERITIES.has(severity)) return { alerted: false, reason: 'severity' };
     if (typeof digest === 'string' && DIGEST_OWN_FAILURES.test(digest)) {
       return { alerted: false, reason: 'own_failure' };
     }
 
-    const key = groupKey({ message, digest, severity, source });
+    const key = groupKey({ message, digest, severity, source, environment });
     if (evaluating.has(key)) return { alerted: false, reason: 'in_flight' };
     evaluating.add(key);
 
@@ -88,10 +105,19 @@ function createErrorAlerter({
            AND digest IS NOT DISTINCT FROM $2
            AND severity IS NOT DISTINCT FROM $3
            AND source IS NOT DISTINCT FROM $4
-           AND id <> $5
-           AND created_at > NOW() - ($6 || ' milliseconds')::interval
+           AND environment IS NOT DISTINCT FROM $5
+           AND id <> $6
+           AND created_at > NOW() - ($7 || ' milliseconds')::interval
          LIMIT 1`,
-        [message ?? null, digest, severity, source, id, String(Math.max(1, Number(window) || 0))]
+        [
+          message ?? null,
+          digest,
+          severity,
+          source,
+          environment,
+          id,
+          String(Math.max(1, Number(window) || 0)),
+        ]
       );
       if (prior.rows.length > 0) return { alerted: false, reason: 'already_active' };
 

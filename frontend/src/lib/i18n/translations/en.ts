@@ -315,6 +315,22 @@ const en: Record<string, string> = {
   'owner.errors.noResolved': 'No resolved errors in this period',
   'owner.errors.mostAffectedPages': 'Most Affected Pages',
   'owner.errors.noData': 'No data available',
+  // Where an error came from. Both servers write to one table, so the owner's
+  // own machine would otherwise be the loudest thing on the page.
+  'owner.errors.envProduction': 'Live site',
+  'owner.errors.envDevelopment': 'Your machine',
+  'owner.errors.envUnknown': 'Origin unknown',
+  // Clearing history — the only destructive buttons on this page.
+  'owner.errors.clearResolved': 'Clear resolved',
+  'owner.errors.clearAll': 'Clear all',
+  'owner.errors.clearThisFault': 'Delete this fault’s history',
+  'owner.errors.clearTitle': 'Clear error history',
+  'owner.errors.confirmClearResolved': 'Delete every resolved error — nothing seen in the last {window}. Anything still happening stays.',
+  'owner.errors.confirmClearAll': 'Delete every error report in this list. This cannot be undone.',
+  'owner.errors.confirmClearGroup': 'Delete every occurrence of “{message}” from this origin only. This cannot be undone.',
+  'owner.errors.cleared': '{count} reports deleted',
+  'owner.errors.clearedOne': '1 report deleted',
+  'owner.errors.clearFailed': 'Could not clear the reports',
 
   // Login Page
   'login.brandTitle1': 'The Art of',

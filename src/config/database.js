@@ -101,6 +101,31 @@ async function runMigrations() {
     // made came back 5xx/429 or never arrived). Lets the owner tell an app bug
     // from a backend outage at a glance.
     await client.query("ALTER TABLE client_errors ADD COLUMN IF NOT EXISTS source TEXT NOT NULL DEFAULT 'client'");
+    // WHERE it came from: the owner's own machine or the deployed site. Both
+    // servers write to this one table (local `npm start` and Render share the
+    // DATABASE_URL), so without this column a laptop fault and a customer fault
+    // are the same kind of row. See utils/errorEnvironment.js for how a value
+    // is decided; existing rows are backfilled below, and rows whose address
+    // cannot say (a backend recorder row stores a route shape, not an address)
+    // stay 'unknown' rather than being guessed at.
+    await client.query("ALTER TABLE client_errors ADD COLUMN IF NOT EXISTS environment TEXT NOT NULL DEFAULT 'unknown'");
+    // One-time, idempotent backfill of the rows that predate the column, from
+    // the address they stored. Conditions mirror environmentFromUrl(): a
+    // loopback/private host is the owner's machine, any other host is live. A
+    // route shape matches neither and is left 'unknown'. After the first boot
+    // this updates nothing.
+    await client.query(`UPDATE client_errors SET environment = 'development'
+      WHERE environment = 'unknown'
+        AND (url ILIKE 'http://localhost%' OR url ILIKE 'https://localhost%'
+          OR url ILIKE '%://127.0.0.1%' OR url ILIKE '%://[::1]%' OR url ILIKE '%://::1%'
+          OR url ~* '://10\\.[0-9]+\\.[0-9]+\\.[0-9]+'
+          OR url ~* '://192\\.168\\.[0-9]+\\.[0-9]+'
+          OR url ~* '://172\\.(1[6-9]|2[0-9]|3[01])\\.[0-9]+\\.[0-9]+'
+          OR url ~* '://169\\.254\\.[0-9]+\\.[0-9]+')
+    `);
+    await client.query(`UPDATE client_errors SET environment = 'production'
+      WHERE environment = 'unknown' AND url ~* '^https?://[^/[:space:]]+'
+    `);
     // Every stats query on that table is time-windowed.
     await client.query('CREATE INDEX IF NOT EXISTS idx_client_errors_created_at ON client_errors (created_at DESC)');
 

@@ -33,6 +33,12 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 // user, and no local test could catch it because the setting is unset locally.
 const { isOriginAllowed } = require('../config/cors');
 
+// WHERE a report came from — the owner's own machine or the deployed site. Both
+// servers write to this one table (a local `npm start` and Render share the
+// DATABASE_URL), so each row answers for itself, and the owner's page can stop
+// counting a laptop fault and a customer fault as the same thing.
+const { environmentOf, UNKNOWN } = require('../utils/errorEnvironment');
+
 // In-memory ring buffer for recent client errors (last 200).
 // Persisted to the database when a client_errors table exists,
 // but works without it — pure fallback logging.
@@ -100,6 +106,11 @@ router.post('/', async (req, res) => {
     const truncate = (s, max = 2048) =>
       typeof s === 'string' && s.length > max ? s.slice(0, max) + '…' : s;
 
+    // Classified from the address that is actually stored, so the column and the
+    // url it was derived from can never disagree.
+    const storedUrl = redactUrl(url);
+    const environment = environmentOf(storedUrl);
+
     const report = {
       message: truncate(message, 500),
       stack: truncate(stack),
@@ -108,13 +119,14 @@ router.post('/', async (req, res) => {
       // A page can legitimately have a JWT in its URL (a verification link,
       // say) — the report must not copy it into the monitoring table. This is
       // how a real account token once ended up in client_errors.
-      url: redactUrl(url),
+      url: storedUrl,
       userAgent: truncate(userAgent, 300),
       userId: userIdSafe,
       userRole: userRoleSafe,
       clientTimestamp: timestamp,
       severity: severitySafe,
       source: origin,
+      environment,
       receivedAt: new Date().toISOString(),
       ip: req.headers['x-forwarded-for'] || req.socket?.remoteAddress || '',
     };
@@ -137,8 +149,8 @@ router.post('/', async (req, res) => {
     try {
       const { query } = require('../config/database');
       const inserted = await query(
-        `INSERT INTO client_errors (message, stack, digest, component_stack, url, user_agent, user_id, user_role, client_timestamp, severity, source)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+        `INSERT INTO client_errors (message, stack, digest, component_stack, url, user_agent, user_id, user_role, client_timestamp, severity, source, environment)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
          RETURNING id`,
         [
           report.message,
@@ -152,9 +164,13 @@ router.post('/', async (req, res) => {
           report.clientTimestamp,
           severitySafe,
           origin,
+          environment,
         ]
       );
       insertedId = inserted?.rows?.[0]?.id ?? null;
+      // The buffered copy is the same object, so /recent can name the row the
+      // owner is about to delete from the page.
+      if (insertedId !== null) report.id = insertedId;
     } catch (dbErr) {
       // Table may not exist yet — silently fall back to console-only logging.
       // The in-memory buffer still holds the error for /recent.
@@ -173,6 +189,7 @@ router.post('/', async (req, res) => {
           digest: digest || null,
           severity: severitySafe,
           source: origin,
+          environment,
         })
         .catch(() => {});
     }
@@ -214,20 +231,26 @@ router.get('/stats', authenticate, requireOwner, async (req, res) => {
 
     // 1) Total count + counts by severity and by source
     const severityRows = await query(
-      `SELECT severity, source, COUNT(*)::int AS count
+      `SELECT severity, source, environment, COUNT(*)::int AS count
        FROM client_errors
        WHERE created_at >= $1
-       GROUP BY severity, source`,
+       GROUP BY severity, source, environment`,
       [since]
     );
 
     const totalErrors = severityRows.rows.reduce((sum, r) => sum + r.count, 0);
     const bySeverity = {};
     const bySource = { client: 0, api: 0, backend: 0 };
+    // The same rows counted a second way. A fault seen forty times on the
+    // owner's laptop and a fault seen once by a customer are not the same news,
+    // and one shared total made the page shout about the wrong one.
+    const byEnvironment = { production: 0, development: 0, unknown: 0 };
     for (const r of severityRows.rows) {
       bySeverity[r.severity] = (bySeverity[r.severity] || 0) + r.count;
       if (r.source === 'backend' || r.source === 'api') bySource[r.source] += r.count;
       else bySource.client += r.count;
+      const env = r.environment || UNKNOWN;
+      byEnvironment[env] = (byEnvironment[env] || 0) + r.count;
     }
 
     // 2) Error groups (message + digest + severity + source — the existing
@@ -239,13 +262,13 @@ router.get('/stats', authenticate, requireOwner, async (req, res) => {
     //    one, and its rows remain for history and statistics. The candidate
     //    set is the 100 most recently seen groups; reads only.
     const groupRows = await query(
-      `SELECT message, digest, severity, source, COUNT(*)::int AS count,
+      `SELECT message, digest, severity, source, environment, COUNT(*)::int AS count,
               MIN(created_at) AS first_seen,
               MAX(created_at) AS last_seen,
               ARRAY_AGG(DISTINCT user_role) FILTER (WHERE user_role IS NOT NULL) AS affected_roles
        FROM client_errors
        WHERE created_at >= $1
-       GROUP BY message, digest, severity, source
+       GROUP BY message, digest, severity, source, environment
        ORDER BY MAX(created_at) DESC
        LIMIT 100`,
       [since]
@@ -260,6 +283,9 @@ router.get('/stats', authenticate, requireOwner, async (req, res) => {
       digest: r.digest,
       severity: r.severity,
       source: r.source,
+      // Part of the grouping key, so a local fault and a live one are two rows
+      // on the page rather than one row with a misleading count.
+      environment: r.environment || UNKNOWN,
       count: r.count,
       firstSeen: r.first_seen,
       lastSeen: r.last_seen,
@@ -308,6 +334,7 @@ router.get('/stats', authenticate, requireOwner, async (req, res) => {
         totalErrors,
         bySeverity,
         bySource,
+        byEnvironment,
         // Active groups only in the main list; resolved ones stay separate
         // (and capped) so history never mixes into the active view.
         topErrors: active.slice(0, 20),
@@ -335,6 +362,7 @@ router.get('/stats', authenticate, requireOwner, async (req, res) => {
           totalErrors: 0,
           bySeverity: {},
           bySource: { client: 0, api: 0, backend: 0 },
+          byEnvironment: { production: 0, development: 0, unknown: 0 },
           topErrors: [],
           resolvedTopErrors: [],
           activeGroupCount: 0,
@@ -349,6 +377,149 @@ router.get('/stats', authenticate, requireOwner, async (req, res) => {
     }
     log.error('Stats query failed: ' + err.message);
     res.status(500).json({ success: false, error: 'Failed to load error stats' });
+  }
+});
+
+// ── Clearing the history ────────────────────────────────
+// The owner's error history used to be append-only: nothing ever left the
+// table, so old rows accumulated forever and competed with fresh signal on the
+// page that is supposed to show what is going wrong NOW.
+//
+// Three scopes, deliberately not one:
+//   resolved   — the rows of every group that stopped occurring (a group whose
+//                most recent sighting is older than the inactivity window, the
+//                same definition the page uses to call it resolved). This is
+//                the everyday action: history goes, anything still happening
+//                stays.
+//   everything — every report. The only irreversible one, so it demands
+//                confirm:true, and it is the one to reach for sparingly.
+//   group      — one fault's rows, matched on the same five fields the page
+//                groups by. "This one is noise, drop it."
+//
+// Owner-only, like the stats the page is looking at: nobody else has any
+// business deleting the shop's monitoring history.
+
+/** Drop buffered rows a clear just removed, so /recent agrees with the table. */
+function forgetBuffered(predicate) {
+  for (let i = recentErrors.length - 1; i >= 0; i--) {
+    if (predicate(recentErrors[i])) recentErrors.splice(i, 1);
+  }
+}
+
+/**
+ * DELETE /api/errors/:id
+ * Owner-only: remove one report.
+ */
+router.delete('/:id', authenticate, requireOwner, async (req, res) => {
+  const id = Number.parseInt(req.params.id, 10);
+  if (!Number.isInteger(id) || id <= 0) {
+    return res.status(400).json({ success: false, error: 'Invalid error id' });
+  }
+
+  try {
+    const { query } = require('../config/database');
+    const deleted = await query('DELETE FROM client_errors WHERE id = $1 RETURNING id', [id]);
+    if (deleted.rowCount === 0) {
+      return res.status(404).json({ success: false, error: 'Error report not found' });
+    }
+    forgetBuffered((row) => row.id === id);
+    log.info(`Deleted error report #${id} (by ${req.userEmail})`);
+    res.json({ success: true, data: { deleted: deleted.rowCount } });
+  } catch (err) {
+    // No table yet means there was nothing to delete.
+    if (err.code === '42P01') return res.json({ success: true, data: { deleted: 0 } });
+    log.error('Failed to delete an error report: ' + err.message);
+    res.status(500).json({ success: false, error: 'Failed to delete the error report' });
+  }
+});
+
+/**
+ * POST /api/errors/clear
+ * Owner-only: remove resolved history, one fault, or everything.
+ * Body: { scope: 'resolved' | 'group' | 'everything', confirm?, message?, … }
+ */
+router.post('/clear', authenticate, requireOwner, async (req, res) => {
+  const body = req.body || {};
+  const scope = String(body.scope || 'resolved');
+
+  try {
+    const { query } = require('../config/database');
+    let removed = 0;
+
+    if (scope === 'resolved') {
+      // The DELETE's own predicate decides what a resolved group is, computed in
+      // one statement against the same table: no ids are read into the process,
+      // so a fault that arrives mid-clear is still judged on its own last
+      // sighting rather than on a stale list.
+      const windowMs = activeWindowMs();
+      const result = await query(
+        `DELETE FROM client_errors AS c
+         USING (
+           SELECT message, digest, severity, source, environment,
+                  MAX(created_at) AS last_seen
+           FROM client_errors
+           GROUP BY message, digest, severity, source, environment
+         ) AS g
+         WHERE c.message IS NOT DISTINCT FROM g.message
+           AND c.digest IS NOT DISTINCT FROM g.digest
+           AND c.severity IS NOT DISTINCT FROM g.severity
+           AND c.source IS NOT DISTINCT FROM g.source
+           AND c.environment IS NOT DISTINCT FROM g.environment
+           AND g.last_seen < NOW() - ($1 || ' milliseconds')::interval`,
+        [String(windowMs)]
+      );
+      removed = result.rowCount ?? 0;
+      const cutoff = Date.now() - windowMs;
+      forgetBuffered((row) => Date.parse(row.receivedAt) < cutoff);
+    } else if (scope === 'everything') {
+      if (body.confirm !== true) {
+        return res.status(400).json({
+          success: false,
+          error: 'Deleting every error report requires confirm: true',
+        });
+      }
+      const result = await query('DELETE FROM client_errors');
+      removed = result.rowCount ?? 0;
+      recentErrors.length = 0;
+    } else if (scope === 'group') {
+      const message = typeof body.message === 'string' ? body.message : '';
+      if (!message) {
+        return res.status(400).json({ success: false, error: 'A group needs its message' });
+      }
+      const digest = body.digest ?? null;
+      const severity = body.severity ?? null;
+      const source = body.source ?? null;
+      const environment = body.environment ?? null;
+      const result = await query(
+        `DELETE FROM client_errors
+         WHERE message IS NOT DISTINCT FROM $1
+           AND digest IS NOT DISTINCT FROM $2
+           AND severity IS NOT DISTINCT FROM $3
+           AND source IS NOT DISTINCT FROM $4
+           AND environment IS NOT DISTINCT FROM $5`,
+        [message, digest, severity, source, environment]
+      );
+      removed = result.rowCount ?? 0;
+      forgetBuffered(
+        (row) =>
+          row.message === message &&
+          (row.digest ?? null) === digest &&
+          (row.severity ?? null) === severity &&
+          (row.source ?? null) === source &&
+          (row.environment ?? null) === environment
+      );
+    } else {
+      return res.status(400).json({ success: false, error: `Unknown clear scope: ${scope}` });
+    }
+
+    // Say it out loud in the server log: a deletion has no undo, and this is the
+    // only record that it was asked for.
+    log.warn(`Error reports cleared (${scope}): ${removed} rows removed by ${req.userEmail}`);
+    res.json({ success: true, data: { scope, deleted: removed } });
+  } catch (err) {
+    if (err.code === '42P01') return res.json({ success: true, data: { scope, deleted: 0 } });
+    log.error('Failed to clear error reports: ' + err.message);
+    res.status(500).json({ success: false, error: 'Failed to clear error reports' });
   }
 });
 

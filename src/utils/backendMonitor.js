@@ -21,6 +21,7 @@
 const { query } = require('../config/database');
 const { routeShape } = require('./routeShape');
 const { redactUrl } = require('./logger');
+const { environmentOf } = require('./errorEnvironment');
 
 const DEDUP_MS = 60_000;
 const recent = new Map(); // dedup key → last-recorded timestamp
@@ -74,9 +75,14 @@ async function recordBackendError({
       (status ? (status >= 500 ? 'error' : 'warning') : 'fatal');
 
     const storedMessage = String(redactUrl(message)).slice(0, 500);
+    // A backend row stores a route shape (or "push:send"), not an address, so
+    // utils/errorEnvironment.js answers with THIS server's own environment:
+    // a fault filed by the owner's local server is not a fault filed by Render.
+    const storedUrl = (url || route).trim();
+    const environment = environmentOf(storedUrl);
     const inserted = await query(
-      `INSERT INTO client_errors (message, stack, digest, url, user_id, user_role, client_timestamp, severity, source)
-       VALUES ($1, $2, $3, $4, $5, NULL, NOW(), $6, 'backend')
+      `INSERT INTO client_errors (message, stack, digest, url, user_id, user_role, client_timestamp, severity, source, environment)
+       VALUES ($1, $2, $3, $4, $5, NULL, NOW(), $6, 'backend', $7)
        RETURNING id`,
       [
         // Same rule as the logs: a message that embeds a credential-shaped URL
@@ -84,9 +90,10 @@ async function recordBackendError({
         storedMessage,
         stack ? String(stack).slice(0, 2048) : null,
         rowDigest,
-        (url || route).trim(),
+        storedUrl,
         userId,
         sev,
+        environment,
       ]
     );
 
@@ -102,6 +109,7 @@ async function recordBackendError({
           digest: rowDigest,
           severity: sev,
           source: 'backend',
+          environment,
         })
         .catch(() => {});
     }

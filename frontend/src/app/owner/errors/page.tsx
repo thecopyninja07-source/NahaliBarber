@@ -8,6 +8,7 @@ import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import { useI18n } from '@/lib/i18n';
 import { fetchWithRetry } from '@/lib/fetchWithRetry';
+import ConfirmDialog from '@/components/ConfirmDialog';
 import { bucketByHour, type TimelineBucket } from '@/lib/errorTimeline';
 import {
   IconRefresh,
@@ -24,6 +25,12 @@ interface TopError {
   severity: string;
   /** 'client' = the page crashed · 'api' = a request it made failed */
   source: string | null;
+  /**
+   * WHERE it happened: 'production' = the live site, 'development' = the
+   * owner's own machine. Part of the grouping key, so a fault the owner caused
+   * locally can never inflate the count of the same fault hitting customers.
+   */
+  environment?: string | null;
   count: number;
   /** First occurrence of the group (MIN(created_at) across its rows). */
   firstSeen?: string | null;
@@ -44,11 +51,23 @@ interface SchedulerHealth {
   failures: number;
 }
 
+/** What a clear is about to remove — confirmed by the dialog before it runs. */
+type ClearTarget = {
+  scope: 'resolved' | 'everything' | 'group';
+  message?: string;
+  digest?: string | null;
+  severity?: string;
+  source?: string | null;
+  environment?: string | null;
+};
+
 interface ErrorStats {
   period: string;
   totalErrors: number;
   bySeverity: Record<string, number>;
   bySource: { client: number; api: number; backend: number };
+  /** The same rows, split by where they happened. */
+  byEnvironment?: Record<string, number>;
   /** Active groups only — last seen within the inactivity window. */
   topErrors: TopError[];
   /** Groups that stopped occurring (older than the window); kept for history. */
@@ -82,6 +101,18 @@ const SOURCE_CONFIG: Record<string, { i18nKey: string; bg: string; dot: string }
   backend: { i18nKey: 'owner.errors.sourceBackend', bg: 'bg-rose-100 text-rose-700',  dot: '#E11D48' },
 };
 const SOURCE_KEYS = ['client', 'api', 'backend'] as const;
+
+// WHERE it happened. Both servers write to the same table — the local `npm
+// start` and the deployed API share a database — so without this the page's
+// history is mostly the owner's own laptop, and a fault seen forty times there
+// outranks the one a customer actually hit.
+const ENV_CONFIG: Record<string, { i18nKey: string; bg: string; dot: string }> = {
+  production:  { i18nKey: 'owner.errors.envProduction',  bg: 'bg-emerald-100 text-emerald-700', dot: '#059669' },
+  development: { i18nKey: 'owner.errors.envDevelopment', bg: 'bg-violet-100 text-violet-700',   dot: '#7C3AED' },
+  // Rows old enough to predate the column, whose stored address cannot say.
+  unknown:     { i18nKey: 'owner.errors.envUnknown',     bg: 'bg-gray-100 text-gray-500',       dot: '#9CA3AF' },
+};
+const ENV_KEYS = ['production', 'development', 'unknown'] as const;
 
 // ── Summary stat card ────────────────────────────────────
 const StatCard = ({
@@ -189,16 +220,20 @@ const ErrorRow = ({
   error,
   expanded,
   onToggle,
+  onClearGroup,
   resolved = false,
 }: {
   error: TopError;
   expanded: boolean;
   onToggle: () => void;
+  /** Delete this fault's occurrences — confirmed by the page, not sent on a tap. */
+  onClearGroup?: () => void;
   resolved?: boolean;
 }) => {
   const { t } = useI18n();
   const sev = SEVERITY_CONFIG[error.severity] || SEVERITY_CONFIG.error;
   const source = SOURCE_CONFIG[error.source || 'client'] || SOURCE_CONFIG.client;
+  const env = ENV_CONFIG[error.environment || 'unknown'] || ENV_CONFIG.unknown;
   const timeAgo = getTimeAgo(error.lastSeen);
 
   return (
@@ -222,6 +257,12 @@ const ErrorRow = ({
             </span>
             <span className={`text-[10px] sm:text-xs font-semibold px-1.5 py-0.5 rounded ${source.bg}`}>
               {t(source.i18nKey)}
+            </span>
+            {/* Where it came from — the second thing the owner needs before
+                acting on a row: a fault on their own machine is usually one
+                they caused a minute ago. */}
+            <span className={`text-[10px] sm:text-xs font-semibold px-1.5 py-0.5 rounded ${env.bg}`}>
+              {t(env.i18nKey)}
             </span>
             {resolved && (
               <span className="text-[10px] sm:text-xs font-semibold px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-700">
@@ -275,6 +316,14 @@ const ErrorRow = ({
             <p className="text-[10px] sm:text-xs text-gray-400 mt-1">
               {t('owner.errors.firstSeen', { time: getTimeAgo(error.firstSeen) })}
             </p>
+          )}
+          {onClearGroup && (
+            <button
+              onClick={onClearGroup}
+              className="mt-2 text-[10px] sm:text-xs font-medium text-red-600 hover:text-red-700 hover:underline"
+            >
+              {t('owner.errors.clearThisFault')}
+            </button>
           )}
         </div>
       )}
@@ -348,8 +397,16 @@ export default function OwnerErrorsPage() {
   const [days, setDays] = useState(7);
   const [severityFilter, setSeverityFilter] = useState<string | null>(null);
   const [sourceFilter, setSourceFilter] = useState<string | null>(null);
+  const [envFilter, setEnvFilter] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [expandedIndex, setExpandedIndex] = useState<number | null>(null);
+  // Clearing is the only thing on this page that destroys anything, so it goes
+  // through the app's own dialog and never runs on a stray tap. `clearNote`
+  // reports what actually happened, because a silent success reads as a broken
+  // button when the list was already empty.
+  const [clearTarget, setClearTarget] = useState<ClearTarget | null>(null);
+  const [clearing, setClearing] = useState(false);
+  const [clearNote, setClearNote] = useState<{ text: string; ok: boolean } | null>(null);
   // Which list the card shows: active groups (default) or resolved history.
   const [listMode, setListMode] = useState<'active' | 'resolved'>('active');
 
@@ -393,6 +450,44 @@ export default function OwnerErrorsPage() {
     fetchStats();
   };
 
+  const runClear = useCallback(async () => {
+    if (!clearTarget) return;
+    const token = localStorage.getItem('token');
+    if (!token) return;
+
+    setClearing(true);
+    setClearNote(null);
+    try {
+      const res = await fetchWithRetry(`${API_URL}/api/v1/errors/clear`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        // Deleting EVERY report has no undo, so the API demands this flag and
+        // the page only ever sends it from behind the dialog.
+        body: JSON.stringify(clearTarget.scope === 'everything' ? { ...clearTarget, confirm: true } : clearTarget),
+      });
+      const data = await res.json();
+      if (data?.success) {
+        const deleted = data.data?.deleted ?? 0;
+        setClearNote({
+          text:
+            deleted === 1
+              ? t('owner.errors.clearedOne')
+              : t('owner.errors.cleared', { count: deleted }),
+          ok: true,
+        });
+        setExpandedIndex(null);
+        await fetchStats(true);
+      } else {
+        setClearNote({ text: t('owner.errors.clearFailed'), ok: false });
+      }
+    } catch {
+      setClearNote({ text: t('owner.errors.clearFailed'), ok: false });
+    } finally {
+      setClearing(false);
+      setClearTarget(null);
+    }
+  }, [clearTarget, fetchStats, t]);
+
   // Client-side filter on top errors
   const filteredErrors = useMemo(() => {
     let list = listMode === 'resolved' ? stats.resolvedTopErrors || [] : stats.topErrors;
@@ -401,6 +496,9 @@ export default function OwnerErrorsPage() {
     }
     if (sourceFilter) {
       list = list.filter((e) => (e.source || 'client') === sourceFilter);
+    }
+    if (envFilter) {
+      list = list.filter((e) => (e.environment || 'unknown') === envFilter);
     }
     if (searchQuery.trim()) {
       const q = searchQuery.toLowerCase();
@@ -411,7 +509,7 @@ export default function OwnerErrorsPage() {
       );
     }
     return list;
-  }, [listMode, stats.topErrors, stats.resolvedTopErrors, severityFilter, sourceFilter, searchQuery]);
+  }, [listMode, stats.topErrors, stats.resolvedTopErrors, severityFilter, sourceFilter, envFilter, searchQuery]);
 
   const maxUrlCount = Math.max(...stats.topUrls.map((u) => u.count), 1);
   const schedulerHealth = stats.scheduler;
@@ -454,6 +552,21 @@ export default function OwnerErrorsPage() {
               </button>
             ))}
           </div>
+          {/* Clearing is the only thing on this page that destroys anything, so
+              both actions open the app's own dialog first. "Resolved" is the
+              everyday one; "all" is deliberately the quieter, redder button. */}
+          <button
+            onClick={() => setClearTarget({ scope: 'resolved' })}
+            className="px-2 sm:px-3 py-1.5 rounded-xl text-[10px] sm:text-xs font-medium text-gray-600 bg-white border border-gray-200 shadow-sm hover:bg-gray-50 transition-colors"
+          >
+            {t('owner.errors.clearResolved')}
+          </button>
+          <button
+            onClick={() => setClearTarget({ scope: 'everything' })}
+            className="px-2 sm:px-3 py-1.5 rounded-xl text-[10px] sm:text-xs font-medium text-red-600 bg-white border border-red-200 shadow-sm hover:bg-red-50 transition-colors"
+          >
+            {t('owner.errors.clearAll')}
+          </button>
           <button
             onClick={handleRefresh}
             disabled={refreshing}
@@ -464,6 +577,20 @@ export default function OwnerErrorsPage() {
           </button>
         </div>
       </div>
+
+      {/* What the last clear actually did. A deletion that reports nothing reads
+          as a broken button, especially when the list was already empty. */}
+      {clearNote && (
+        <p
+          className={`text-[10px] sm:text-xs font-medium rounded-lg px-2.5 py-1.5 border animate-fade-up ${
+            clearNote.ok
+              ? 'text-emerald-800 bg-emerald-50 border-emerald-200'
+              : 'text-red-700 bg-red-50 border-red-200'
+          }`}
+        >
+          {clearNote.text}
+        </p>
+      )}
 
       {/* Scheduler health — reminders and expiries are swept by one job that
           an external trigger owns in production. When the trigger dies, no
@@ -672,6 +799,39 @@ export default function OwnerErrorsPage() {
                 </button>
               ))}
             </div>
+            {/* Where it came from. Both servers write to this table, so most of
+                this history is the owner's own machine — which is exactly what
+                they need to know before deciding a fault is worth chasing. */}
+            <div className="flex gap-0.5 bg-gray-100 rounded-lg p-0.5 mt-2 w-fit flex-wrap">
+              <button
+                onClick={() => setEnvFilter(null)}
+                className={`px-2 py-1 rounded text-[10px] sm:text-xs font-medium transition-all ${
+                  envFilter === null
+                    ? 'bg-white text-gray-900 shadow-sm'
+                    : 'text-gray-500 hover:text-gray-700'
+                }`}
+              >
+                {t('owner.errors.all')}
+              </button>
+              {ENV_KEYS.map((e) => (
+                <button
+                  key={e}
+                  onClick={() => setEnvFilter(envFilter === e ? null : e)}
+                  className={`px-2 py-1 rounded text-[10px] sm:text-xs font-medium transition-all flex items-center gap-1 ${
+                    envFilter === e
+                      ? 'bg-white text-gray-900 shadow-sm'
+                      : 'text-gray-500 hover:text-gray-700'
+                  }`}
+                >
+                  <span
+                    className="inline-block w-1.5 h-1.5 rounded-full"
+                    style={{ backgroundColor: ENV_CONFIG[e].dot }}
+                  />
+                  {t(ENV_CONFIG[e].i18nKey)}
+                  <span className="text-gray-400">{stats.byEnvironment?.[e] ?? 0}</span>
+                </button>
+              ))}
+            </div>
           </div>
 
           {filteredErrors.length === 0 ? (
@@ -695,6 +855,16 @@ export default function OwnerErrorsPage() {
                   error={err}
                   expanded={expandedIndex === i}
                   onToggle={() => setExpandedIndex(expandedIndex === i ? null : i)}
+                  onClearGroup={() =>
+                    setClearTarget({
+                      scope: 'group',
+                      message: err.message,
+                      digest: err.digest ?? null,
+                      severity: err.severity,
+                      source: err.source ?? null,
+                      environment: err.environment ?? null,
+                    })
+                  }
                   resolved={listMode === 'resolved'}
                 />
               ))}
@@ -716,6 +886,28 @@ export default function OwnerErrorsPage() {
           )}
         </div>
       </div>
+
+      {/* The gate in front of every deletion on this page. The scope is fixed
+          when the target is set, so what the dialog describes is exactly what
+          the request will remove. */}
+      <ConfirmDialog
+        open={clearTarget !== null}
+        title={t('owner.errors.clearTitle')}
+        message={
+          clearTarget?.scope === 'everything'
+            ? t('owner.errors.confirmClearAll')
+            : clearTarget?.scope === 'group'
+              ? t('owner.errors.confirmClearGroup', { message: clearTarget?.message ?? '' })
+              : t('owner.errors.confirmClearResolved', {
+                  window: formatWindow(stats.activeWindowMs),
+                })
+        }
+        confirmLabel={t('common.delete')}
+        danger
+        busy={clearing}
+        onConfirm={runClear}
+        onCancel={() => setClearTarget(null)}
+      />
     </div>
   );
 }

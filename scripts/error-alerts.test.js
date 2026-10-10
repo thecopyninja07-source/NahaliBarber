@@ -18,6 +18,7 @@ const ROW = {
   digest: 'client:digest-1',
   severity: 'error',
   source: 'client',
+  environment: 'production',
 };
 
 function makeDb({ prior = [], owners = [{ id: 'owner-1' }] } = {}) {
@@ -67,9 +68,28 @@ test('a new kind of error rings every owner once, pointing at the error page', a
   // The prior-sighting check ran against the group key, excluding this row.
   const prior = db.calls.find((c) => /FROM client_errors/i.test(c.text));
   assert.equal(prior.params[0], ROW.message);
-  assert.equal(prior.params[4], ROW.id);
-  assert.equal(prior.params[5], String(24 * 60 * 60 * 1000));
+  assert.equal(prior.params[4], ROW.environment, 'the environment is part of the group');
+  assert.equal(prior.params[5], ROW.id);
+  assert.equal(prior.params[6], String(24 * 60 * 60 * 1000));
   assert.match(prior.text, /IS NOT DISTINCT FROM/);
+});
+
+test('a fault on the owner\u2019s own machine cannot silence the live one', async () => {
+  // Both servers write to the same table, so the same message genuinely occurs
+  // in both environments. If the group ignored the environment, crashing the
+  // page locally once would mute the alert for the customer hitting it.
+  const { alerter, db, notifier } = build();
+
+  await alerter.maybeAlertForNewError({ ...ROW, environment: 'development' });
+  await alerter.maybeAlertForNewError({ ...ROW, environment: 'production' });
+
+  assert.equal(notifier.calls.length, 2, 'each environment rings for itself');
+  const priorCalls = db.calls.filter((c) => /FROM client_errors/i.test(c.text));
+  assert.deepEqual(
+    priorCalls.map((c) => c.params[4]),
+    ['development', 'production'],
+    'the group lookup asked about the row\u2019s own environment'
+  );
 });
 
 test('a fault whose group is already active stays silent', async () => {
