@@ -27,6 +27,8 @@
     "audit:responsive": "node scripts/__responsive-audit.js",
     "audit:portal-guard": "node scripts/__portal-guard.js",
     "audit:error-alerts": "node scripts/__error-alerts.js",
+    "health": "node scripts/__health.js",
+    "health:readonly": "node scripts/__health.js --read-only",
     "workday": "node scripts/__workday.js",
     "workday:dry": "node scripts/__workday.js --dry-run",
     "workday:cleanup": "node scripts/__workday.js --cleanup",
