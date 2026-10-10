@@ -42,6 +42,45 @@ test('normal URLs pass through untouched', () => {
   assert.equal(redactUrl('/api/v1/releases/v1.2.3'), '/api/v1/releases/v1.2.3');
 });
 
+test('a website address is not mistaken for a credential', () => {
+  // The bug: "three dot-separated segments, the first one long" describes every
+  // hostname as well as every token, so each report from the deployed site was
+  // stored as https://[REDACTED]/… — the owner's page could not tell a real
+  // user apart from a local test, which is the one thing that field is for.
+  for (const url of [
+    'https://nahali-barber.vercel.app/client/dashboard',
+    'https://shop.example.co.uk/barber/calendar',
+    'http://localhost:3000/owner/errors',
+    'http://192.168.1.112:3100/client/dashboard',
+  ]) {
+    assert.equal(redactUrl(url), url, url);
+  }
+});
+
+test('a token is still redacted inside a full URL', () => {
+  assert.equal(
+    redactUrl(`https://nahali-barber.vercel.app/verify/${JWT}`),
+    'https://nahali-barber.vercel.app/verify/[REDACTED]'
+  );
+  assert.equal(
+    redactUrl(`https://shop.example.com/cb?next=${JWT}&x=1`),
+    'https://shop.example.com/cb?next=[REDACTED]&x=1'
+  );
+});
+
+test('a padded token leaves no fragment behind', () => {
+  // base64url encoders may append "=" padding; leaving it would still be a
+  // fragment of the credential sitting in a log line.
+  assert.equal(redactUrl(`/verify/${JWT}==`), '/verify/[REDACTED]');
+});
+
+test('a token in an error message is redacted too (messages are stored)', () => {
+  assert.equal(
+    redactUrl(`Failed to verify https://shop.example.com/verify/${JWT} — 401`),
+    'Failed to verify https://shop.example.com/verify/[REDACTED] — 401'
+  );
+});
+
 test('route shapes redact credentials and still collapse ids', () => {
   assert.equal(routeShape('GET', `/api/v1/token/${JWT}`), 'GET /api/v1/token/[REDACTED]');
   assert.equal(routeShape('GET', `/api/v1/token/${JWT}?x=1`), 'GET /api/v1/token/[REDACTED]');

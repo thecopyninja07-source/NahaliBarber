@@ -129,6 +129,26 @@ function log(level, mod, msg, data) {
 const SENSITIVE_PARAM = /([?&][^=\s&]*(?:token|ticket|secret|password|api[_-]?key)[^=\s&]*=)[^&\s]*/gi;
 
 /**
+ * What a JSON-based credential looks like, as a pattern both this file and
+ * routeShape.js build their matcher from — one definition, so the two cannot
+ * disagree about what a token is.
+ *
+ * Three or more dot-separated base64url segments whose first begins with "eyJ":
+ * the base64url of `{"`, which is how every JWS and JWE header starts. That
+ * prefix is the whole point. The earlier rule was "a long segment plus two
+ * dot-separated follow-ups", which a plain website address satisfies perfectly:
+ * `https://nahali-barber.vercel.app/client/dashboard` was stored as
+ * `https://[REDACTED]/client/dashboard`, so the owner's monitoring page could
+ * never say which site a row came from — the one field that tells a local test
+ * apart from a real user. The padding an encoder may append is swallowed too, so
+ * a padded token does not leave "==" behind.
+ *
+ * An opaque credential in a URL is still covered by SENSITIVE_PARAM below (any
+ * ticket/token/secret/… parameter), which is where those normally appear.
+ */
+const JWT_PATTERN_SOURCE = 'eyJ[a-zA-Z0-9_-]{7,}(?:\\.[a-zA-Z0-9_-]{2,}){2,}=*';
+
+/**
  * Collapse JWT-shaped credentials wherever a URL can carry them, so a token
  * never survives into server logs, monitoring tables or URLs.
  *
@@ -136,13 +156,11 @@ const SENSITIVE_PARAM = /([?&][^=\s&]*(?:token|ticket|secret|password|api[_-]?ke
  *   /verify/<jwt>?step=2      → /verify/[REDACTED]?step=2
  *   /callback?next=<jwt>      → /callback?next=[REDACTED]
  *   /api/v1/events?ticket=xxx → /api/v1/events?ticket=***    (existing)
+ *   https://shop.example.com/client    → unchanged (not a token)
  *
- * A JWT is dot-separated base64url segments; requiring a long first segment
- * keeps ordinary dotted paths (version numbers like /v1.2.3, file names like
- * report.final.pdf) out of the match. A path segment is preceded by `/`, a
- * query value by `=`, hence the lookbehind.
+ * A path segment is preceded by `/`, a query value by `=`, hence the lookbehind.
  */
-const JWT_SHAPE = /(?<=[\/=])[a-zA-Z0-9_-]{10,}(?:\.[a-zA-Z0-9_-]{2,}){2,}(?=[\/?#&\s]|$)/g;
+const JWT_SHAPE = new RegExp(`(?<=[\\/=])${JWT_PATTERN_SOURCE}(?=[\\/?#&\\s=]|$)`, 'g');
 
 function redactUrl(url) {
   return String(url ?? '')
@@ -164,4 +182,4 @@ function createRequestLogger(req) {
   return createLogger(req.method || 'HTTP');
 }
 
-module.exports = { createLogger, createRequestLogger, log, redactUrl };
+module.exports = { createLogger, createRequestLogger, log, redactUrl, JWT_PATTERN_SOURCE };

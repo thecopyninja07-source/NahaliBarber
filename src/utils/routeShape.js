@@ -14,8 +14,13 @@ const UUID_IN_PATH = /\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]
 // A JWT-shaped credential in the path must never reach the monitoring table
 // either — the same reason the query string is stripped below. Without this,
 // `/api/v1/token/eyJ…` was stored verbatim as the row's url and digest.
-// Shape mirrors logger.js: long base64url segment + two dot-separated follow-ups.
-const CREDENTIAL_IN_PATH = /\/[a-zA-Z0-9_-]{10,}(?:\.[a-zA-Z0-9_-]{2,}){2,}(?=[\/?#]|$)/g;
+//
+// The shape itself comes from logger.js rather than being copied: two copies of
+// "what a token looks like" is exactly how the CORS check drifted from the layer
+// it was meant to mirror, and a matcher that over-reaches here is how a normal
+// website address got swallowed on the other surface.
+const { JWT_PATTERN_SOURCE } = require('./logger');
+const CREDENTIAL_IN_PATH = new RegExp(`\\/${JWT_PATTERN_SOURCE}(?=[\\/?#]|$)`, 'g');
 
 /** `GET /api/v1/credibility/<uuid>?x=1` → `GET /api/v1/credibility/:id` */
 function routeShape(method, path) {
