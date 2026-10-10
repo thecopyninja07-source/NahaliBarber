@@ -43,7 +43,15 @@ export const metadata: Metadata = {
     "booking barber",
     "coiffeur",
   ],
-  alternates: { canonical: "/" },
+  // No `alternates.canonical` here. Set on the root layout it is inherited by
+  // EVERY route, so /login, /register and all the dashboards were telling
+  // search engines their canonical copy was the homepage — while sitemap.xml
+  // listed /login and /register as pages to index. The two contradicted each
+  // other and Google believed the stronger claim, which is the canonical.
+  // Without it each page is its own canonical, which is what the sitemap says.
+  // (A page needs a canonical of its own to consolidate ?utm_… variants; adding
+  // one means a server-component layout or generateMetadata for that route —
+  // page.tsx, login/page.tsx and register/page.tsx are 'use client'.)
   robots: {
     index: true,
     follow: true,
