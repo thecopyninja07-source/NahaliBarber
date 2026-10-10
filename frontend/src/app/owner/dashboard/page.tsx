@@ -280,8 +280,14 @@ const BarberCard = ({ barber, index = 0 }: any) => {
       />
 
       <div className="flex flex-wrap items-center gap-x-4 gap-y-3 ps-3">
-        {/* Rank + identity */}
-        <div className="flex min-w-0 flex-1 items-center gap-3">
+        {/* Rank + identity.
+            min-w-[11rem], not min-w-0: the stats columns are shrink-0 and are
+            wide enough on a phone to eat the whole row, which left the name
+            truncated to "A…" and crushed the rating stars to 0px (they carry
+            max-width:100% from the global media reset, so they collapse in a
+            container narrower than themselves). A real minimum makes the row
+            wrap the stats onto their own line instead of squeezing this one. */}
+        <div className="flex min-w-[11rem] flex-1 items-center gap-3">
           <span
             className="hidden w-4 shrink-0 text-center font-[var(--font-display)] text-base font-bold tabular-nums sm:block"
             style={{ color: index === 0 ? tier.accent : 'var(--text-faint)' }}
@@ -316,16 +322,18 @@ const BarberCard = ({ barber, index = 0 }: any) => {
           <div className="min-w-0">
             <p className="truncate text-sm font-semibold text-[var(--text-strong)]">{barber.name}</p>
             <div className="mt-0.5 flex items-center gap-1.5">
-              <span className="flex items-center gap-0.5">
+              <span className="flex shrink-0 items-center gap-0.5">
                 {[1, 2, 3, 4, 5].map((s) => (
                   <IconStar
                     key={s}
                     width={11}
                     height={11}
-                    style={{
-                      color: s <= Math.round(rating) ? tier.accent : 'var(--text-faint)',
-                      opacity: s <= Math.round(rating) ? 1 : 0.45,
-                    }}
+                    // No extra opacity on the empty stars: at 0.45 they
+                    // composited to 2.1:1 in dark mode and 1.6:1 in light —
+                    // below the 3:1 guideline — so a barber with no reviews
+                    // looked like he had no rating row at all. The faint token
+                    // already reads as "empty" on both themes.
+                    style={{ color: s <= Math.round(rating) ? tier.accent : 'var(--text-faint)' }}
                   />
                 ))}
               </span>
@@ -336,12 +344,15 @@ const BarberCard = ({ barber, index = 0 }: any) => {
           </div>
         </div>
 
-        {/* Data columns */}
-        <div className="flex shrink-0 items-center">
+        {/* Data columns.
+            Below sm they take a full line of their own (which is what makes
+            room for the name and stars above) and divide it evenly; from sm up
+            they sit inline exactly as before. */}
+        <div className="flex w-full items-center justify-between sm:w-auto sm:shrink-0">
           {stats.map((s, i) => (
             <div
               key={s.label}
-              className={`px-3 text-center sm:px-4 ${i > 0 ? 'border-s border-[var(--hairline)]' : ''}`}
+              className={`flex-1 px-3 text-center sm:flex-none sm:px-4 ${i > 0 ? 'border-s border-[var(--hairline)]' : ''}`}
             >
               <p className="text-[9px] font-semibold uppercase tracking-[0.1em] text-[var(--text-faint)]">
                 {s.label}
@@ -353,9 +364,10 @@ const BarberCard = ({ barber, index = 0 }: any) => {
           ))}
         </div>
 
-        {/* Tier badge */}
+        {/* Tier badge. ms-auto keeps it at the end of its line when the row has
+            wrapped (narrow cards), and is a no-op while everything fits. */}
         <span
-          className="hidden shrink-0 rounded-full px-2.5 py-1 text-[9px] font-bold uppercase tracking-[0.12em] lg:inline-block"
+          className="ms-auto hidden shrink-0 rounded-full px-2.5 py-1 text-[9px] font-bold uppercase tracking-[0.12em] lg:inline-block"
           style={{
             color: tier.accent,
             border: `1px solid ${tier.accent}`,
