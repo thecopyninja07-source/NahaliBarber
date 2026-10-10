@@ -3,9 +3,23 @@
 
 import { BRAND } from "@/lib/brand";
 
-export const SITE_URL =
-  process.env.NEXT_PUBLIC_SITE_URL ||
-  "https://your-app-name.vercel.app";
+// The site's own address — the ONE place it is written down. It feeds the
+// canonical link, og:url, the share image URLs, the JSON-LD block, sitemap.xml
+// and robots.txt.
+//
+// The fallback used to be a placeholder ("https://your-app-name.vercel.app"),
+// and because NEXT_PUBLIC_SITE_URL is not set on Vercel that placeholder was
+// what the deployed site served: every page told Google its canonical copy lived
+// on a domain nobody owns, and sitemap.xml advertised three such URLs. A
+// placeholder default is worse than no default here — it looks configured while
+// silently misdirecting search engines and link previews.
+//
+// A custom domain still needs no code change: set NEXT_PUBLIC_SITE_URL and it
+// wins. The trailing slash is trimmed so a value like "https://shop.tn/" cannot
+// produce "https://shop.tn//sitemap.xml".
+export const SITE_URL = (
+  process.env.NEXT_PUBLIC_SITE_URL || "https://nahali-barber.vercel.app"
+).replace(/\/+$/, "");
 
 // Re-export BRAND as SHOP for backwards compat with layout.tsx etc.
 export { BRAND as SHOP };
