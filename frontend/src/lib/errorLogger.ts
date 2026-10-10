@@ -13,6 +13,8 @@
 //   installGlobalHandlers();
 //   installFetchMonitor();
 
+import { isOnline } from './offlineQueue';
+
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000';
 const ENDPOINT = `${API_URL}/api/v1/errors`;
 
@@ -341,7 +343,12 @@ export function installFetchMonitor(): void {
       response = await nativeFetch(input, init);
     } catch (err) {
       const path = url ? watchedPath(url) : null;
-      if (path && !pageIsUnloading && !wasCancelled(input, init, err)) {
+      // A browser that is offline is not the shop's outage. `fetchWithRetry`
+      // already distinguishes the two ('offline' vs 'unreachable' in
+      // lib/apiStatus — it decides with this same isOnline()), so without this
+      // the owner's page got a server-fault row every time a phone lost signal
+      // in a dead zone and the call failed before it ever left the device.
+      if (path && isOnline() && !pageIsUnloading && !wasCancelled(input, init, err)) {
         reportApiFailure({
           kind: 'network',
           method,
