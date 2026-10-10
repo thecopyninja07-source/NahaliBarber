@@ -190,7 +190,21 @@ runMigrations();
 // never inside an explicit transaction (begun via `pool.connect()` + BEGIN, as
 // the migrations do). Never use `query()` after a manual BEGIN — an aborted
 // transaction must be retried as a unit, which this wrapper cannot do.
-const { isTransientConnectionError, isDeadlock, retryOnDeadlock } = require('../utils/dbErrors');
+//
+// A driver rejection carrying neither a message nor a code (`isSilentConnection
+// Failure`) takes the same path as a named connection loss: the pooler closed a
+// socket without saying why, and a statement error can never look like that. If
+// the retry fails too, the failure is given a reason before it is thrown
+// (`describeConnectionLoss`) — routes build their 500 body out of
+// `error.message`, and 'Failed to get unread count: ' with nothing after the
+// colon is a row the owner can do nothing with.
+const {
+  isTransientConnectionError,
+  isSilentConnectionFailure,
+  describeConnectionLoss,
+  isDeadlock,
+  retryOnDeadlock,
+} = require('../utils/dbErrors');
 const DB_RETRY_DELAY_MS = parseInt(process.env.DB_RETRY_DELAY_MS || '', 10) || 150;
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -204,11 +218,21 @@ const query = async (text, params) => {
     if (isDeadlock(err)) {
       const clean = text.replace(/\s+/g, ' ').trim().substring(0, 80);
       result = await retryOnDeadlock(() => pool.query(text, params), { label: clean });
-    } else if (isTransientConnectionError(err)) {
+    } else if (isTransientConnectionError(err) || isSilentConnectionFailure(err)) {
       const clean = text.replace(/\s+/g, ' ').trim().substring(0, 80);
-      console.warn(`🔁 Database connection lost, retrying once (${err.message}) — ${clean}`);
+      // The reason-less variant is named when it is logged, so the operator
+      // sees a connection loss rather than an empty console line.
+      const reason = String(err.message || '').trim() || 'no detail from the driver';
+      console.warn(`🔁 Database connection lost, retrying once (${reason}) — ${clean}`);
       await sleep(DB_RETRY_DELAY_MS);
-      result = await pool.query(text, params);
+      try {
+        result = await pool.query(text, params);
+      } catch (retryErr) {
+        // Still down. Give the failure a reason before the route turns it into
+        // a body — the reason-less case is exactly what produced rows reading
+        // `Failed to get unread count: ` with nothing after the colon.
+        throw describeConnectionLoss(retryErr);
+      }
     } else {
       throw err;
     }

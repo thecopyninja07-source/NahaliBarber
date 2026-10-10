@@ -149,6 +149,69 @@ function isTransientConnectionError(error) {
   return TRANSIENT_MESSAGE_PATTERNS.some((pattern) => pattern.test(message));
 }
 
+/**
+ * A driver rejection that says nothing at all: no message, no SQLSTATE, no
+ * socket code.
+ *
+ * Every statement error pg raises carries a message (`invalid input syntax for
+ * type uuid: …`), and every error it maps carries a code — so a failure with
+ * neither cannot be the statement's doing. What is left is a connection that
+ * died before the driver could describe it. That is how a pooler socket torn
+ * down mid-flight arrives: destroying a pooled socket during `pg_sleep` rejects
+ * the in-flight query as a connection failure, and the variants where the
+ * pooler closes without a reason (or the teardown is aggregated — an
+ * `AggregateError` with an empty message) reach the application as an error
+ * with nothing in it.
+ *
+ * These used to fall through the classification above, so the query layer did
+ * not retry and the route answered 500 with a body built from `error.message`:
+ * rows on the owner's page read `Failed to get unread count: ` — a dangling
+ * colon, nothing to act on, and a real outage filed as an app bug.
+ *
+ * Only the query layer may use this: it is the one place where the rejection is
+ * known to come from the driver rather than from application code.
+ *
+ * @param {any} error
+ * @returns {boolean}
+ */
+function isSilentConnectionFailure(error) {
+  if (!error) return false;
+  // The driver (or the database) said *something* — a code, a severity, a
+  // routine. That is a diagnosed failure, not a silent one.
+  if (error.code || error.severity || error.routine || error.detail) return false;
+  return String(error.message || '').trim() === '';
+}
+
+// What a reason-less connection failure is called once it reaches a route.
+// Deliberately a sentence, not an empty string: routes embed this in their own
+// message (`'Failed to X: ' + error.message`), and that message is what the
+// owner's error page shows.
+const CONNECTION_LOSS_WITHOUT_DETAIL =
+  'Database connection lost (the driver reported no reason)';
+
+/**
+ * Give a reason-less connection failure a reason, so no route can render an
+ * empty detail again.
+ *
+ * Returns the error untouched when it already says something (the common
+ * case); otherwise a new Error carrying SQLSTATE class 08 (`connection
+ * failure`), which the classifier above — and so the global handler — already
+ * treats as an outage: 503, retry-able, warning severity, its message replaced
+ * by the friendly wording before it reaches a client.
+ *
+ * @param {any} error
+ * @returns {any}
+ */
+function describeConnectionLoss(error) {
+  if (!error) return error;
+  if (String(error.message || '').trim() !== '') return error;
+  const described = new Error(CONNECTION_LOSS_WITHOUT_DETAIL);
+  described.code = '08006';
+  described.cause = error;
+  described.databaseUnavailable = true;
+  return described;
+}
+
 // What the client is told. Deliberately not the socket text or the pooler
 // hostname — this is a temporary outage, so the wording invites a retry.
 const CONNECTION_ERROR_MESSAGE =
@@ -206,6 +269,9 @@ module.exports = {
   isDeadlock,
   retryOnDeadlock,
   isTransientConnectionError,
+  isSilentConnectionFailure,
+  describeConnectionLoss,
   connectionErrorResponse,
   CONNECTION_ERROR_MESSAGE,
+  CONNECTION_LOSS_WITHOUT_DETAIL,
 };

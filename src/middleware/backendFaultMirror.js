@@ -17,6 +17,22 @@
 // whole server (see scripts/error-pipeline.test.js).
 const { recordBackendError } = require('../utils/backendMonitor');
 
+/**
+ * The message to file for one inline fault body.
+ *
+ * A route that answers `'Failed to X: ' + error.message` with an empty message
+ * files a row whose whole content is a dangling colon. The prefix still names
+ * the operation, so it is kept and the missing half is stated outright — the
+ * owner's page must never show a row with nothing to read. (The query layer now
+ * describes reason-less connection failures before routes see them, so this is
+ * the display backstop, not the fix.)
+ */
+function faultMessage(body, status) {
+  const raw = String((body && (body.error || body.message)) || '').trim();
+  if (!raw) return `HTTP ${status}`;
+  return raw.endsWith(':') ? `${raw} (no detail)` : raw;
+}
+
 function backendFaultMirror(req, res, next) {
   const originalJson = res.json.bind(res);
   res.json = (body) => {
@@ -29,7 +45,7 @@ function backendFaultMirror(req, res, next) {
             status,
             method: req.method,
             path: req.originalUrl,
-            message: (body && (body.error || body.message)) || `HTTP ${status}`,
+            message: faultMessage(body, status),
             stack: (body && body.stack) || null,
             severity: status === 429 ? 'warning' : 'error',
           })

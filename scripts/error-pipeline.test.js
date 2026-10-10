@@ -54,6 +54,11 @@ app.get('/conflict', (req, res, next) => {
   next(err);
 });
 app.get('/inline', (req, res) => res.status(500).json({ success: false, error: 'pipeline probe inline' }));
+// Exactly the shape a route produces when it builds its body as
+// `'Failed to X: ' + error.message` and the message is empty.
+app.get('/inline-bare', (req, res) =>
+  res.status(500).json({ success: false, error: 'Failed to get unread count: ' })
+);
 app.use(errorHandler);
 
 let server;
@@ -132,4 +137,15 @@ test('an inline 500 is mirrored exactly once by the interceptor', async () => {
   const inlineRows = inserts.filter((p) => p[2] === 'backend:500:GET /inline');
   assert.equal(inlineRows.length, 1);
   assert.equal(inlineRows[0][0], 'pipeline probe inline');
+});
+
+test('a 500 whose message carries no detail is still filed with something to read', async () => {
+  const res = await fetch(`${base}/inline-bare`);
+  assert.equal(res.status, 500);
+  await settle();
+  const bareRows = inserts.filter((p) => p[2] === 'backend:500:GET /inline-bare');
+  assert.equal(bareRows.length, 1);
+  // The prefix names the operation, so it is kept — and the missing half is
+  // stated outright instead of leaving the owner's page a dangling colon.
+  assert.equal(bareRows[0][0], 'Failed to get unread count: (no detail)');
 });
