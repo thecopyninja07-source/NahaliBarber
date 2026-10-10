@@ -47,6 +47,33 @@ const CLEANUP = process.argv.includes('--cleanup');
 const KEEP_OPEN = process.argv.includes('--keep-open');
 const SHOP_OPEN_EARLY = '08:00';
 
+// The manifest is what --cleanup undoes, so it has to exist BEFORE the run can
+// strand anything. It used to be written once, at the very end of the day, which
+// meant an interrupted run — a SIGTERM from a timeout, a crash mid-step — left
+// its rows in the database with no manifest left to undo them. Now it is
+// persisted as soon as the run knows what it is about to touch, and again on
+// every signal that would otherwise kill it silently.
+let currentManifest = null;
+function persistManifest() {
+  if (!currentManifest) return;
+  // A dry run must leave no manifest: --cleanup acts on whatever it finds, and
+  // a manifest from a run that never happened would delete real notifications.
+  if (DRY) return;
+  try {
+    fs.writeFileSync(MANIFEST, JSON.stringify(currentManifest, null, 1));
+  } catch (e) {
+    emit(`   ! could not write the manifest: ${e.message}`);
+  }
+}
+for (const [sig, code] of [['SIGINT', 130], ['SIGTERM', 143]]) {
+  process.on(sig, () => {
+    persistManifest();
+    emit(`\n   ! ${sig} - run interrupted. The manifest was saved; undo with:`);
+    emit('     node scripts/__workday.js --cleanup');
+    process.exit(code);
+  });
+}
+
 const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
   ssl: process.env.DATABASE_SSL === 'true' ? { rejectUnauthorized: false } : false,
@@ -62,11 +89,29 @@ const check = (name, ok, detail = '') => {
   emit(`   ${ok ? '✓' : '✗'} ${name}${detail ? ' — ' + detail : ''}`);
 };
 const note = (msg) => emit(`   · ${msg}`);
+// A check that cannot be honestly run is reported as SKIPPED — never as a pass.
+const skip = (name, reason) => {
+  results.push({ name, skipped: true });
+  emit(`   ⏭ ${name} — not run: ${reason}`);
+};
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-const H = (ms) => new Date(ms).toISOString().substring(11, 19);
+// Shop LOCAL wall-clock, not toISOString(): this used to print UTC under the
+// word "local", so the 09:30 run reported "clock: 08:30" and looked an hour
+// off every time the log was read.
+const H = (ms) => {
+  const d = new Date(ms);
+  const p = (n) => String(n).padStart(2, '0');
+  return `${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+};
 const nowMs = () => Date.now();
 const today = () => new Date().toLocaleDateString('en-CA');
 const clock5 = (v) => String(v || '').substring(0, 5);
+const hhmmToMin = (hhmm) => {
+  const [h, m] = String(hhmm).slice(0, 5).split(':').map(Number);
+  return h * 60 + m;
+};
+const minToHhmm = (min) =>
+  `${String(Math.floor(min / 60)).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}`;
 
 /** Round up to the next 5-minute boundary, N minutes from now. */
 function slotIn(minutes) {
@@ -85,6 +130,20 @@ const msUntilTime = (hhmm) => {
   d.setHours(h, m, 0, 0);
   return d.getTime() - nowMs();
 };
+/**
+ * Wait until a slot has actually started. "Completed" is only a fact once the
+ * appointment's time has passed — the API refuses it before then, on purpose —
+ * so any check that completes a booking has to let the clock walk. Capped: a
+ * slot far away is reported as skipped rather than slept through.
+ */
+async function waitForStart(hhmm, capMs = 30 * 60_000) {
+  const left = msUntilTime(hhmm);
+  if (left <= 0) return { started: true, left: 0 };
+  if (left > capMs) return { started: false, left };
+  emit(`   ⏳ ${hhmm} has not started yet — waiting ${Math.ceil(left / 60_000)} minute(s) so the slot can be worked for real`);
+  await wait(left + 3000);
+  return { started: true, left };
+}
 
 // ── HTTP ──
 const tokens = {};
@@ -356,6 +415,16 @@ async function main() {
   emit(`   clients: ${clientRows.map((c) => `${c.name}=${c.score}`).join(', ')} (booking minimum ${minCred})`);
   emit(`   clock: ${today()} ${H(nowMs())} local · process TZ ${Intl.DateTimeFormat().resolvedOptions().timeZone}`);
 
+  // The day is simulated in real time, so the steps that need the clock to move
+  // (the reminder window, a lapsed offer, the closing sweep) cannot pass outside
+  // the rota. Say so up front instead of reporting them later as failures.
+  const nowHm = new Date().toTimeString().substring(0, 5);
+  if (nowHm < clock5(rota.start_time) || nowHm > clock5(rota.end_time)) {
+    emit(`   WARNING: the shop clock is ${nowHm}, outside today's rota ${clock5(rota.start_time)}-${clock5(rota.end_time)}.`);
+    emit('     Clock-dependent steps (reminder window, lapsed offers, the closing sweep) will');
+    emit('     be skipped or reported as failures. Re-run during shop hours for a real result.');
+  }
+
   const baselineCounts = (await sql(`SELECT
       (SELECT count(*)::int FROM appointments) appointments,
       (SELECT count(*)::int FROM notifications) notifications,
@@ -370,12 +439,6 @@ async function main() {
     sara: byEmail.sara, ali: byEmail.ali, hassan: byEmail.hassan,
   })) {
     if (person) tokens[key] = jwt.sign({ id: person.id }, process.env.JWT_SECRET, { expiresIn: '3h' });
-  }
-
-  if (DRY) {
-    emit('\n   (dry run — stopping before any write)');
-    await pool.end();
-    return;
   }
 
   // ── pre-state to restore, and the manifest to undo ──
@@ -403,19 +466,100 @@ async function main() {
     castIds: [...new Set([barber.id, owner?.id, ...clientRows.map((c) => c.id)].filter(Boolean))],
     created: createdIds, preState,
   };
+  currentManifest = manifest;
+  persistManifest(); // undoable from this moment on, even if the day never finishes
 
-  const S = {
-    s1: slotIn(25),    // Omar  — confirmed, then cancelled (frees the slot for the waiting list)
-    s2: slotIn(65),    // Nadia — barber proposes a new time, client declines
-    s3: slotIn(105),   // Leila — barber proposes, client accepts (frees her old slot)
-    s4: slotIn(130),   // Sara  — cancelled by staff so a walk-in can be bumped into it
-    s5: slotIn(160),   // walk-in (barber) — bumped forward into s4
+  // ── the day plan ──────────────────────────────────────────────────────────
+  // Every slot is allocated from the run's start, in time order, and pushed
+  // CLEAR OF THE LUNCH BREAK: a slot that would run into it starts when the
+  // break ends instead. Anchoring the plan to "now + N minutes" alone — what
+  // this did before — meant a later start slid EVERY slot onto the break. The
+  // 09:30 run put Leila's move at 12:45 and the walk-in at 12:15 + 20m = 12:35,
+  // and the API refused both with "overlaps with the barber's break time".
+  // Refusing was correct; the plan was wrong.
+  //
+  // Order matters: each slot is checked against the ones allocated before it,
+  // so allocate in time order. lateTime must stay a free slot ~40 minutes out
+  // (the reminder-window step books into it) and lateFree must stay LATER than
+  // the walk-in so only the waiting list can take it.
+  //
+  // s1 (the slot handed to the waiting list) and s4 (the slot a walk-in is
+  // bumped into) are the two EARLIEST because both end in a completion check,
+  // and a booking can only be completed once its slot has started.
+  const buzz = services[0].duration_minutes;
+  const beard = services[1].duration_minutes;
+  const breakS = rota.break_start ? hhmmToMin(rota.break_start) : null;
+  const breakE = rota.break_end ? hhmmToMin(rota.break_end) : null;
+  const closeMin = hhmmToMin(rota.end_time);
+  const planBase = (() => {                            // now, on the 5-minute lattice
+    const t = new Date(nowMs());
+    t.setSeconds(0, 0);
+    t.setMinutes(Math.ceil((t.getMinutes() + 1) / 5) * 5);
+    return t.getHours() * 60 + t.getMinutes();
+  })();
+  const planned = [];                                   // [startMin, endMin) spoken for
+  const pushedSlots = [];
+  /** Offset `mins` from the plan's start → 'HH:MM', clear of the break and of
+   *  every slot allocated before it. */
+  function slotAt(mins, dur, label) {
+    const wanted = Math.ceil((planBase + Math.max(0, mins)) / 5) * 5;
+    let m = wanted;
+    for (let guard = 0; guard < 40; guard += 1) {
+      let bumped = false;
+      if (breakS !== null && breakE !== null && m < breakE && m + dur > breakS) { m = breakE; bumped = true; }
+      for (const [s, e] of planned) if (m < e && m + dur > s) { m = e; bumped = true; }
+      if (!bumped) break;
+      m = Math.ceil(m / 5) * 5;
+    }
+    if (m + dur > closeMin) {
+      throw new Error(`the day plan does not fit before closing: ${label} lands at ${minToHhmm(m)}+${dur}m, past ${clock5(rota.end_time)} — run it earlier in the day`);
+    }
+    planned.push([m, m + dur]);
+    if (m !== wanted) pushedSlots.push(`${label} ${minToHhmm(wanted)}→${minToHhmm(m)}`);
+    return minToHhmm(m);
+  }
+  // Three app rules pin these offsets, and each one cost a run to find:
+  //   · a freed slot is offered to the WAITING LIST only when it starts at
+  //     least OFFER_MIN_LEAD_MIN minutes away (15 — MIN_LEAD_MIN in
+  //     waitingListService). s1 frees at ~+1m, so s1 must be ≥16m out.
+  //   · a booking is inside the 30-minute reminder band only while it is
+  //     20–35 minutes away, so s1 — the booking that must fire an INSTANT
+  //     reminder — has to sit in that window at booking time.
+  //   · the walk-in BUMP has no lead rule at all (offerWalkInBump only checks
+  //     the slot, the gap and the loop guard), so s4 can be close in.
+  // Both freed slots are completed in step 13b, which waits for each slot to
+  // start — s1 at ~+25m is what makes this run ~30 minutes long.
+  const P = {
+    s1: slotAt(24, buzz, 'omar'),                      // confirmed, then cancelled → the waiting list
+    s4: slotAt(3, buzz, 'sara'),                       // cancelled by staff → a walk-in is bumped into it
+    lateTime: slotAt(40, buzz, 'late booking'),        // stays ~40m out and free: the reminder window
+    s2: slotAt(60, buzz, 'nadia'),
+    proposeTo: slotAt(78, buzz, 'proposed time'),
+    s3: slotAt(95, beard, 'leila'),
+    s5: slotAt(120, buzz, 'walk-in'),
+    lateFree: slotAt(140, buzz, 'late freed slot'),
+    newForLeila: slotAt(160, beard, 'leila accepts'),
   };
+  const S = { s1: P.s1, s2: P.s2, s3: P.s3, s4: P.s4, s5: P.s5 };
   const serviceOf = { omar: services[0], nadia: services[0], leila: services[1], sara: services[0], ali: services[0] };
   emit(`\n   day plan: ${Object.entries(S).map(([k, v]) => `${k}=${v}`).join(' ')}`);
+  emit(`   sweep slots: late booking ${P.lateTime} · late freed slot ${P.lateFree} · leila accepts ${P.newForLeila}`);
+  note(pushedSlots.length ? `moved clear of the break / the slots before them: ${pushedSlots.join(', ')}`
+                          : 'no slot needed moving — the plan already clears the lunch break');
+
+  // Only in a dry run: the plan above is the thing most likely to be wrong, so
+  // print it and stop before a single write. (The manifest write is suppressed
+  // in persistManifest, so a dry run leaves nothing behind.)
+  if (DRY) {
+    emit('\n   (dry run — stopping before any write)');
+    await pool.end();
+    return;
+  }
 
   let failed = 0;
   let noShowFixtureId = null;
+  let aliHold = null;        // the accepted waiting-list offer, completed in 13b
+  let bumpHoldId = null;     // the bumped walk-in, completed in 13b
   logStart(); // only read log lines this run produces
   try {
     // ═══ 1. OPEN THE SHOP (fixture) ═══
@@ -433,7 +577,15 @@ async function main() {
 
     noShowFixtureId = randomUUID();
     const service0 = services[0];
-    const pastTime = minusMinutes(SHOP_OPEN_EARLY, 30);
+    // 12 minutes ago. Three constraints make this exact spot work:
+    //   · it has STARTED, or the no-show route refuses it (by design);
+    //   · its slot ended ~3 minutes from now, and the app's own stale sweep
+    //     closes an appointment only once its slot ended 30+ minutes ago — so
+    //     the every-minute cron cannot race this step and close it first;
+    //   · it is behind the first booked slot, so it cannot overlap the day plan.
+    // The old 07:30 fixture was swept by the cron within a minute of being
+    // planted, so the barber's own no-show call hit "already cancelled".
+    const pastTime = minusMinutes(H(nowMs()).slice(0, 5), 12);
     await sql(
       `INSERT INTO appointments (id, client_id, barber_id, service_id, service_name, service_price,
                                  date, time, duration_minutes, status, notes, is_walkin, booking_source)
@@ -540,7 +692,7 @@ async function main() {
     // ═══ 6. the drag ═══
     step(6, 'DRAGGING ON THE TIMELINE — Nadia is moved, which becomes a PROPOSAL to her');
     mark = await watermark();
-    const proposeTo = slotIn(85); // 15 min service → 85–100, clear of Leila's 105
+    const proposeTo = P.proposeTo; // allocated with the day plan: clear of s2, s3 and the break
     const drag = await api('barber', 'PUT', `/appointments/${booked.nadia}/reschedule`, { date: today(), time: proposeTo });
     const nadiaRow = (await sql(
       `SELECT to_char(time,'HH24:MI') t, to_char(proposed_time,'HH24:MI') pt, proposal_expires_at FROM appointments WHERE id=$1`,
@@ -583,7 +735,7 @@ async function main() {
     const availability = async () => (await api('sara', 'GET',
       `/barbers/${barber.id}/available-slots?date=${today()}&duration=${service0.duration_minutes}&service_id=${service0.id}`)).body?.data?.slots;
     const ticksWhileBooked = coveredBy(await availability());
-    const newForLeila = slotIn(190);
+    const newForLeila = P.newForLeila;
     await api('barber', 'PUT', `/appointments/${booked.leila}/reschedule`, { date: today(), time: newForLeila });
     const acceptMove = await api('leila', 'PUT', `/appointments/${booked.leila}/reschedule/respond`, { accept: true });
     const leilaRow = (await sql(`SELECT to_char(time,'HH24:MI') t, status FROM appointments WHERE id=$1`, [booked.leila])).rows[0];
@@ -635,18 +787,21 @@ async function main() {
 
     // ═══ 9b. REGRESSION: an accepted offer is a real appointment again ═══
     step('9b', 'AN ACCEPTED OFFER IS WORKABLE — the bug this run found');
-    const completeAli = offer ? await api('barber', 'PUT', `/appointments/${offer.hold}/status`, { status: 'completed' }) : { status: 0 };
-    const aliDone = offer ? (await sql('SELECT status FROM appointments WHERE id=$1', [offer.hold])).rows[0] : null;
-    check('the ACCEPTED offer can be completed like any booking',
-      completeAli.status === 200 && aliDone?.status === 'completed', `${why(completeAli)} → ${aliDone?.status}`);
-    const credAli = (await sql('SELECT score FROM credibility WHERE client_id=$1', [byEmail.ali.id])).rows[0];
-    note(`Ali's credibility after the completed visit: ${credAli?.score}`);
+    // The completion itself runs in step 13b, after the clock has walked past
+    // s1. Completing a slot that has NOT started is refused by the API on
+    // purpose, so calling it here only ever tested the time guard — the check
+    // could never reach the accepted-offer path it exists to guard.
+    aliHold = offer ? offer.hold : null;
+    note(aliHold ? `Ali's accepted offer sits at ${S.s1} — worked in step 13b, once the slot has started`
+                 : 'no accepted offer was created — nothing to work');
 
     // ═══ 10. walk-in + bump ═══
     step(10, 'A WALK-IN ARRIVES — and is bumped forward when an earlier slot frees');
     mark = await watermark();
+    // Buzz Cut (the shortest service): the bump's gap check requires the walk-in's
+    // service to FIT the freed slot's gap, and s4→s1 is a 20-minute gap.
     const walkin = await api('barber', 'POST', '/appointments/walk-in', {
-      service_id: services[1].id, date: today(), time: S.s5, client_name: 'Momo Walkin',
+      service_id: services[0].id, date: today(), time: S.s5, client_name: 'Momo Walkin',
       client_phone: '+21655000123', notes: '__workday walk-in',
     });
     const walkinRow = (await sql(
@@ -680,13 +835,15 @@ async function main() {
       check('accepting moves the walk-in into the earlier slot and releases his old one',
         bumpAccept.status === 200 && holdAfter?.status === 'confirmed' && originalAfter?.status === 'cancelled',
         `${why(bumpAccept)} — held row ${holdAfter?.status}, original ${originalAfter?.status}`);
-      const bumpedDone = await api('barber', 'PUT', `/appointments/${bumpHold.id}/status`, { status: 'completed' });
-      check('the bumped walk-in can then be completed (same guard)', bumpedDone.status === 200, why(bumpedDone));
+      // The completion runs in step 13b: same reason as 9b — a booking whose
+      // slot has not started cannot be completed, and s4 is minutes away.
+      bumpHoldId = bumpHold.id;
+      note(`the bumped walk-in sits at ${S.s4} — worked in step 13b, once the slot has started`);
     }
     await wait(400);
 
     // ═══ 11. no-show ═══
-    step(11, 'NO-SHOW — the client from 07:30 never turned up');
+    step(11, `NO-SHOW — a client who was due at ${pastTime} never turned up`);
     mark = await watermark();
     const credBefore = (await sql('SELECT score FROM credibility WHERE client_id=$1', [byEmail.hassan.id])).rows[0]?.score;
     const noShow = await api('barber', 'PUT', `/appointments/${noShowFixtureId}/no-show`);
@@ -711,7 +868,7 @@ async function main() {
       `${joinNadia.status}/${joinSara.status} ${why(joinSara)}`);
     // Free a slot LATER than the walk-in's place in the queue, so it cannot be
     // bumped into by the walk-in and must reach the waiting list.
-    const lateFree = slotIn(170); // later than the walk-in, so only the waiting list can take it
+    const lateFree = P.lateFree; // later than the walk-in, so only the waiting list can take it
     const bookLeila = await api('leila', 'POST', '/appointments', {
       barber_id: barber.id, service_id: service0.id, date: today(), time: lateFree, notes: '__workday late cancel',
     });
@@ -720,7 +877,11 @@ async function main() {
     check('a late slot is freed so an offer goes out', cancelLeila.status === 200, `${why(cancelLeila)} at ${lateFree}`);
     await wait(700);
     const ignoredOffer = (await sql(
-      `SELECT w.id, w.offer_expires_at, u.name, to_char(a.time,'HH24:MI') t, a.id hold
+      // w.client_id is REQUIRED: step 13 looks for the "your offer lapsed" notice
+      // in the inbox of whoever held the offer. Without it the lookup silently
+      // fell back to Nadia, so the notice the app did send to Sara was reported
+      // as missing.
+      `SELECT w.id, w.client_id, w.offer_expires_at, u.name, to_char(a.time,'HH24:MI') t, a.id hold
          FROM waiting_list w LEFT JOIN appointments a ON a.id = w.offered_appointment_id
          LEFT JOIN users u ON u.id = w.client_id
         WHERE w.status='offered' ORDER BY w.updated_at DESC LIMIT 1`
@@ -735,7 +896,7 @@ async function main() {
     }
     // A booking 37 minutes out is OUTSIDE the 30-minute reminder window, so the
     // instant path must NOT fire — only the sweep can, once the clock walks it in.
-    const lateTime = slotIn(40); // 40–45 min out: too early for the instant 30m reminder
+    const lateTime = P.lateTime; // ~40 min out: too early for the instant 30m reminder
     const lateBooking = await api('hassan', 'POST', '/appointments', {
       barber_id: barber.id, service_id: service0.id, date: today(), time: lateTime, notes: '__workday late booking',
     });
@@ -756,7 +917,10 @@ async function main() {
     emit(`      the reminder window opens at ${H(nowMs() + msUntilTime(lateTime) - 35 * 60_000)}.`);
     emit(`      waiting ${waitMin} minute(s) — nothing but the sweep can send either.`);
     let last = -1;
-    while (nowMs() < waitUntil && waitMin <= 12) {
+    // The wait is ~6–11 minutes in practice (the offer's 5-minute window and
+    // the reminder band set it). The guard only exists to stop an absurd sleep;
+    // at 12 it sat close enough to a real wait to silently skip the step.
+    while (nowMs() < waitUntil && waitMin <= 20) {
       await wait(15_000);
       const left = Math.ceil((waitUntil - nowMs()) / 1000);
       if (Math.floor(left / 30) !== last) { last = Math.floor(left / 30); process.stdout.write(`      … ${left}s to go\n`); }
@@ -790,6 +954,41 @@ async function main() {
       : [];
     check('the client whose offer lapsed is told they stay on the list',
       lapsedNotifs.some((n) => n.type === 'waitinglist.expired.client'), types(lapsedNotifs).join(', ') || 'nothing');
+
+    // ═══ 13b. work the bookings the day produced ═══
+    // Both of these complete a booking whose SOURCE is the interesting part: an
+    // accepted waiting-list offer, and a walk-in the barber bumped forward.
+    // Completing either is only meaningful once its slot has started, so both
+    // wait for the clock (bounded) instead of failing on the time guard.
+    step('13b', 'WORKING THE BOOKINGS THE DAY PRODUCED — completable only after their slot starts');
+    if (aliHold) {
+      const w = await waitForStart(S.s1);
+      if (!w.started) {
+        skip('the ACCEPTED offer can be completed like any booking',
+          `its slot (${S.s1}) is ${Math.round(w.left / 60_000)} min away — past this run's wait`);
+      } else {
+        const completeAli = await api('barber', 'PUT', `/appointments/${aliHold}/status`, { status: 'completed' });
+        const aliDone = (await sql('SELECT status FROM appointments WHERE id=$1', [aliHold])).rows[0];
+        check('the ACCEPTED offer can be completed like any booking',
+          completeAli.status === 200 && aliDone?.status === 'completed', `${why(completeAli)} → ${aliDone?.status}`);
+        const credAli = (await sql('SELECT score FROM credibility WHERE client_id=$1', [byEmail.ali.id])).rows[0];
+        note(`Ali's credibility after the completed visit: ${credAli?.score}`);
+      }
+    } else {
+      skip('the ACCEPTED offer can be completed like any booking', 'no accepted offer was created');
+    }
+    if (bumpHoldId) {
+      const w = await waitForStart(S.s4);
+      if (!w.started) {
+        skip('the bumped walk-in can then be completed (same guard)',
+          `its slot (${S.s4}) is ${Math.round(w.left / 60_000)} min away — past this run's wait`);
+      } else {
+        const bumpedDone = await api('barber', 'PUT', `/appointments/${bumpHoldId}/status`, { status: 'completed' });
+        check('the bumped walk-in can then be completed (same guard)', bumpedDone.status === 200, why(bumpedDone));
+      }
+    } else {
+      skip('the bumped walk-in can then be completed (same guard)', 'no bump offer was created');
+    }
 
     // ═══ 14. what the day produced ═══
     step(14, 'WHAT THE DAY PRODUCED');
@@ -903,15 +1102,19 @@ async function main() {
     };
     const heldOut = (await sql(`SELECT id FROM appointments`)).rows.map((r) => r.id).filter((id) => !apptsBefore.has(id));
     manifest.created.appointments = [...new Set(manifest.created.appointments.concat(heldOut))];
-    fs.writeFileSync(MANIFEST, JSON.stringify(manifest, null, 1));
+    persistManifest();
     for (const s of streams) s.ctrl.abort();
   }
 
-  const failedChecks = results.filter((r) => !r.ok);
+  const skippedChecks = results.filter((r) => r.skipped);
+  const failedChecks = results.filter((r) => !r.ok && !r.skipped);
+  const ran = results.length - skippedChecks.length;
   failed = failedChecks.length;
   emit(`\n${'='.repeat(72)}`);
-  emit(`${results.length - failed}/${results.length} checks passed — the simulated day is on the books`);
+  emit(`${ran - failed}/${ran} checks passed — the simulated day is on the books` +
+    (skippedChecks.length ? `  ·  ${skippedChecks.length} skipped (not counted)` : ''));
   if (failed) for (const f of failedChecks) emit(`  ✗ ${f.name} — ${f.detail}`);
+  if (skippedChecks.length) for (const s of skippedChecks) emit(`  ⏭ ${s.name} — not run`);
   emit(`   manifest: ${MANIFEST}`);
   emit('='.repeat(72));
 
@@ -921,6 +1124,8 @@ async function main() {
 
 main().catch(async (e) => {
   console.error('\nWORKDAY SIMULATION CRASHED:', e);
+  persistManifest();
+  console.error('   the manifest was saved where reachable - undo with: node scripts/__workday.js --cleanup');
   try { await pool.end(); } catch {}
   process.exit(1);
 });
