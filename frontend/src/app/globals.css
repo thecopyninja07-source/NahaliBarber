@@ -729,6 +729,19 @@ img, svg, video, canvas, audio, iframe, embed, object {
 .dark .bg-emerald-100 { background-color: rgba(6, 78, 59, 0.2); }
 .dark .bg-amber-50 { background-color: rgba(120, 53, 15, 0.15); }
 .dark .bg-amber-100 { background-color: rgba(120, 53, 15, 0.2); }
+/* Orange, rose, yellow and sky were never added to this list, so in dark mode
+   they kept painting Tailwind's LIGHT literal — a cream or pink block behind
+   white-ish text on a navy card (seen on the Errors page's "Errors", "Server
+   Faults", "Error" and "Server" chips). Same 900-shade-at-low-alpha recipe as
+   the red/emerald/amber entries above. */
+.dark .bg-orange-50 { background-color: rgba(124, 45, 18, 0.15); }
+.dark .bg-orange-100 { background-color: rgba(124, 45, 18, 0.2); }
+.dark .bg-rose-50 { background-color: rgba(136, 19, 55, 0.15); }
+.dark .bg-rose-100 { background-color: rgba(136, 19, 55, 0.2); }
+.dark .bg-yellow-50 { background-color: rgba(113, 63, 18, 0.15); }
+.dark .bg-yellow-100 { background-color: rgba(113, 63, 18, 0.2); }
+.dark .bg-sky-50 { background-color: rgba(12, 74, 110, 0.15); }
+.dark .bg-sky-100 { background-color: rgba(12, 74, 110, 0.2); }
 .dark .bg-amber-600 { background-color: #f59e0b; }
 .dark .bg-gold-50 { background-color: rgba(212, 184, 94, 0.06); }
 .dark .bg-gold-100 { background-color: rgba(212, 184, 94, 0.1); }
@@ -748,6 +761,14 @@ img, svg, video, canvas, audio, iframe, embed, object {
 .dark .text-red-400 { color: #fca5a5; }
 .dark .text-red-500 { color: #f87171; }
 .dark .text-red-600 { color: #f87171; }
+.dark .text-red-700 { color: #fca5a5; }
+/* The matching -700 text shades sit on the pastel chips remapped just above;
+   left as the light literal they stayed a dark, low-contrast pair against the
+   new dark chip. */
+.dark .text-orange-700 { color: #fdba74; }
+.dark .text-rose-700 { color: #fda4af; }
+.dark .text-yellow-700 { color: #fde047; }
+.dark .text-sky-700 { color: #7dd3fc; }
 .dark .text-blue-600 { color: #60a5fa; }
 .dark .text-blue-700 { color: #93bbfd; }
 .dark .text-emerald-400 { color: #6ee7b7; }
