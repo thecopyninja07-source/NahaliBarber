@@ -659,6 +659,20 @@ const server = app.listen(PORT, () => {
 console.log("Nahali Coiff Backend on port " + PORT);
 });
 
+// A second `npm run dev` (or a leftover instance) makes the port busy. Without
+// this listener Node turns that into an uncaught exception: the process dies
+// with a net stack trace and the owner's error page files a FATAL row for what
+// is a local, self-inflicted condition — the top entry on that page for weeks.
+// Say what happened, in one line, and exit without filing a fault.
+server.on('error', (err) => {
+  if (err.code === 'EADDRINUSE') {
+    console.error(`❌ Port ${PORT} is already in use — another instance is running. Stop it (or set PORT) and start again.`);
+  } else {
+    console.error(`❌ Server failed to start: ${err.message}`);
+  }
+  process.exit(1);
+});
+
 // =============================================
 // GRACEFUL SHUTDOWN
 // =============================================
