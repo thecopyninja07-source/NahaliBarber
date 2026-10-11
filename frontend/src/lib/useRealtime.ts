@@ -273,7 +273,6 @@ export function useRealtime(
       // NOTE: intentionally NOT closing the shared connection here — other
       // pages may still be listening. The socket dies with the tab.
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // 2) Fallback polling — always runs if pollMs > 0.
@@ -284,7 +283,6 @@ export function useRealtime(
     if (pollMs <= 0) return;
     const id = setInterval(() => fireRef.current(), pollMs);
     return () => clearInterval(id);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pollMs]);
 
   // 3) Refresh on tab focus / visibility change
@@ -300,6 +298,5 @@ export function useRealtime(
       document.removeEventListener('visibilitychange', handler);
       window.removeEventListener('focus', handler);
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [onFocus]);
 }

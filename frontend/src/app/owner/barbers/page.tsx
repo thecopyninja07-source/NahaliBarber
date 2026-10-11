@@ -300,8 +300,12 @@ const ReviewAnalyticsModal = ({ visible, barber, onClose }: any) => {
   const [data, setData] = useState<BarberReviewsData | null>(null);
   const [error, setError] = useState('');
 
+  // Read the id once: the callback only ever uses barber.id, so depending on the
+  // id itself (instead of the whole object) keeps it stable across re-fetches.
+  const barberId = barber?.id;
+
   const fetchReviews = useCallback(async () => {
-    if (!barber || !barber.id) {
+    if (!barberId) {
       setLoading(false);
       return;
     }
@@ -310,7 +314,7 @@ const ReviewAnalyticsModal = ({ visible, barber, onClose }: any) => {
     setError('');
     try {
       const token = localStorage.getItem('token');
-      const response = await fetchWithRetry(`${API_URL}/api/v1/owner/barbers/${barber.id}/reviews`, {
+      const response = await fetchWithRetry(`${API_URL}/api/v1/owner/barbers/${barberId}/reviews`, {
         headers: { 'Authorization': `Bearer ${token}` },
       });
       const result = await response.json();
@@ -325,7 +329,7 @@ const ReviewAnalyticsModal = ({ visible, barber, onClose }: any) => {
     } finally {
       setLoading(false);
     }
-  }, [barber?.id, t]);
+  }, [barberId, t]);
 
   useEffect(() => {
     if (visible && barber) {

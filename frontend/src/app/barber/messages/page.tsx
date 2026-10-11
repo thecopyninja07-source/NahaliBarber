@@ -13,7 +13,6 @@ import {
   IconSearch,
   IconSend,
   IconUser,
-  IconClock,
   IconX,
   IconPlus,
   IconRefresh,

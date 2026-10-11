@@ -91,7 +91,7 @@ const Avatar = ({
 
 export default function ClientMessagesPage() {
   const router = useRouter();
-  const { t, dir, dateLocale } = useI18n();
+  const { t, dateLocale } = useI18n();
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [barbers, setBarbers] = useState<any[]>([]);
   const [activeConv, setActiveConv] = useState<Conversation | null>(null);

@@ -90,7 +90,7 @@ export default function PortalShell({ role, roleLabel, navItems, accent, classNa
       });
       const data = await res.json();
       if (data.success) setUnread(data.data?.unread || 0);
-    } catch (err) {
+    } catch {
       // Badge is best-effort — never block the shell on it.
     }
   }, [hasMessagesNav]);

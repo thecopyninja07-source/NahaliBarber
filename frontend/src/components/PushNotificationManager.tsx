@@ -120,7 +120,7 @@ export default function PushNotificationManager() {
       });
       const data = await res.json();
       if (data.success) setUnread(data.data?.unread || 0);
-    } catch (err) {
+    } catch {
       // badge is best-effort
     }
   }, []);
@@ -137,7 +137,7 @@ export default function PushNotificationManager() {
       });
       const data = await res.json();
       if (data.success) setNotifs(data.data || []);
-    } catch (err) {
+    } catch {
       // list is best-effort
     } finally {
       setNotifLoading(false);
@@ -201,16 +201,6 @@ export default function PushNotificationManager() {
     },
     { pollMs: 60000 }
   );
-
-  const dismissPrompt = () => {
-    setHidden(true);
-    setExpanded(false);
-    try {
-      localStorage.setItem('pushPromptDismissed', 'true');
-    } catch {
-      // ignore storage errors
-    }
-  };
 
   // Re-open the notification UI from the quiet bell: subscribed users get the
   // manage card, others get the enable card. Nothing can ever get stuck off.

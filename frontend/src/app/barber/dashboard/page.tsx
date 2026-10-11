@@ -2441,7 +2441,6 @@ const SwipeableCard = ({
   rightLabel,
   leftLabel,
   disabled,
-  T,
 }: {
   children: React.ReactNode;
   onSwipeRight: () => void;
@@ -2449,21 +2448,18 @@ const SwipeableCard = ({
   rightLabel?: string;
   leftLabel?: string;
   disabled?: boolean;
-  T: typeof dark;
 }) => {
   const SWIPE_THRESHOLD = 80;
   const MAX_SWIPE = 140;
   const [offsetX, setOffsetX] = useState(0);
   const [startX, setStartX] = useState(0);
   const [isDragging, setIsDragging] = useState(false);
-  const [triggered, setTriggered] = useState<'left' | 'right' | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
 
   const handleTouchStart = (e: React.TouchEvent) => {
     if (disabled) return;
     setStartX(e.touches[0].clientX);
     setIsDragging(true);
-    setTriggered(null);
   };
 
   const handleTouchMove = (e: React.TouchEvent) => {
@@ -2477,18 +2473,10 @@ const SwipeableCard = ({
     if (!isDragging || disabled) return;
     setIsDragging(false);
     if (offsetX > SWIPE_THRESHOLD) {
-      setTriggered('right');
-      setTimeout(() => {
-        setOffsetX(0);
-        setTriggered(null);
-      }, 400);
+      setTimeout(() => setOffsetX(0), 400);
       onSwipeRight();
     } else if (offsetX < -SWIPE_THRESHOLD) {
-      setTriggered('left');
-      setTimeout(() => {
-        setOffsetX(0);
-        setTriggered(null);
-      }, 400);
+      setTimeout(() => setOffsetX(0), 400);
       onSwipeLeft();
     } else {
       setOffsetX(0);
@@ -3149,7 +3137,6 @@ export default function BarberDashboardPage() {
                       rightLabel={t('barber.calendar.complete')}
                       leftLabel={t('common.cancel')}
                       disabled={isDone || isCancelled}
-                      T={T}
                     >
                     <div
                       onClick={() => handleAppointmentPress(appt)}
