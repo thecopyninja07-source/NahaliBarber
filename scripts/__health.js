@@ -5,7 +5,16 @@
 //   node scripts/__health.js --read-only     # skip the probe write
 //   node scripts/__health.js --json          # machine-readable
 //
-//   AUDIT_BASE   the server to check (default http://localhost:5000/api/v1)
+//   AUDIT_BASE        the server to check (default http://localhost:5000/api/v1)
+//   --base <url>      the same thing as an argument, so the hosted server can be
+//                     checked from cmd.exe and PowerShell too, where an inline
+//                     `AUDIT_BASE=… node …` is not valid syntax:
+//                     node scripts/__health.js --base https://shop.example.com/api/v1
+//
+//   Check the deployed app with `npm run test:deployed` (writes; self-cleaning)
+//   or `npm run test:deployed:readonly` (reads only). For machine-readable
+//   output, pipe the JSON variant — npm prints its own banner first, so ask for
+//   silence: `npm run --silent test:deployed:json | jq`.
 //
 // ── WHY THIS WRITES ────────────────────────────────────────────────────────
 // "Working" cannot be proven with GETs. A server that answers every read and
@@ -32,7 +41,19 @@
 require('dotenv').config();
 const { Pool } = require('pg');
 
-const BASE = (process.env.AUDIT_BASE || 'http://localhost:5000/api/v1').replace(/\/+$/, '');
+// --base wins over AUDIT_BASE so an explicit argument cannot be shadowed by a
+// stale env var left in the shell. The LAST --base wins, so an argument passed
+// after the npm script's own (``npm run test:deployed -- --base <url>``) still
+// takes effect instead of being quietly ignored.
+const BASE_ARG = (() => {
+  const i = process.argv.lastIndexOf('--base');
+  return i === -1 ? '' : String(process.argv[i + 1] ?? '').trim();
+})();
+if (BASE_ARG && !/^https?:\/\//i.test(BASE_ARG)) {
+  console.error(`--base needs an http(s) URL, got ${JSON.stringify(BASE_ARG)}`);
+  process.exit(2);
+}
+const BASE = (BASE_ARG || process.env.AUDIT_BASE || 'http://localhost:5000/api/v1').replace(/\/+$/, '');
 const ORIGIN = BASE.replace(/\/api\/v1$/, '');
 const CRON_SECRET = process.env.CRON_SECRET || '';
 const READ_ONLY = process.argv.includes('--read-only');
@@ -123,6 +144,40 @@ async function api(method, p, { token, body, headers = {}, timeoutMs = 20000 } =
   }
 }
 const why = (r) => `HTTP ${r.status}${r.body?.error ? ` ${r.body.error}` : ''}`.trim();
+
+// ── the login rate limiter (a 429 is the server working, not the server broken) ─
+// Repeated runs of this check from one address earn HTTP 429 from /auth/login by
+// design. Counting that as a failure made a healthy deploy look dead to anyone
+// who ran the check twice to be sure — so a throttled login is reported as
+// "cannot check right now", and the checks that need the token it did not return
+// follow it there instead of inventing a failure of their own.
+let loginThrottled = false;
+const isThrottled = (r) => !!r && r.status === 429;
+const THROTTLE_WHY =
+  'the login route is rate-limiting this address — the limiter is working, it just will not answer yet; re-run once the window passes';
+
+/** A login check that is honest about being refused by the rate limiter. */
+const loginCheck = (name, r, ok) => {
+  if (!isThrottled(r)) {
+    check(name, ok, why(r));
+    return;
+  }
+  if (!loginThrottled) {
+    advisory('this run is rate-limited, so the checks that need a login could not run', false,
+      `${THROTTLE_WHY} — they are listed under CANNOT BE CHECKED FROM HERE rather than counted as failures, because a refusal to talk proves neither health nor harm`);
+  }
+  loginThrottled = true;
+  cannotCheck(name, `${THROTTLE_WHY} (${why(r)})`);
+};
+
+/** A wall between two people needs the second person's token in order to test it. */
+const clientWall = (name, r, expected, missingToken) => {
+  if (missingToken) {
+    cannotCheck(name, `no second-client token, so this wall was never reached — ${THROTTLE_WHY} (got ${why(r)})`);
+    return;
+  }
+  check(name, r.status === expected, `${why(r)} (expected ${expected})`);
+};
 
 // ── the database (optional: every check that needs it degrades honestly) ──
 const pool = process.env.DATABASE_URL
@@ -346,16 +401,16 @@ async function auth() {
   section(5, 'LOGIN, AND THE WALLS BETWEEN PEOPLE');
 
   const a = await login(CLIENT_A.email, CLIENT_A.password);
-  check(`${CLIENT_A.email} can log in`, a.r.status === 200 && !!a.token, why(a.r));
+  loginCheck(`${CLIENT_A.email} can log in`, a.r, a.r.status === 200 && !!a.token);
 
   const b = await login(CLIENT_B.email, CLIENT_B.password);
-  check(`${CLIENT_B.email} can log in`, b.r.status === 200 && !!b.token, why(b.r));
+  loginCheck(`${CLIENT_B.email} can log in`, b.r, b.r.status === 200 && !!b.token);
 
   const wrong = await login(CLIENT_A.email, 'definitely-not-the-password');
-  check('a wrong password is refused (401, not 500)', wrong.r.status === 401, why(wrong.r));
+  loginCheck('a wrong password is refused (401, not 500)', wrong.r, wrong.r.status === 401);
 
   const unknown = await login(`nobody-${Date.now()}@nowhere.invalid`, 'test1234');
-  check('an unknown account is refused (401, not 500)', unknown.r.status === 401, why(unknown.r));
+  loginCheck('an unknown account is refused (401, not 500)', unknown.r, unknown.r.status === 401);
 
   const anon = await api('GET', '/appointments/client');
   check('a protected route refuses an anonymous caller', anon.status === 401, why(anon));
@@ -366,6 +421,8 @@ async function auth() {
   if (a.token) {
     const ownerArea = await api('GET', '/owner/clients', { token: a.token });
     check('a client cannot reach the owner area', ownerArea.status === 403, why(ownerArea));
+  } else if (loginThrottled) {
+    cannotCheck('a client cannot reach the owner area', `no client token to try with — ${THROTTLE_WHY}`);
   } else {
     check('a client cannot reach the owner area', false, 'no client token to try with');
   }
@@ -520,12 +577,12 @@ async function writePath({ barber, service, gridDays, a, b }) {
       token: b.token,
       body: { barber_id: barber.id, service_id: service.id, date: target.date, time: target.time, notes: `${MARK} double-book attempt` },
     });
-    check('a second client cannot take the same slot', clash.status === 409, `${why(clash)} (expected 409)`);
+    const noSecondClient = !b.token && loginThrottled;
+    clientWall('a second client cannot take the same slot', clash, 409, noSecondClient);
 
     // ── the wall around other people's data ──
     const peek = await api('GET', `/appointments/${probeId}`, { token: b.token });
-    check("another client cannot open someone else's booking", peek.status === 403,
-      `${why(peek)} (expected 403)`);
+    clientWall("another client cannot open someone else's booking", peek, 403, noSecondClient);
     check("the refusal does not leak the booking", !(peek.body?.data?.id === probeId),
       peek.body?.data ? 'THE BODY CONTAINED THE APPOINTMENT' : 'no data in the refusal');
 
