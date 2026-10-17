@@ -1,0 +1,260 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Hero background — five other mechanisms</title>
+<style>
+  :root { --ink:#e9e6df; --muted:#9aa0ab; --line:#242a36; }
+  * { box-sizing: border-box; }
+  html, body { overflow-x:hidden; }
+  body { margin:0; padding:28px 22px 60px; background:#07080c; color:var(--ink);
+    font:15px/1.5 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  h1 { font-size:19px; margin:0 0 6px; letter-spacing:-.01em; }
+  .lede { color:var(--muted); max-width:80ch; margin:0; font-size:13.5px; }
+  .lede b { color:#d9d5cc; font-weight:600; }
+  .grid { display:grid; gap:22px; margin-top:24px; grid-template-columns:repeat(auto-fit,minmax(min(440px,100%),1fr)); }
+
+  .panel { border:1px solid var(--line); border-radius:16px; overflow:hidden; background:#040508; }
+  .panel > header { display:flex; align-items:baseline; gap:10px; flex-wrap:wrap; padding:11px 14px; border-bottom:1px solid var(--line); background:#0a0c11; }
+  .panel h2 { font-size:13.5px; margin:0; }
+  .panel header p { margin:0; font-size:12px; color:var(--muted); }
+  .tag { margin-left:auto; font-size:10px; letter-spacing:.1em; text-transform:uppercase; color:#8fb3d9; border:1px solid #243449; border-radius:999px; padding:2px 8px; }
+
+  /* ── Shared hero stage: today's colours, aurora, grid, beam, copy ────── */
+  .stage { position:relative; overflow:hidden; aspect-ratio:16/10; color:#f5f3ef; isolation:isolate;
+    background: radial-gradient(1100px 520px at 50% -10%, rgb(37 99 235 / .16), transparent 60%),
+                linear-gradient(160deg,#111728 0%,#0b101c 55%,#0d1322 100%); }
+  .stage > * { position:absolute; inset:0; }
+  .aurora { overflow:hidden; pointer-events:none; }
+  .aurora > span { position:absolute; display:block; border-radius:9999px; filter:blur(64px); animation: aurora-drift 22s cubic-bezier(.45,0,.55,1) infinite alternate; }
+  .aurora > span:nth-child(1) { width:28rem; height:18rem; top:-9rem; inset-inline-start:6%; background:rgb(37 99 235 / .34); }
+  .aurora > span:nth-child(2) { width:20rem; height:20rem; top:1rem; inset-inline-end:-5rem; background:rgb(96 165 250 / .26); animation-duration:28s; animation-delay:-6s; }
+  .aurora > span:nth-child(3) { width:17rem; height:17rem; bottom:-9rem; inset-inline-start:30%; background:rgb(212 184 94 / .14); animation-duration:34s; animation-delay:-15s; animation-direction:alternate-reverse; }
+  @keyframes aurora-drift { from { transform:translate3d(0,0,0) scale(1); } to { transform:translate3d(8%,7%,0) scale(1.16); } }
+  .grid-floor { inset-inline:-10%; bottom:-12%; height:62%; perspective:700px; pointer-events:none;
+    -webkit-mask-image: radial-gradient(70% 100% at 50% 20%, #000 20%, transparent 80%);
+            mask-image: radial-gradient(70% 100% at 50% 20%, #000 20%, transparent 80%); }
+  .grid-floor::before { content:''; position:absolute; inset:0;
+    background-image: linear-gradient(rgb(96 165 250 / .10) 1px, transparent 1px), linear-gradient(90deg, rgb(96 165 250 / .10) 1px, transparent 1px);
+    background-size:64px 64px; transform:rotateX(72deg); transform-origin:50% 100%; animation:floor-drift 24s linear infinite; }
+  @keyframes floor-drift { from { background-position:0 0; } to { background-position:0 64px; } }
+  .beam { overflow:hidden; pointer-events:none; }
+  .beam::before { content:''; position:absolute; top:-30%; bottom:-30%; width:26%; left:-40%; transform:skewX(-14deg);
+    background:linear-gradient(90deg, transparent, rgb(191 219 254 / .28), transparent); filter:blur(22px);
+    animation:beam-sweep 9s cubic-bezier(.5,0,.5,1) infinite; }
+  @keyframes beam-sweep { 0%,62% { transform:translateX(0) skewX(-14deg); opacity:0; } 68% { opacity:.9; } 100% { transform:translateX(620%) skewX(-14deg); opacity:0; } }
+
+  .copy { display:flex; flex-direction:column; justify-content:center; gap:9px; padding:6% 7%; }
+  .badge { align-self:flex-start; font-size:9.5px; font-weight:700; letter-spacing:.16em; text-transform:uppercase; padding:5px 10px; border-radius:999px; border:1px solid rgba(255,255,255,.16); background:rgba(255,255,255,.05); backdrop-filter:blur(4px); color:#bfdbfe; }
+  .head { font-size:clamp(20px,3.1vw,34px); line-height:1.03; font-weight:800; letter-spacing:-.03em; margin:0; color:#fff; }
+  .head .mark { background:linear-gradient(92deg,#93c5fd,#bfdbfe,#93c5fd); -webkit-background-clip:text; background-clip:text; color:transparent; background-size:200% 100%; animation:wordmark-pan 9s cubic-bezier(.45,0,.55,1) infinite alternate; }
+  @keyframes wordmark-pan { from { background-position:0% 50%; } to { background-position:100% 50%; } }
+  .sub { margin:0; max-width:38ch; font-size:12.5px; line-height:1.5; color:#bcc4df; }
+  .cta { align-self:flex-start; margin-top:3px; font-size:11.5px; font-weight:700; color:#0b0b0b; padding:7px 14px; border-radius:9px; background:linear-gradient(92deg,#d4b85e,#b8933f); }
+  .note { padding:10px 14px; font-size:12px; color:var(--muted); border-top:1px solid var(--line); background:#0a0c11; }
+  .note b { color:#cfc9bd; font-weight:600; }
+
+  /* ═══ A — THE CUT ═════════════════════════════════════════════════════ */
+  .cut-sheet { position:absolute; inset:0; background:linear-gradient(180deg, rgba(255,255,255,.045), rgba(255,255,255,0));
+    animation: cut-open 9s cubic-bezier(.2,.9,.25,1) infinite; }
+  .cut-sheet.top { clip-path:polygon(0 0, 100% 0, 100% 38%, 0 62%); }
+  .cut-sheet.bottom { clip-path:polygon(0 62%, 100% 38%, 100% 100%, 0 100%); animation-name: cut-open-down; }
+  @keyframes cut-open    { 0%,26% { transform:translateY(0); } 30%,44% { transform:translateY(-7px); } 52%,100% { transform:translateY(0); } }
+  @keyframes cut-open-down { 0%,26% { transform:translateY(0); } 30%,44% { transform:translateY(7px); } 52%,100% { transform:translateY(0); } }
+  /* The seam is one stretched SVG line, so it matches the clip-path exactly at
+     any aspect ratio instead of being an approximation of its angle. */
+  .cut-seam { position:absolute; inset:0; width:100%; height:100%; }
+  .cut-seam line { stroke:#dbeafe; stroke-width:1; vector-effect:non-scaling-stroke;
+    stroke-dasharray:140; stroke-dashoffset:140; animation:seam-run 9s cubic-bezier(.2,.9,.25,1) infinite; }
+  @keyframes seam-run { 0%,10% { stroke-dashoffset:140; opacity:0; } 12% { opacity:.95; } 30% { stroke-dashoffset:0; opacity:.95; } 46% { opacity:0; } 100% { stroke-dashoffset:0; opacity:0; } }
+  .snip { position:absolute; width:74px; height:74px; margin:-37px 0 0 -37px; animation:snip-run 9s cubic-bezier(.2,.9,.25,1) infinite; }
+  @keyframes snip-run { 0%,6% { left:-8%; top:64%; opacity:0; } 8% { opacity:1; } 30% { left:108%; top:36%; } 34%,100% { left:108%; top:36%; opacity:0; } }
+  .snip path { fill:none; stroke:#e8f1ff; stroke-width:2.2; stroke-linecap:round; stroke-linejoin:round; }
+  .snip .blade-a { animation: snip-a .18s steps(1) infinite; }
+  .snip .blade-b { animation: snip-b .18s steps(1) infinite; }
+  @keyframes snip-a { 0% { transform:rotate(0deg); } 50% { transform:rotate(-9deg); } 100% { transform:rotate(0deg); } }
+  @keyframes snip-b { 0% { transform:rotate(0deg); } 50% { transform:rotate(9deg); } 100% { transform:rotate(0deg); } }
+
+  /* ═══ B — THE FADE ════════════════════════════════════════════════════ */
+  .fade-band { position:absolute; left:0; right:0; top:38%; height:26%;
+    background:
+      repeating-linear-gradient(90deg, rgba(219,234,254,.5) 0 1px, transparent 1px 5px),
+      linear-gradient(90deg, rgba(191,219,254,.30), rgba(191,219,254,.06) 62%, transparent);
+    -webkit-mask-image: linear-gradient(90deg, #000, #000 62%, transparent 88%);
+            mask-image: linear-gradient(90deg, #000, #000 62%, transparent 88%);
+    -webkit-mask-size: 320% 100%; mask-size:320% 100%; -webkit-mask-repeat:no-repeat; mask-repeat:no-repeat;
+    animation: fade-sweep 8.5s cubic-bezier(.35,.05,.35,1) infinite; }
+  @keyframes fade-sweep { 0%,8% { -webkit-mask-position:-220% 0; mask-position:-220% 0; opacity:0; } 12% { opacity:1; } 62% { -webkit-mask-position:0 0; mask-position:0 0; opacity:1; } 88% { opacity:.25; } 100% { -webkit-mask-position:0 0; mask-position:0 0; opacity:0; } }
+  .clipper { position:absolute; width:96px; height:96px; margin:-48px 0 0 -48px; animation:clip-run 8.5s cubic-bezier(.35,.05,.35,1) infinite; }
+  @keyframes clip-run { 0%,8% { left:-10%; top:51%; opacity:0; } 12% { opacity:1; } 62% { left:104%; top:51%; opacity:1; } 88%,100% { left:104%; top:51%; opacity:0; } }
+  .clipper path { fill:none; stroke:#eaf2ff; stroke-width:2.2; stroke-linecap:round; stroke-linejoin:round; }
+  .clipper .lever { animation: lever-buzz .09s steps(1) infinite; }
+  @keyframes lever-buzz { 0% { transform:translateY(0); } 50% { transform:translateY(-1.4px); } 100% { transform:translateY(0); } }
+
+  /* ═══ C — THE COMB ════════════════════════════════════════════════════ */
+  .strands { position:absolute; inset:0; overflow:hidden; }
+  .strands i { position:absolute; top:-6%; height:112%; width:1.2px;
+    background:linear-gradient(180deg, transparent, rgba(191,219,254,.42) 22%, rgba(191,219,254,.30) 74%, transparent);
+    transform-origin:50% 8%;
+    animation: part 7s cubic-bezier(.35,0,.35,1) infinite;
+    animation-delay: calc(var(--i) * -0.152s); }
+  @keyframes part {
+    0%, 12%   { transform:skewX(0deg) translateX(0); }
+    22%       { transform:skewX(15deg) translateX(7px); }
+    40%, 100% { transform:skewX(0deg) translateX(0); }
+  }
+  .comb-run { position:absolute; width:110px; height:110px; margin:-55px 0 0 -55px;
+    animation: comb-run 7s cubic-bezier(.35,0,.35,1) -1.05s infinite; }
+  @keyframes comb-run { 0% { left:-9%; top:50%; } 100% { left:109%; top:50%; } }
+  .comb-run path { fill:none; stroke:#f0f6ff; stroke-width:2.4; stroke-linecap:round; stroke-linejoin:round; }
+
+  /* ═══ D — THE POLE ════════════════════════════════════════════════════ */
+  /* left:auto matters — the stage gives every child inset:0, and with both left
+     and right pinned the pole would sit at the left edge instead of the right. */
+  .pole-wrap { position:absolute; left:auto; top:16%; bottom:16%; right:11%; width:58px; filter:drop-shadow(0 0 26px rgb(96 165 250 / .35)); }
+  .pole-body { position:absolute; inset:16px 0 16px 0; border-radius:29px; overflow:hidden;
+    background:
+      linear-gradient(90deg, rgba(4,8,18,.85), rgba(255,255,255,.06) 26%, rgba(255,255,255,.20) 42%, rgba(255,255,255,.06) 62%, rgba(4,8,18,.85)),
+      repeating-linear-gradient(122deg,
+        rgb(239 246 255 / .78) 0 12px,
+        rgb(37 99 235 / .85) 12px 24px,
+        rgb(190 24 45 / .70) 24px 36px,
+        rgb(239 246 255 / .78) 36px 48px);
+    background-size:100% 100%, 100% 48px;
+    animation: pole-turn 3.6s linear infinite; }
+  @keyframes pole-turn { from { background-position:0 0, 0 0; } to { background-position:0 0, 0 48px; } }
+  .pole-cap { position:absolute; left:-7px; right:-7px; height:16px; border-radius:8px;
+    background:linear-gradient(180deg, #e8eefc, #8fa2c4 55%, #4a5a7c); }
+  .pole-cap.top { top:0; } .pole-cap.bottom { bottom:0; }
+
+  /* ═══ E — NEON OPEN ═══════════════════════════════════════════════════ */
+  .neon-hang { position:absolute; top:0; left:26%; width:210px; height:100%; transform-origin:50% 0;
+    animation: swing 9.5s ease-in-out infinite alternate; }
+  @keyframes swing { from { transform:rotate(-1.6deg); } to { transform:rotate(1.7deg); } }
+  .neon-chain { position:absolute; top:0; width:1px; height:14%; background:linear-gradient(180deg, rgb(148 163 184 / .0), rgb(148 163 184 / .55)); }
+  .neon-chain.l { left:22px; } .neon-chain.r { right:22px; }
+  .neon-sign { position:absolute; top:14%; left:0; right:0; height:96px; border-radius:14px;
+    border:2px solid rgb(255 176 110 / .85); box-shadow:0 0 18px rgb(255 152 76 / .5), inset 0 0 22px rgb(255 152 76 / .28);
+    display:flex; align-items:center; justify-content:center; letter-spacing:.42em; font-weight:800; font-size:22px;
+    color:#ffd7ae; text-shadow:0 0 7px rgb(255 170 96 / .95), 0 0 22px rgb(255 130 60 / .7), 0 0 40px rgb(255 110 40 / .45);
+    animation: neon-buzz 8.4s steps(1) infinite; }
+  @keyframes neon-buzz {
+    0% { opacity:0; } 4% { opacity:1; } 5% { opacity:.25; } 6% { opacity:1; } 7% { opacity:.4; } 8%,88% { opacity:1; }
+    90% { opacity:.55; } 91% { opacity:1; } 100% { opacity:.95; }
+  }
+</style>
+</head>
+<body>
+  <h1>Five other options — different mechanisms, not different decoration</h1>
+  <p class="lede">Each of these animates a different <b>idea about the trade</b> rather than drifting something across the screen: a cut opening, a fade being cut in, a comb parting hair, a real rotating pole, and the shop sign buzzing on. Everything that already ships — the colours, aurora, grid, beam and the copy — is unchanged.</p>
+  <div class="grid" id="grid"></div>
+
+<script>
+const SCISSORS = [
+  'M26 32 L60 60', 'M26 68 L60 40', 'M60 40 L72 34', 'M60 60 L72 66',
+  'M78 30 a7 7 0 1 1 -0.01 0', 'M78 70 a7 7 0 1 1 -0.01 0', 'M44 50 a3 3 0 1 1 -0.01 0',
+];
+const CLIPPER = [
+  'M34 36 h30 a12 12 0 0 1 12 12 v8 a12 12 0 0 1 -12 12 h-30 a9 9 0 0 1 -9 -9 v-14 a9 9 0 0 1 9 -9 z',
+  'M25 40 l-13 5 v14 l13 5',
+  'M12 45 v14', 'M8 44 v16', 'M4 44 v16',
+  'M46 36 v34', 'M60 40 v26',
+  'M72 30 v46',
+];
+const COMB = [
+  'M8 42 h74 a6 6 0 0 1 0 12 h-74 a6 6 0 0 1 0 -12 z',
+  'M18 54 v26', 'M28 54 v30', 'M38 54 v26', 'M48 54 v30', 'M58 54 v26', 'M68 54 v30', 'M78 54 v26',
+];
+
+const OPTIONS = [
+  {
+    id: 'cut',
+    name: 'A — The cut',
+    tag: 'clip-path',
+    desc: 'Scissors run along a diagonal and the backdrop visibly opens where they passed, then closes again.',
+    note: 'It animates the shop\'s core action and it rhymes with the headline — "sharp cuts" — instead of merely decorating behind it. The seam is one stretched SVG line, so it lines up with the cut at any screen size. The only one of the five that changes the backdrop itself rather than adding something on top.',
+  },
+  {
+    id: 'fade',
+    name: 'B — The fade',
+    tag: 'mask sweep',
+    desc: 'A clipper crosses the stage and leaves a faded band behind it — dense at one end, blended away at the other, like a real fade.',
+    note: 'Straight from the vocabulary of the trade, and nobody else\'s hero looks like it. The blade end is deliberately the soft edge, because that is what a fade is: a gradient you cut with intent. Rides on a mask sweep, so it is cheap and it never touches the copy.',
+  },
+  {
+    id: 'comb',
+    name: 'C — The comb',
+    tag: 'staggered keyframes',
+    desc: 'A comb drags through a curtain of hair strands; each one leans aside as it passes and springs back.',
+    note: 'The most tactile of the five: the strand lean is staggered per strand, which is what makes it read as a comb going through hair rather than a wave effect. Very legible and very specific to the trade — but it is the busiest, so it wants the lowest opacity of the set.',
+  },
+  {
+    id: 'pole',
+    name: 'D — A real pole',
+    tag: 'CSS only',
+    desc: 'An actual barber pole, cylindrical shading and all, with its helix turning and a soft glow.',
+    note: 'The most literal and the least subtle — but the pole is the one symbol everyone on earth reads correctly, and unlike the flat diagonal stripes from before, the cylinder shading and the turning helix make it a real object rather than a pattern. It occupies one edge and leaves the copy completely alone.',
+  },
+  {
+    id: 'neon',
+    name: 'E — The sign buzzes on',
+    tag: 'CSS only',
+    desc: 'A neon sign hanging from the top, which buzzes, flickers once, then settles and swings gently.',
+    note: 'Turns the hero into a shopfront rather than a backdrop: the light does the talking and the page reads as open-for-business. The flicker is deliberately at the start and quick — if it kept stuttering it would be the most annoying option here rather than the most characterful.',
+  },
+];
+
+const grid = document.getElementById('grid');
+
+const layer = (o) => {
+  if (o.id === 'cut') {
+    return `<div class="cut-sheet top"></div><div class="cut-sheet bottom"></div>
+      <svg class="cut-seam" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><line x1="0" y1="62" x2="100" y2="38" /></svg>
+      <svg class="snip" viewBox="0 0 100 100" aria-hidden="true">
+        <g class="blade-a">${SCISSORS.slice(0, 2).map(d => `<path d="${d}"/>`).join('')}</g>
+        <g class="blade-b">${SCISSORS.slice(2, 4).map(d => `<path d="${d}"/>`).join('')}</g>
+        ${SCISSORS.slice(4).map(d => `<path d="${d}"/>`).join('')}
+      </svg>`;
+  }
+  if (o.id === 'fade') {
+    return `<div class="fade-band"></div>
+      <svg class="clipper" viewBox="0 0 100 100" aria-hidden="true">
+        ${CLIPPER.map((d, i) => `<path d="${d}" class="${i === 8 ? 'lever' : ''}"/>`).join('')}
+      </svg>`;
+  }
+  if (o.id === 'comb') {
+    const strands = Array.from({ length: 46 }, (_, i) => `<i style="--i:${i}; left:${(i * 2.18).toFixed(2)}%"></i>`).join('');
+    return `<div class="strands">${strands}</div>
+      <svg class="comb-run" viewBox="0 0 100 100" aria-hidden="true">${COMB.map(d => `<path d="${d}"/>`).join('')}</svg>`;
+  }
+  if (o.id === 'pole') {
+    return `<div class="pole-wrap"><div class="pole-cap top"></div><div class="pole-body"></div><div class="pole-cap bottom"></div></div>`;
+  }
+  return `<div class="neon-hang"><div class="neon-chain l"></div><div class="neon-chain r"></div>
+    <div class="neon-sign">OPEN</div></div>`;
+};
+
+for (const o of OPTIONS) {
+  const panel = document.createElement('section');
+  panel.className = 'panel';
+  panel.innerHTML = `
+    <header><h2>${o.name}</h2><p>${o.desc}</p><span class="tag">${o.tag}</span></header>
+    <div class="stage">
+      <div class="aurora" aria-hidden="true"><span></span><span></span><span></span></div>
+      <div class="grid-floor" aria-hidden="true"></div>
+      <div class="beam" aria-hidden="true"></div>
+      ${layer(o)}
+      <div class="copy">
+        <span class="badge">Walk in or book ahead</span>
+        <h3 class="head">Sharp cuts,<br><span class="mark">clean lines</span></h3>
+        <p class="sub">Your barber, your time — booked in seconds, confirmed instantly.</p>
+        <span class="cta">Book an appointment</span>
+      </div>
+    </div>
+    <p class="note">${o.note}</p>`;
+  grid.appendChild(panel);
+}
+</script>
+</body>
+</html>

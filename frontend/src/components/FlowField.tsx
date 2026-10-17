@@ -1,8 +1,7 @@
 'use client';
 
 /**
- * FlowField — the living backdrop shared by the landing hero and the
- * auth brand panels.
+ * FlowField — the living backdrop of the auth brand panels.
  *
  * A hundred-plus autonomous particles advected through a smooth
  * pseudo-noise velocity field, drawn as short fading trails on a canvas
@@ -15,9 +14,12 @@
 
 import { useEffect, useRef } from 'react';
 
+// The panels are the brand's warm-black stage in BOTH themes, so the field is
+// lit brass with cream glints for depth; `light` is the deep-brass pair for a
+// field that ever has to sit on a cream ground.
 const PALETTES = {
-  dark: ['rgba(96, 165, 250, 0.55)', 'rgba(147, 197, 253, 0.4)', 'rgba(59, 130, 246, 0.5)'],
-  light: ['rgba(37, 99, 235, 0.5)', 'rgba(29, 78, 216, 0.35)', 'rgba(96, 165, 250, 0.5)'],
+  dark: ['rgba(212, 184, 94, 0.5)', 'rgba(255, 245, 225, 0.3)', 'rgba(184, 146, 78, 0.45)'],
+  light: ['rgba(184, 146, 78, 0.5)', 'rgba(168, 128, 47, 0.35)', 'rgba(200, 164, 92, 0.5)'],
 };
 
 export default function FlowField({
@@ -86,7 +88,10 @@ export default function FlowField({
       ctx.fillRect(0, 0, w, h);
       ctx.globalCompositeOperation = 'source-over';
 
-      const palette = dark ? PALETTES.dark : PALETTES.light;
+      // `onDark` wins over the document theme: the auth panels stay the warm
+      // black stage in light mode too, and the deep light-mode brass would
+      // sink into it.
+      const palette = dark || onDark ? PALETTES.dark : PALETTES.light;
       for (const p of particles) {
         const a = angleAt(p.x, p.y);
         let vx = Math.cos(a) * p.speed;
@@ -189,7 +194,7 @@ export default function FlowField({
       document.documentElement.removeEventListener('pointerleave', onLeave);
       if (ptrRaf) cancelAnimationFrame(ptrRaf);
     };
-  }, [canvasRef]);
+  }, [canvasRef, onDark]);
 
   return (
     <div className={`flow-field ${onDark ? 'flow-field--onDark' : ''} ${className}`} aria-hidden="true">

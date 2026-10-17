@@ -1,0 +1,261 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Hero background — what should move instead of the dots</title>
+<style>
+  :root { --ink:#e9e6df; --muted:#9aa0ab; --line:#242a36; }
+  * { box-sizing: border-box; }
+  body {
+    margin:0; padding:28px 22px 60px; background:#07080c; color:var(--ink);
+    font:15px/1.5 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  h1 { font-size:19px; margin:0 0 6px; letter-spacing:-.01em; }
+  .lede { color:var(--muted); max-width:76ch; margin:0; font-size:13.5px; }
+  .lede b { color:#d9d5cc; font-weight:600; }
+  .grid { display:grid; gap:22px; margin-top:24px; grid-template-columns:repeat(auto-fit,minmax(min(430px,100%),1fr)); }
+  html, body { overflow-x:hidden; }
+
+  .panel { border:1px solid var(--line); border-radius:16px; overflow:hidden; background:#040508; }
+  .panel > header { display:flex; align-items:baseline; gap:10px; flex-wrap:wrap; padding:11px 14px; border-bottom:1px solid var(--line); background:#0a0c11; }
+  .panel h2 { font-size:13.5px; margin:0; letter-spacing:.02em; }
+  .panel header p { margin:0; font-size:12px; color:var(--muted); }
+  .tag { margin-left:auto; font-size:10px; letter-spacing:.1em; text-transform:uppercase; color:#8d94a3; border:1px solid var(--line); border-radius:999px; padding:2px 8px; }
+  .tag.keep { color:#7fbf8f; border-color:#26402f; }
+  .tag.drop { color:#d08a8a; border-color:#402626; }
+
+  /* ── The stage: geometry and timings copied from globals.css ────────── */
+  .stage {
+    position:relative; overflow:hidden; aspect-ratio:16/10; color:#f5f3ef; isolation:isolate;
+    background:
+      radial-gradient(1100px 520px at 50% -10%, rgb(37 99 235 / .16), transparent 60%),
+      linear-gradient(160deg,#111728 0%,#0b101c 55%,#0d1322 100%);
+  }
+  .stage > * { position:absolute; inset:0; }
+  canvas { display:block; width:100%; height:100%; }
+
+  .aurora { overflow:hidden; pointer-events:none; }
+  .aurora > span { position:absolute; display:block; border-radius:9999px; filter:blur(64px); animation: aurora-drift 22s cubic-bezier(.45,0,.55,1) infinite alternate; }
+  .aurora > span:nth-child(1) { width:28rem; height:18rem; top:-9rem; inset-inline-start:6%; background:rgb(37 99 235 / .34); }
+  .aurora > span:nth-child(2) { width:20rem; height:20rem; top:1rem; inset-inline-end:-5rem; background:rgb(96 165 250 / .26); animation-duration:28s; animation-delay:-6s; }
+  .aurora > span:nth-child(3) { width:17rem; height:17rem; bottom:-9rem; inset-inline-start:30%; background:rgb(212 184 94 / .14); animation-duration:34s; animation-delay:-15s; animation-direction:alternate-reverse; }
+  @keyframes aurora-drift { from { transform: translate3d(0,0,0) scale(1); } to { transform: translate3d(8%,7%,0) scale(1.16); } }
+
+  .grid-floor { inset-inline:-10%; bottom:-12%; height:62%; perspective:700px; pointer-events:none;
+    -webkit-mask-image: radial-gradient(70% 100% at 50% 20%, #000 20%, transparent 80%);
+            mask-image: radial-gradient(70% 100% at 50% 20%, #000 20%, transparent 80%); }
+  .grid-floor::before { content:''; position:absolute; inset:0;
+    background-image: linear-gradient(rgb(96 165 250 / .10) 1px, transparent 1px), linear-gradient(90deg, rgb(96 165 250 / .10) 1px, transparent 1px);
+    background-size:64px 64px; transform:rotateX(72deg); transform-origin:50% 100%; animation: floor-drift 24s linear infinite; }
+  @keyframes floor-drift { from { background-position:0 0; } to { background-position:0 64px; } }
+
+  /* Shared soft beam (already on the live site) */
+  .beam { overflow:hidden; pointer-events:none; }
+  .beam::before { content:''; position:absolute; top:-30%; bottom:-30%; width:26%; left:-40%; transform:skewX(-14deg);
+    background:linear-gradient(90deg, transparent, rgb(191 219 254 / .28), transparent); filter:blur(22px);
+    animation: beam-sweep 9s cubic-bezier(.5,0,.5,1) infinite; }
+  @keyframes beam-sweep { 0%,62% { transform:translateX(0) skewX(-14deg); opacity:0; } 68% { opacity:.9; } 100% { transform:translateX(620%) skewX(-14deg); opacity:0; } }
+
+  /* 2 — razor glint: crisp specular streaks, not a soft wash */
+  .glint { overflow:hidden; pointer-events:none; mix-blend-mode:screen; }
+  .glint i {
+    position:absolute; top:-40%; bottom:-40%; left:-30%; width:2px; border-radius:2px;
+    background:linear-gradient(180deg, transparent, #fff 42%, #dbeafe 58%, transparent);
+    box-shadow:0 0 18px 3px rgb(219 234 254 / .55);
+    transform:skewX(-18deg); opacity:0; animation: glint-run 7.5s cubic-bezier(.6,0,.4,1) infinite;
+  }
+  .glint i:nth-child(1) { animation-delay:0s; }
+  .glint i:nth-child(2) { width:1px; animation-duration:11s; animation-delay:-4.5s; }
+  .glint i:nth-child(3) { width:3px; animation-duration:15s; animation-delay:-9s; }
+  @keyframes glint-run {
+    0%, 70% { transform:translateX(0) skewX(-18deg); opacity:0; }
+    73% { opacity:1; }
+    88% { opacity:1; }
+    100% { transform:translateX(2300px) skewX(-18deg); opacity:0; }
+  }
+
+  /* 3 — barber-pole stripe band, drifting */
+  .pole { overflow:hidden; pointer-events:none; opacity:.5;
+    -webkit-mask-image: linear-gradient(90deg, transparent, #000 22%, #000 78%, transparent);
+            mask-image: linear-gradient(90deg, transparent, #000 22%, #000 78%, transparent); }
+  .pole::before { content:''; position:absolute; inset:-40%;
+    background:repeating-linear-gradient(112deg,
+      rgb(239 246 255 / .085) 0 22px,
+      rgb(37 99 235 / .10) 22px 44px,
+      rgb(190 24 45 / .075) 44px 66px,
+      transparent 66px 132px);
+    animation: pole-drift 26s linear infinite; }
+  @keyframes pole-drift { from { transform:translate3d(0,0,0); } to { transform:translate3d(-132px,132px,0); } }
+
+  .copy { display:flex; flex-direction:column; justify-content:center; gap:9px; padding:6% 7%; }
+  .badge { align-self:flex-start; font-size:9.5px; font-weight:700; letter-spacing:.16em; text-transform:uppercase; padding:5px 10px; border-radius:999px; border:1px solid rgba(255,255,255,.16); background:rgba(255,255,255,.05); backdrop-filter:blur(4px); color:#bfdbfe; }
+  .head { font-size:clamp(20px,3.1vw,34px); line-height:1.03; font-weight:800; letter-spacing:-.03em; margin:0; color:#fff; }
+  .head .mark { background:linear-gradient(92deg,#93c5fd,#bfdbfe,#93c5fd); -webkit-background-clip:text; background-clip:text; color:transparent; background-size:200% 100%; animation: wordmark-pan 9s cubic-bezier(.45,0,.55,1) infinite alternate; }
+  @keyframes wordmark-pan { from { background-position:0% 50%; } to { background-position:100% 50%; } }
+  .sub { margin:0; max-width:38ch; font-size:12.5px; line-height:1.5; color:#bcc4df; }
+  .cta { align-self:flex-start; margin-top:3px; font-size:11.5px; font-weight:700; color:#0b0b0b; padding:7px 14px; border-radius:9px; background:linear-gradient(92deg,#d4b85e,#b8933f); }
+  .note { padding:10px 14px; font-size:12px; color:var(--muted); border-top:1px solid var(--line); background:#0a0c11; }
+  .note b { color:#cfc9bd; font-weight:600; }
+</style>
+</head>
+<body>
+  <h1>What should move instead of the dots?</h1>
+  <p class="lede">Every panel keeps the <b>exact colours, aurora, blueprint grid and beam that ship today</b> — the only thing that changes is the layer you objected to: the drifting particle dots. So you are judging motion alone. Four candidates, all barber vocabulary.</p>
+
+  <div class="grid" id="grid"></div>
+
+<script>
+const OPTIONS = [
+  {
+    id: 'clippings',
+    name: '1 — Fallen hair',
+    tag: 'canvas', tagKind: 'drop',
+    desc: 'Trimmings off the comb: short curved strokes that fall, sway and turn slowly, drifting left as they drop.',
+    note: 'The closest swap for the dots — same canvas, same density, same performance profile — but every mark reads as a hair off a cut. Works at low opacity and never draws attention to itself.',
+  },
+  {
+    id: 'glint',
+    name: '2 — Razor glint',
+    tag: 'pure CSS', tagKind: 'keep',
+    desc: 'A sharp specular streak crossing the stage every few seconds, as light moves over a blade.',
+    note: 'Three passes at different speeds and widths, so it feels like reflected light rather than a looping effect. Nothing is ever drawn — zero canvas work, cheapest of the four — and it flatters steel, which is the trade.',
+  },
+  {
+    id: 'pole',
+    name: '3 — Barber pole',
+    tag: 'pure CSS', tagKind: 'keep',
+    desc: 'The diagonal candy-stripe band, drifting slowly through the backdrop.',
+    note: 'The most unmistakably barber signal there is, held at low opacity so it is a texture and never a wall. It does carry red into a blue-and-gold palette, so it would want desaturating to navy/cream to stay quiet.',
+  },
+  {
+    id: 'lather',
+    name: '4 — Lather',
+    tag: 'canvas', tagKind: 'drop',
+    desc: 'Shaving-foam bubbles: soft translucent circles rising slowly, wobbling and fading out near the top.',
+    note: 'Gentlest of the four and the least literal — reads as warmth and air rather than props. Slightly softer than hair, and it pairs badly with a hard-edged grid, so the grid would probably go with it.',
+  },
+];
+
+const grid = document.getElementById('grid');
+
+for (const o of OPTIONS) {
+  const panel = document.createElement('section');
+  panel.className = 'panel';
+  const motion = o.id === 'glint' ? '<div class="glint"><i></i><i></i><i></i></div>'
+              : o.id === 'pole' ? '<div class="pole"></div>'
+              : '<canvas></canvas>';
+  panel.innerHTML = `
+    <header>
+      <h2>${o.name}</h2>
+      <p>${o.desc}</p>
+      <span class="tag ${o.tagKind}">${o.tag}</span>
+    </header>
+    <div class="stage">
+      ${motion}
+      <div class="aurora" aria-hidden="true"><span></span><span></span><span></span></div>
+      <div class="grid-floor" aria-hidden="true"></div>
+      <div class="beam" aria-hidden="true"></div>
+      <div class="copy">
+        <span class="badge">Walk in or book ahead</span>
+        <h3 class="head">Sharp cuts,<br><span class="mark">clean lines</span></h3>
+        <p class="sub">Your barber, your time — booked in seconds, confirmed instantly.</p>
+        <span class="cta">Book an appointment</span>
+      </div>
+    </div>
+    <p class="note">${o.note}</p>`;
+  grid.appendChild(panel);
+
+  const canvas = panel.querySelector('canvas');
+  if (!canvas) continue;
+
+  // ── canvas motions: same shape of code as the live FlowField ──────────
+  const ctx = canvas.getContext('2d');
+  const palette = ['rgba(191,219,254,.55)', 'rgba(147,197,253,.42)', 'rgba(96,165,250,.45)'];
+  let w = 0, h = 0, frame = 0, items = [];
+
+  const build = () => {
+    const count = Math.round(Math.min(200, Math.max(60, (w * h) / 9500)));
+    items = Array.from({ length: count }, () => ({
+      x: Math.random() * w,
+      y: Math.random() * h,
+      len: 4 + Math.random() * 9,          // a hair, not a dot
+      rot: Math.random() * Math.PI,
+      spin: (Math.random() - 0.5) * 0.004,  // slow tumble
+      fall: 0.35 + Math.random() * 0.5,     // hair falls slower than you'd think
+      sway: Math.random() * Math.PI * 2,    // phase, so they don't fall in unison
+      r: 1.5 + Math.random() * 4.5,         // bubble radius
+      rise: 0.12 + Math.random() * 0.3,
+      alpha: 0.25 + Math.random() * 0.5,
+      hue: Math.floor(Math.random() * 3),
+    }));
+  };
+
+  const resize = () => {
+    const rect = canvas.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    w = rect.width; h = rect.height;
+    canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    build();
+  };
+
+  const drawFrame = () => {
+    frame += 1;
+    const time = frame * 0.016;
+
+    if (o.id === 'clippings') {
+      // Crisp marks: a hair that smears looks like a bug, so clear fully.
+      ctx.clearRect(0, 0, w, h);
+      ctx.lineCap = 'round';
+      for (const p of items) {
+        const breeze = Math.sin(time * 0.6 + p.sway) * 0.28;
+        p.x += breeze - 0.16;               // a steady drift, like a draft in the shop
+        p.y += p.fall;
+        p.rot += p.spin;
+        if (p.y > h + 12) { p.y = -12; p.x = Math.random() * w; }
+        if (p.x < -14) p.x = w + 12; else if (p.x > w + 14) p.x = -12;
+        ctx.strokeStyle = palette[p.hue];
+        ctx.lineWidth = 1.15;
+        ctx.beginPath();
+        ctx.moveTo(p.x, p.y);
+        ctx.lineTo(p.x + Math.cos(p.rot) * p.len, p.y + Math.sin(p.rot) * p.len);
+        ctx.stroke();
+      }
+      return;
+    }
+
+    // lather: soft rising bubbles, faded as they climb
+    ctx.clearRect(0, 0, w, h);
+    for (const p of items) {
+      p.y -= p.rise;
+      p.x += Math.sin(time * 0.5 + p.sway) * 0.24;
+      if (p.y < -14) { p.y = h + 14; p.x = Math.random() * w; }
+      const climb = Math.max(0, Math.min(1, (h - p.y) / h));
+      const g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, p.r);
+      g.addColorStop(0, `rgba(219,234,254,${(p.alpha * climb * 0.5).toFixed(3)})`);
+      g.addColorStop(1, 'rgba(219,234,254,0)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = `rgba(191,219,254,${(p.alpha * climb * 0.22).toFixed(3)})`;
+      ctx.lineWidth = 0.8;
+      ctx.stroke();
+    }
+  };
+
+  // Lay a real first frame down synchronously, so the motion is already
+  // populated on first paint (and visible even if rAF is throttled because the
+  // preview webview is not compositing).
+  const warm = () => { resize(); for (let i = 0; i < 90; i++) drawFrame(); };
+  new ResizeObserver(warm).observe(canvas);
+  warm();
+
+  const loop = () => { drawFrame(); requestAnimationFrame(loop); };
+  requestAnimationFrame(loop);
+}
+</script>
+</body>
+</html>

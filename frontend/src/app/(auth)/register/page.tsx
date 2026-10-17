@@ -268,7 +268,7 @@ export default function RegisterPage() {
   const isRTL = dir === 'rtl';
 
   return (
-    <div className="cool-portal min-h-dvh flex bg-gray-50 dark:bg-gray-950 relative">
+    <div className="cool-portal brand-theme min-h-dvh flex bg-gray-50 dark:bg-gray-950 relative">
       <CursorGlow />
       <div className="absolute top-4 end-4 z-50 flex items-center gap-2">
         <ThemeToggle compact />

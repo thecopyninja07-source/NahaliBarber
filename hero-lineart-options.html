@@ -1,0 +1,294 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Hero background — line-art barber motifs</title>
+<style>
+  :root { --ink:#e9e6df; --muted:#9aa0ab; --line:#242a36; }
+  * { box-sizing: border-box; }
+  html, body { overflow-x:hidden; }
+  body {
+    margin:0; padding:28px 22px 60px; background:#07080c; color:var(--ink);
+    font:15px/1.5 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  h1 { font-size:19px; margin:0 0 6px; letter-spacing:-.01em; }
+  .lede { color:var(--muted); max-width:78ch; margin:0; font-size:13.5px; }
+  .lede b { color:#d9d5cc; font-weight:600; }
+  .grid { display:grid; gap:22px; margin-top:24px; grid-template-columns:repeat(auto-fit,minmax(min(430px,100%),1fr)); }
+
+  .panel { border:1px solid var(--line); border-radius:16px; overflow:hidden; background:#040508; }
+  .panel > header { display:flex; align-items:baseline; gap:10px; flex-wrap:wrap; padding:11px 14px; border-bottom:1px solid var(--line); background:#0a0c11; }
+  .panel h2 { font-size:13.5px; margin:0; letter-spacing:.02em; }
+  .panel header p { margin:0; font-size:12px; color:var(--muted); }
+  .tag { margin-left:auto; font-size:10px; letter-spacing:.1em; text-transform:uppercase; color:#8d94a3; border:1px solid var(--line); border-radius:999px; padding:2px 8px; }
+  .tag.svg { color:#8fb3d9; border-color:#243449; }
+
+  /* ── The hero stage: geometry, palette, aurora, grid and beam are the ones
+        that ship today, so only the motion layer is under test. ─────────── */
+  .stage {
+    position:relative; overflow:hidden; aspect-ratio:16/10; color:#f5f3ef; isolation:isolate;
+    background:
+      radial-gradient(1100px 520px at 50% -10%, rgb(37 99 235 / .16), transparent 60%),
+      linear-gradient(160deg,#111728 0%,#0b101c 55%,#0d1322 100%);
+  }
+  .stage > * { position:absolute; inset:0; }
+
+  .aurora { overflow:hidden; pointer-events:none; }
+  .aurora > span { position:absolute; display:block; border-radius:9999px; filter:blur(64px); animation: aurora-drift 22s cubic-bezier(.45,0,.55,1) infinite alternate; }
+  .aurora > span:nth-child(1) { width:28rem; height:18rem; top:-9rem; inset-inline-start:6%; background:rgb(37 99 235 / .34); }
+  .aurora > span:nth-child(2) { width:20rem; height:20rem; top:1rem; inset-inline-end:-5rem; background:rgb(96 165 250 / .26); animation-duration:28s; animation-delay:-6s; }
+  .aurora > span:nth-child(3) { width:17rem; height:17rem; bottom:-9rem; inset-inline-start:30%; background:rgb(212 184 94 / .14); animation-duration:34s; animation-delay:-15s; animation-direction:alternate-reverse; }
+  @keyframes aurora-drift { from { transform: translate3d(0,0,0) scale(1); } to { transform: translate3d(8%,7%,0) scale(1.16); } }
+
+  .grid-floor { inset-inline:-10%; bottom:-12%; height:62%; perspective:700px; pointer-events:none;
+    -webkit-mask-image: radial-gradient(70% 100% at 50% 20%, #000 20%, transparent 80%);
+            mask-image: radial-gradient(70% 100% at 50% 20%, #000 20%, transparent 80%); }
+  .grid-floor::before { content:''; position:absolute; inset:0;
+    background-image: linear-gradient(rgb(96 165 250 / .10) 1px, transparent 1px), linear-gradient(90deg, rgb(96 165 250 / .10) 1px, transparent 1px);
+    background-size:64px 64px; transform:rotateX(72deg); transform-origin:50% 100%; animation: floor-drift 24s linear infinite; }
+  @keyframes floor-drift { from { background-position:0 0; } to { background-position:0 64px; } }
+
+  .beam { overflow:hidden; pointer-events:none; }
+  .beam::before { content:''; position:absolute; top:-30%; bottom:-30%; width:26%; left:-40%; transform:skewX(-14deg);
+    background:linear-gradient(90deg, transparent, rgb(191 219 254 / .28), transparent); filter:blur(22px);
+    animation: beam-sweep 9s cubic-bezier(.5,0,.5,1) infinite; }
+  @keyframes beam-sweep { 0%,62% { transform:translateX(0) skewX(-14deg); opacity:0; } 68% { opacity:.9; } 100% { transform:translateX(620%) skewX(-14deg); opacity:0; } }
+
+  /* ── The line-art layer ─────────────────────────────────────────────── */
+  .lineart { overflow:hidden; pointer-events:none; }
+  .lineart svg { position:absolute; overflow:visible; }
+  .lineart path, .lineart line, .lineart circle {
+    fill:none; stroke:var(--inkline, #bfdbfe); stroke-width:2.2;
+    stroke-linecap:round; stroke-linejoin:round; vector-effect:non-scaling-stroke;
+  }
+
+  /* 1 — each prop draws itself, holds, then unwinds and starts again */
+  .traced svg { opacity:.9; animation: prop-float 17s ease-in-out infinite alternate; }
+  .traced path, .traced circle, .traced line {
+    stroke-dasharray: var(--len); stroke-dashoffset: var(--len);
+    animation: trace var(--dur, 13s) cubic-bezier(.55,0,.45,1) var(--delay, 0s) infinite;
+  }
+  @keyframes trace {
+    0%   { stroke-dashoffset: var(--len); opacity:0; }
+    6%   { opacity:1; }
+    34%  { stroke-dashoffset: 0; opacity:1; }
+    68%  { stroke-dashoffset: 0; opacity:1; }
+    92%  { stroke-dashoffset: calc(var(--len) * -1); opacity:0; }
+    100% { stroke-dashoffset: calc(var(--len) * -1); opacity:0; }
+  }
+  @keyframes prop-float { from { transform:translateY(-7px) rotate(var(--tilt, 0deg)); } to { transform:translateY(9px) rotate(calc(var(--tilt, 0deg) + 1.5deg)); } }
+
+  /* 2 — the icons drift like the dots did, but every mark means something */
+  .drift svg { opacity:.5; animation: drift-up var(--dur, 20s) linear var(--delay, 0s) infinite; }
+  @keyframes drift-up {
+    from { transform:translate3d(0, 40px, 0) rotate(var(--tilt, 0deg)); opacity:0; }
+    12%  { opacity:.5; }
+    88%  { opacity:.5; }
+    to   { transform:translate3d(24px, -70px, 0) rotate(calc(var(--tilt, 0deg) - 6deg)); opacity:0; }
+  }
+
+  /* 3 — one big motif, drawn once, then held; a sheen crosses it */
+  .motif svg { opacity:.85; }
+  .motif path, .motif circle, .motif line {
+    stroke-dasharray: var(--len); stroke-dashoffset: var(--len);
+    animation: trace-once var(--dur, 4.4s) cubic-bezier(.5,0,.4,1) var(--delay, 0s) forwards;
+  }
+  @keyframes trace-once { from { stroke-dashoffset: var(--len); } to { stroke-dashoffset: calc(var(--len) * -0.04); } }
+  .sheen {
+    position:absolute; inset:-40%; pointer-events:none; mix-blend-mode:screen; opacity:.55;
+    background:linear-gradient(104deg, transparent 42%, rgb(255 255 255 / .16) 50%, transparent 58%);
+    animation: sheen-cross 11s cubic-bezier(.5,0,.5,1) infinite;
+  }
+  @keyframes sheen-cross { 0%,58% { transform:translateX(-46%); } 100% { transform:translateX(46%); } }
+
+  /* The app already refuses to animate for reduced-motion users; the real
+     implementation must do the same, showing the line art as a still frame. */
+  @media (prefers-reduced-motion: reduce) {
+    .lineart svg, .lineart path, .lineart circle, .lineart line, .sheen { animation: none !important; }
+    .lineart path, .lineart circle, .lineart line { stroke-dashoffset: 0 !important; opacity: 1 !important; }
+  }
+
+  .copy { display:flex; flex-direction:column; justify-content:center; gap:9px; padding:6% 7%; }
+  .badge { align-self:flex-start; font-size:9.5px; font-weight:700; letter-spacing:.16em; text-transform:uppercase; padding:5px 10px; border-radius:999px; border:1px solid rgba(255,255,255,.16); background:rgba(255,255,255,.05); backdrop-filter:blur(4px); color:#bfdbfe; }
+  .head { font-size:clamp(20px,3.1vw,34px); line-height:1.03; font-weight:800; letter-spacing:-.03em; margin:0; color:#fff; }
+  .head .mark { background:linear-gradient(92deg,#93c5fd,#bfdbfe,#93c5fd); -webkit-background-clip:text; background-clip:text; color:transparent; background-size:200% 100%; animation: wordmark-pan 9s cubic-bezier(.45,0,.55,1) infinite alternate; }
+  @keyframes wordmark-pan { from { background-position:0% 50%; } to { background-position:100% 50%; } }
+  .sub { margin:0; max-width:38ch; font-size:12.5px; line-height:1.5; color:#bcc4df; }
+  .cta { align-self:flex-start; margin-top:3px; font-size:11.5px; font-weight:700; color:#0b0b0b; padding:7px 14px; border-radius:9px; background:linear-gradient(92deg,#d4b85e,#b8933f); }
+  .note { padding:10px 14px; font-size:12px; color:var(--muted); border-top:1px solid var(--line); background:#0a0c11; }
+  .note b { color:#cfc9bd; font-weight:600; }
+</style>
+</head>
+<body>
+  <h1>The same hero, with line-art barber motifs instead of dots</h1>
+  <p class="lede">Drawn from scratch as monoline SVG — <b>inspired by the icons you sent, not copied from them</b> (those files are watermarked stock; shipping them would be a licence problem). Same colours, aurora, grid and beam as the live hero, so again only the motion layer is under test. Three ways to use it.</p>
+
+  <div class="grid" id="grid"></div>
+
+<script>
+/* ── Original monoline barber art ────────────────────────────────────────
+   Every shape is a plain path in a 0 0 100 100 box, so one drawing routine
+   can scale, place and draw them at any size. */
+const ICONS = {
+  pole: [
+    'M40 16 h20 a3 3 0 0 1 3 3 v62 a3 3 0 0 1 -3 3 h-20 a3 3 0 0 1 -3 -3 v-62 a3 3 0 0 1 3 -3 z',
+    'M28 24 h44', 'M28 76 h44',
+    'M43 26 L57 40', 'M43 48 L57 62', 'M43 70 L55 80',
+  ],
+  scissors: [
+    'M26 32 L60 60', 'M26 68 L60 40',
+    'M60 40 L72 34', 'M60 60 L72 66',
+    'M78 30 a7 7 0 1 1 -0.01 0', 'M78 70 a7 7 0 1 1 -0.01 0',
+    'M44 50 a3 3 0 1 1 -0.01 0',
+  ],
+  comb: [
+    'M18 40 h64 a5 5 0 0 1 0 10 h-64 a5 5 0 0 1 0 -10 z',
+    'M26 50 v22', 'M36 50 v26', 'M46 50 v22', 'M56 50 v26', 'M66 50 v22', 'M76 50 v24',
+  ],
+  razor: [
+    'M20 44 h34 l10 -6 v24 l-10 -6 h-34 a4 4 0 0 1 0 -12 z',
+    'M64 44 l16 -8 a4 4 0 0 1 4 3 l2 12 a4 4 0 0 1 -4 4 l-18 -1',
+    'M78 62 a3 3 0 1 1 -0.01 0',
+  ],
+  brush: [
+    'M56 22 h22 a5 5 0 0 1 0 10 h-22 z',
+    'M56 32 c-12 4 -16 14 -14 26 h28 c2 -12 -2 -22 -14 -26 z',
+    'M38 62 a16 7 0 0 1 32 0 v10 a16 7 0 0 1 -32 0 z',
+    'M38 72 a16 7 0 0 0 32 0',
+    'M46 20 v-6', 'M66 20 v-6',
+  ],
+  dryer: [
+    'M26 44 l30 -14 a6 6 0 0 1 8 5 l2 22 a6 6 0 0 1 -8 5 l-30 -14 a4 4 0 0 1 0 -4 z',
+    'M66 34 l14 -6 a4 4 0 0 1 5 3 l1 8 a4 4 0 0 1 -5 3 l-14 -4',
+    'M34 52 v14 a6 6 0 0 0 6 6 h4',
+    'M14 40 l6 -6', 'M10 50 l8 -2', 'M14 60 l6 -2',
+  ],
+};
+
+function svgFor(name, size, x, y, tilt, cls = '', extra = '') {
+  const paths = ICONS[name].map((d) => `<path d="${d}" />`).join('');
+  return `<svg class="${cls}" ${extra} viewBox="0 0 100 100" width="${size}" height="${size}"
+    style="left:${x}%; top:${y}%; margin-left:${-size / 2}px; margin-top:${-size / 2}px; --tilt:${tilt}deg;"
+    aria-hidden="true">${paths}</svg>`;
+}
+
+const OPTIONS = [
+  {
+    id: 'traced',
+    name: '1 — Traced props',
+    tag: 'SVG stroke-draw',
+    desc: 'The barber pole, scissors, comb, razor and brush each draw themselves in, hold, then unwind and start again on their own clock.',
+    note: 'The most "hand-made" of the three and the closest to the icons you sent: you watch a line become a tool. Each prop gets its own duration and delay, so the stage is never empty and never in lockstep. Nothing is drawn on a canvas — it is all stroke-dashoffset, so it costs almost nothing.',
+    props: [
+      ['pole', 'top:16%; left:12%', 0.15, 0, 13.5],
+      ['scissors', 'top:20%; left:78%', 0.18, 2.6, 15],
+      ['brush', 'top:58%; left:88%', 0.14, 5.4, 16.5],
+      ['comb', 'top:80%; left:24%', 0.16, 8.1, 14.5],
+      ['razor', 'top:74%; left:66%', 0.15, 10.7, 17],
+      ['dryer', 'top:34%; left:46%', 0.10, 6.3, 19],
+    ],
+  },
+  {
+    id: 'drift',
+    name: '2 — Icon drift',
+    tag: 'SVG, looping',
+    desc: 'The icons rise and turn through the backdrop exactly where the dots used to be — same rhythm, but every mark is a barber tool.',
+    note: 'The smallest change from what ships now: the dots are simply replaced by small line icons, at the same density and low opacity. It keeps the "living" quality and the pointer-following feel, but the answer to "what are those?" becomes obvious.',
+    props: [
+      ['scissors', 'left:8%', 0.13, 0, 22], ['comb', 'left:18%', 0.12, 3, 26], ['pole', 'left:28%', 0.11, 6, 24],
+      ['razor', 'left:38%', 0.12, 9, 21], ['brush', 'left:48%', 0.10, 1.5, 27], ['dryer', 'left:58%', 0.11, 4.5, 23],
+      ['pole', 'left:68%', 0.13, 7.5, 25], ['scissors', 'left:78%', 0.12, 12, 20], ['comb', 'left:88%', 0.11, 14.5, 28],
+      ['brush', 'left:63%', 0.09, 16, 30], ['razor', 'left:33%', 0.09, 17.5, 29], ['brush', 'left:22%', 0.10, 19, 24],
+    ],
+  },
+  {
+    id: 'motif',
+    name: '3 — One motif, held',
+    tag: 'SVG stroke-draw',
+    desc: 'A single composition — the pole with crossed scissors — draws itself once behind the copy and then stays, with a sheen crossing it every few seconds.',
+    note: 'Quietest and most deliberate. The motif becomes part of the layout rather than weather, which is the least distracting option and the one that survives a busy hero. It only ever plays once, so it will not nag anyone leaving the page open.',
+    props: [
+      ['pole', 'top:50%; left:72%', 0.2, 0, 4.6],
+      ['scissors', 'top:50%; left:72%', 0.16, 1.4, 3.4],
+    ],
+  },
+];
+
+const grid = document.getElementById('grid');
+
+for (const o of OPTIONS) {
+  const panel = document.createElement('section');
+  panel.className = 'panel';
+  const size = o.id === 'motif' ? 250 : o.id === 'drift' ? 38 : 96;
+
+  const art = o.id === 'motif'
+    ? `<div class="lineart motif"><div class="sheen"></div>${svgFor('pole', size, 79, 50, 0)}${svgFor('scissors', Math.round(size * 0.78), 79, 50, 14)}</div>`
+    : `<div class="lineart ${o.id}">${o.props.map(([n, pos, , delay, dur], i) => {
+        const tilt = (i * 7) % 18 - 9;
+        if (o.id === 'drift') {
+          // Position comes from the prop list; the vertical spread is applied
+          // in the loop below, which is why left is carried in a data attribute.
+          const left = /left:([\d.]+)%/.exec(pos)?.[1] ?? '50';
+          return svgFor(n, 38, 0, 0, tilt, '', `data-left="${left}"`);
+        }
+        const [t, l] = pos.replace(/top:|left:/g, '').split('; ');
+        return svgFor(n, 72 + (i % 3) * 14, parseFloat(l), parseFloat(t), tilt, '');
+      }).join('')}</div>`;
+
+  panel.innerHTML = `
+    <header>
+      <h2>${o.name}</h2>
+      <p>${o.desc}</p>
+      <span class="tag svg">${o.tag}</span>
+    </header>
+    <div class="stage" style="--inkline:#bfdbfe">
+      <div class="aurora" aria-hidden="true"><span></span><span></span><span></span></div>
+      <div class="grid-floor" aria-hidden="true"></div>
+      <div class="beam" aria-hidden="true"></div>
+      ${art}
+      <div class="copy">
+        <span class="badge">Walk in or book ahead</span>
+        <h3 class="head">Sharp cuts,<br><span class="mark">clean lines</span></h3>
+        <p class="sub">Your barber, your time — booked in seconds, confirmed instantly.</p>
+        <span class="cta">Book an appointment</span>
+      </div>
+    </div>
+    <p class="note">${o.note}</p>`;
+
+  grid.appendChild(panel);
+
+  // ── Measure every stroke and hand it its own draw timings ──────────────
+  const shapes = panel.querySelectorAll('.lineart path, .lineart circle, .lineart line');
+  shapes.forEach((el, i) => {
+    const len = el.getTotalLength ? el.getTotalLength() : 200;
+    el.style.setProperty('--len', len.toFixed(1) + 'px');
+  });
+
+  // drift: per-icon travel time and spread, so they never move as a block
+  panel.querySelectorAll('.drift svg').forEach((svg, i) => {
+    svg.style.setProperty('--dur', (18 + (i % 5) * 2.5).toFixed(1) + 's');
+    svg.style.setProperty('--delay', (-(i * 1.9)).toFixed(1) + 's');
+    svg.style.left = svg.dataset.left + '%';
+    svg.style.top = (6 + ((i * 23) % 80)) + '%';
+  });
+
+  // traced: stagger the props so one is always mid-draw
+  panel.querySelectorAll('.traced svg').forEach((svg, i) => {
+    svg.querySelectorAll('path, circle, line').forEach((p) => {
+      p.style.setProperty('--dur', (12 + (i % 4) * 1.8).toFixed(1) + 's');
+      p.style.setProperty('--delay', (-(i * 2.3)).toFixed(1) + 's');
+    });
+  });
+
+  // motif: the pole draws first, the scissors follow it
+  panel.querySelectorAll('.motif svg').forEach((svg, i) => {
+    svg.querySelectorAll('path, circle, line').forEach((p) => {
+      p.style.setProperty('--dur', i === 0 ? '4.6s' : '3.4s');
+      p.style.setProperty('--delay', i === 0 ? '0s' : '1.6s');
+    });
+  });
+}
+</script>
+</body>
+</html>

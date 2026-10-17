@@ -225,6 +225,7 @@ html.dark {
   --text-body:       #bcc4df;
   --text-muted:      #8b97b8;
   --text-faint:      #7d8aad;
+  --label-ink:       #94a0c2;
 
   /* ── Data-viz accent ramp (brighter on navy) ──────────── */
   --viz-gold:    #d4b85e;
@@ -255,6 +256,39 @@ html.dark {
   /* Skeleton shimmer — navy sunken → raised */
   --skeleton-base:  rgba(17, 23, 40, 0.8);
   --skeleton-shine: rgba(22, 30, 49, 0.9);
+
+  /* ── Page-theme contract — dark values (see :root for the contract) ──
+     The dark layer is where the navy literals lived, so these are the tokens
+     that let a warm-dark page (the landing) state its own surfaces instead
+     of restating all twenty rules that paint them. */
+  --card-line:          rgb(46 56 71 / 0.4);
+  --card-hover-surface: rgba(22, 30, 49, 0.8);
+  --card-hover-glow:    0 0 30px rgba(59, 130, 246, 0.1);
+  --card-hover-line:    rgb(212 184 94 / 0.4);
+
+  --control-bg:         rgba(17, 23, 40, 0.5);
+  --control-ink:        #bcc4df;
+  --control-line:       rgb(46 56 71 / 0.4);
+  --control-line-hover: rgb(212 184 94 / 0.4);
+  --control-ink-hover:  #d4b85e;
+  --control-bg-hover:   rgba(22, 30, 49, 0.7);
+
+  --line:              rgb(46 56 71 / 0.5);
+  --line-soft:         rgb(36 46 71 / 0.4);
+  --ring-page:         #111728;
+  --surface-page-veil: rgb(11 16 28 / 0.8);
+
+  --select-bg:  var(--color-gold-400);
+  --select-ink: var(--color-gray-950);
+
+  --halo-brand:   radial-gradient(circle, rgb(212 184 94 / 0.09), transparent 70%);
+  --halo-neutral: radial-gradient(circle, rgb(59 130 246 / 0.1), transparent 70%);
+  --spot-glow:    rgb(147 197 253 / 0.1);
+  --cursor-glow:  rgb(147 197 253 / 0.09);
+
+  --eyebrow-line: rgb(147 197 253 / 0.22);
+  --eyebrow-bg:   rgb(96 165 250 / 0.08);
+  --eyebrow-ink:  #bfdbfe;
 }
 
 /* ============================================================
@@ -275,6 +309,10 @@ html.dark {
   --text-body:       #4f4c45;
   --text-muted:      #6b6860;
   --text-faint:      #8a877e;
+  /* A field's label. Its own token because the dark half of the pair is
+     painted by hand — the themed grey is too dark on navy (and too grey on a
+     warm black, which is why the warm pages re-declare it). */
+  --label-ink:       var(--color-gray-500);
 
   /* ── Data-viz accent ramp (one colour per data domain) ── */
   --viz-gold:    #a67c33;
@@ -308,6 +346,67 @@ html.dark {
      (previously only a dark rule existed, so the class rendered nothing here) */
   --skeleton-base:  #eeece5;
   --skeleton-shine: #f6f5f0;
+
+  /* ══ PAGE-THEME CONTRACT ═══════════════════════════════════
+     A page's palette is declared here ONCE per theme and then read by the
+     rules that use it — never restated by a page to outrank another page's
+     rule. That is the difference between a theme and a counter-override: a
+     page that declares tokens cannot be repainted by a rule added for some
+     other page, and no rule in this file depends on being declared last.
+     A page opts in by re-declaring the handful of tokens it disagrees with
+     on its own root (see `.landing`, `.cool-theme`).
+
+     The values below are exactly what the rules produced before they were
+     tokenised, so a page that declares nothing renders as it always did. */
+
+  /* Brand — the primary action: fill, its glow, and the ink that sits on it.
+     The defaults follow the gold ramp rather than naming a colour, so a
+     scope that re-points the ramp (the barber console does) re-skins its own
+     buttons for free. */
+  --brand-fill:       linear-gradient(to right in oklab, var(--color-gold-500), var(--color-gold-600));
+  --brand-fill-hover: linear-gradient(to right in oklab, var(--color-gold-600), var(--color-gold-700));
+  --brand-glow:       var(--shadow-gold);
+  --brand-glow-hover: var(--shadow-card-lg);
+  --brand-ink:        #ffffff;
+
+  /* Focus rings — 70% for buttons and links, 60% for the ringed inputs. */
+  --focus-ring:      color-mix(in oklab, var(--color-gold-400) 70%, transparent);
+  --focus-ring-soft: color-mix(in oklab, var(--color-gold-400) 60%, transparent);
+
+  /* Secondary control — the hovering face. Its resting face comes from the
+     layered `.btn-secondary` @apply; only the hover paints were fighting. */
+  --control-line-hover: var(--color-gold-300);
+  --control-ink-hover:  var(--color-gold-700);
+  --control-bg-hover:   var(--color-gold-50);
+
+  /* Interactive lines: a card lifting under the pointer, and the two ink
+     levels a form's hairline uses. */
+  --card-hover-line: var(--color-gold-300);
+
+  /* Text selection. */
+  --select-bg:  var(--color-gold-200);
+  --select-ink: var(--color-gray-950);
+
+  /* Decorative washes — the two section halos, the pointer spotlight, the
+     cursor lamp. Declared as whole gradients: a gradient cannot be
+     interpolated, so holding the stops in one place is also what lets these
+     fade on a theme switch instead of cutting. */
+  --halo-brand:   radial-gradient(circle, rgb(184 146 78 / 0.13), transparent 70%);
+  --halo-neutral: radial-gradient(circle, rgb(37 99 235 / 0.07), transparent 70%);
+  --spot-glow:    rgb(96 165 250 / 0.13);
+  --cursor-glow:  rgb(96 165 250 / 0.07);
+
+  /* The section eyebrow chip. */
+  --eyebrow-line: rgb(37 99 235 / 0.16);
+  --eyebrow-bg:   rgb(37 99 235 / 0.05);
+  --eyebrow-ink:  #1d4ed8;
+  --eyebrow-halo: rgb(37 99 235 / 0.13);
+
+  /* The public page frame's canvas wash (`.cool-portal::before`). Transparent
+     by default — a page that wants a canvas of its own declares one. */
+  --page-canvas: transparent;
+  --page-glow-a: transparent;
+  --page-glow-b: transparent;
 }
 
 html {
@@ -415,35 +514,43 @@ img, svg, video, canvas, audio, iframe, embed, object {
 }
 
 ::selection {
-  background: var(--color-gold-200);
-  color: var(--color-gray-950);
+  background: var(--select-bg);
+  color: var(--select-ink);
 }
 .dark ::selection {
-  background: var(--color-gold-400);
-  color: var(--color-gray-950);
+  background: var(--select-bg);
+  color: var(--select-ink);
 }
 
 /* ── Scrollbar ─────────────────────────────────────────── */
+/* The thumb reads its three colours from tokens. The viewport's scrollbar
+   pseudo-element is resolved against the BODY as well as <html>, and a token a
+   page root declares is invisible to the body — so a page that wants its own
+   bar must not override `html::-webkit-scrollbar-thumb`, it must fill these in
+   on <html> (see the warm pages' `html:has(…)` hook). Unset, every value falls
+   back to the console pair this rule has always painted. `--page-root-bg` is
+   the ring: the colour behind the bar, so the thumb reads as a thin inset
+   pill, and the `background` shorthand stays the only setter of the clip. */
 ::-webkit-scrollbar { width: 10px; height: 10px; }
 ::-webkit-scrollbar-track { background: transparent; }
 ::-webkit-scrollbar-thumb {
-  background: var(--color-gray-300);
+  background: var(--scroll-thumb, var(--color-gray-300));
   border-radius: 999px;
-  border: 3px solid var(--color-gray-50);
+  border: 3px solid var(--page-root-bg, var(--color-gray-50));
   background-clip: content-box;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: var(--color-gray-400);
+  background: var(--scroll-thumb-hover, var(--color-gray-400));
   background-clip: content-box;
-  border: 3px solid var(--color-gray-50);
+  border: 3px solid var(--page-root-bg, var(--color-gray-50));
 }
 .dark ::-webkit-scrollbar-thumb {
-  background: var(--color-gray-700);
-  border: 3px solid var(--color-gray-100);
+  background: var(--scroll-thumb, var(--color-gray-700));
+  border: 3px solid var(--page-root-bg, var(--color-gray-100));
 }
 .dark ::-webkit-scrollbar-thumb:hover {
-  background: var(--color-gray-600);
-  border: 3px solid var(--color-gray-100);
+  background: var(--scroll-thumb-hover, var(--color-gray-600));
+  border: 3px solid var(--page-root-bg, var(--color-gray-100));
 }
 
 /* ============================================================
@@ -510,6 +617,58 @@ img, svg, video, canvas, audio, iframe, embed, object {
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
+}
+
+/* ============================================================
+   BRAND-BEARING COMPONENTS — the colour half of the shared classes.
+
+   `.btn-primary` and friends are declared in `@layer components` with the
+   brand baked in through `@apply`, which is why every page that wanted a
+   different brand had to restate the whole rule at a higher specificity. The
+   colour half now lives here instead, unlayered (so it wins over the layer
+   without `!important`) and reading page tokens. A page re-skins its buttons,
+   its secondary control, its focus rings and its brand mark by declaring a
+   handful of tokens on its own root — no rules, no specificity, no ordering.
+
+   Structure, sizes and transitions stay in the layered rules above.
+   ============================================================ */
+.btn-primary {
+  background-image: var(--brand-fill);
+  box-shadow: var(--brand-glow);
+  color: var(--brand-ink);
+}
+.btn-primary:hover {
+  background-image: var(--brand-fill-hover);
+  box-shadow: var(--brand-glow-hover);
+}
+.btn-secondary:hover {
+  border-color: var(--control-line-hover);
+  color: var(--control-ink-hover);
+  background-color: var(--control-bg-hover);
+}
+.card-hover:hover {
+  border-color: var(--card-hover-line);
+}
+
+/* Focus rings. `--tw-ring-color` is the one property the layered rules set,
+   so re-declaring it here is enough; the ring's width and offset stay in the
+   layer. */
+.btn:focus-visible,
+.btn-primary:focus-visible,
+.btn-secondary:focus-visible,
+.btn-ghost:focus-visible,
+.btn-danger:focus-visible,
+.btn-success:focus-visible {
+  --tw-ring-color: var(--focus-ring);
+}
+.input:focus {
+  --tw-ring-color: var(--focus-ring-soft);
+}
+
+/* The brass tile that holds the scissors glyph: its ink follows the brand,
+   so the mark keeps contrast on whatever the ramp makes of the tile. */
+.brand-mark {
+  color: var(--brand-ink);
 }
 @layer components {
 
@@ -596,24 +755,24 @@ img, svg, video, canvas, audio, iframe, embed, object {
    Layered: page (#0b101c) < cards (#111728) < elevated (#161e31)
    ============================================================ */
 .dark .card {
-  background-color: rgba(17, 23, 40, 0.6);
-  border-color: rgba(46, 56, 71, 0.4);
+  background-color: var(--surface-card);
+  border-color: var(--card-line);
   backdrop-filter: blur(12px);
 }
 .dark .card-hover:hover {
-  border-color: rgba(212, 184, 94, 0.4);
-  background-color: rgba(22, 30, 49, 0.8);
-  box-shadow: 0 0 30px rgba(59, 130, 246, 0.1);
+  border-color: var(--card-hover-line);
+  background-color: var(--card-hover-surface);
+  box-shadow: var(--card-hover-glow);
 }
 .dark .btn-secondary {
-  background-color: rgba(17, 23, 40, 0.5);
-  color: #bcc4df;
-  border-color: rgba(46, 56, 71, 0.4);
+  background-color: var(--control-bg);
+  color: var(--control-ink);
+  border-color: var(--control-line);
 }
 .dark .btn-secondary:hover {
-  border-color: rgba(212, 184, 94, 0.4);
-  color: #d4b85e;
-  background-color: rgba(22, 30, 49, 0.7);
+  border-color: var(--control-line-hover);
+  color: var(--control-ink-hover);
+  background-color: var(--control-bg-hover);
 }
 .dark .btn-ghost {
   color: #94a0c2;
@@ -632,17 +791,22 @@ img, svg, video, canvas, audio, iframe, embed, object {
   color: #6ee7b7;
   border-color: rgba(6, 78, 59, 0.2);
 }
+/* The field chrome reads tokens: the values below are the same navy literals
+   this rule always used, but a warm page can now sink its own well and ink its
+   own label instead of being painted navy (see the form-chrome group in the
+   warm identity). `.dark select.input` / `textarea` keep their navy literal —
+   the selects and textareas all live in the consoles. */
 .dark .input {
-  background-color: rgba(11, 16, 28, 0.7);
+  background-color: var(--surface-sunken);
   border-color: var(--hairline-strong);
-  color: #f5f3ef;
+  color: var(--color-gray-900);
 }
 .dark .input::placeholder {
-  color: #7d8aad;
+  color: var(--text-faint);
 }
 .dark select.input { background-color: rgba(17, 23, 40, 0.5); }
 .dark textarea.input { background-color: rgba(17, 23, 40, 0.5); }
-.dark .label { color: #94a0c2; }
+.dark .label { color: var(--label-ink); }
 .dark .badge-green { background-color: rgba(6, 78, 59, 0.15); color: #6ee7b7; }
 .dark .badge-red { background-color: rgba(127, 29, 29, 0.15); color: #fca5a5; }
 .dark .badge-amber { background-color: rgba(120, 53, 15, 0.15); color: #fbbf24; }
@@ -667,11 +831,11 @@ img, svg, video, canvas, audio, iframe, embed, object {
    hardcoded light-mode classes (bg-white, text-gray-900, etc.)
    Layered depths: page #0b101c < cards #111728 < elevated #161e31
    ============================================================ */
-.dark .bg-white { background-color: rgba(17, 23, 40, 0.6); }
+.dark .bg-white { background-color: var(--surface-card); }
 .dark .bg-white\/85 { background-color: rgba(17, 23, 40, 0.85); }
 .dark .bg-white\/95 { background-color: rgba(17, 23, 40, 0.95); }
 .dark .bg-gray-50 { background-color: #0b101c; }
-.dark .bg-gray-50\/80 { background-color: rgba(11, 16, 28, 0.8); }
+.dark .bg-gray-50\/80 { background-color: var(--surface-page-veil); }
 .dark .bg-gray-50\/95 { background-color: rgba(11, 16, 28, 0.95); }
 /* The half-opacity gray fills mark SUNKEN areas (a panel footer, an inner
    scroll box). Their /80 and /95 siblings were remapped; /60 and /50 were not,
@@ -699,18 +863,22 @@ img, svg, video, canvas, audio, iframe, embed, object {
   background-color: var(--surface-float);
   border-color: var(--hairline-strong);
 }
-.dark .text-gray-900 { color: #f5f3ef; }
-.dark .text-gray-950 { color: #faf8f5; }
+/* The ink steps read the ramp, so a page can state its own ink ramp once
+   (the landing does) instead of restating these five rules. `800`/`700` stay
+   literal — no page re-declares them, and the ramp steps they would read are
+   surface colours in the dark theme, not ink. */
+.dark .text-gray-900 { color: var(--color-gray-900); }
+.dark .text-gray-950 { color: var(--color-gray-950); }
 .dark .text-gray-800 { color: #e8e4de; }
 .dark .text-gray-700 { color: #d0cbc3; }
-.dark .text-gray-600 { color: #94a0c2; }
-.dark .text-gray-500 { color: #6b789e; }
-.dark .text-gray-400 { color: #4a567a; }
+.dark .text-gray-600 { color: var(--color-gray-600); }
+.dark .text-gray-500 { color: var(--color-gray-500); }
+.dark .text-gray-400 { color: var(--color-gray-400); }
 .dark .text-gray-200 { color: #d0cbc3; }
 .dark .text-gray-300 { color: #5a5650; }
-.dark .border-gray-200 { border-color: rgba(46, 56, 71, 0.4); }
-.dark .border-gray-200\/70 { border-color: rgba(46, 56, 71, 0.5); }
-.dark .border-gray-100 { border-color: rgba(36, 46, 71, 0.4); }
+.dark .border-gray-200 { border-color: var(--card-line); }
+.dark .border-gray-200\/70 { border-color: var(--line); }
+.dark .border-gray-100 { border-color: var(--line-soft); }
 .dark .border-gray-50 { border-color: rgba(17, 23, 40, 0.5); }
 .dark .border-gray-300 { border-color: rgba(36, 46, 71, 0.6); }
 .dark .border-gray-400 { border-color: rgba(74, 86, 122, 0.6); }
@@ -769,8 +937,13 @@ img, svg, video, canvas, audio, iframe, embed, object {
 .dark .text-rose-700 { color: #fda4af; }
 .dark .text-yellow-700 { color: #fde047; }
 .dark .text-sky-700 { color: #7dd3fc; }
-.dark .text-blue-600 { color: #60a5fa; }
-.dark .text-blue-700 { color: #93bbfd; }
+/* Blue TEXT is rendered only by the cool pages, so these two navy
+   brighteners are scoped to the cool identity: the `blue-*` family is
+   remapped to the brand's brass on the warm pages, and a literal here would
+   have outranked the utility (0,2,0 against 0,1,0) and painted a blue link
+   on the sign-in and register pages. The warm pages read their own ramp. */
+.dark .cool-theme .text-blue-600 { color: #60a5fa; }
+.dark .cool-theme .text-blue-700 { color: #93bbfd; }
 .dark .text-emerald-400 { color: #6ee7b7; }
 .dark .text-emerald-500 { color: #34d399; }
 .dark .text-emerald-600 { color: #6ee7b7; }
@@ -825,7 +998,7 @@ img, svg, video, canvas, audio, iframe, embed, object {
 .dark .bg-gold-600 { background-color: #ecd87e; }
 
 /* Ring overrides */
-.dark .ring-white { --tw-ring-color: #111728; }
+.dark .ring-white { --tw-ring-color: var(--ring-page); }
 .dark .ring-gold-100 { --tw-ring-color: rgba(212, 184, 94, 0.15); }
 .dark .ring-gold-400\/60 { --tw-ring-color: rgba(212, 184, 94, 0.3); }
 .dark .ring-gold-400\/70 { --tw-ring-color: rgba(212, 184, 94, 0.4); }
@@ -883,183 +1056,174 @@ img, svg, video, canvas, audio, iframe, embed, object {
 }
 
 /* ============================================================
-   HERO STAGE — the landing hero runs the owner console's identity
-   (deep navy + cool blue ramp) in dark theme, and re-renders as a
-   bright sky-stage in light theme — the two themes must actually
-   look different. Every layer declares its light counterpart in
-   the `html.light .hero-stage` block below.
+   HERO STAGE — the landing hero carries the shop's own palette:
+   #FFF5E1 cream, a warm black, and brass as the single accent. Dark
+   theme is a black stage with cream ink; light theme swaps the roles —
+   cream stage, black ink — so the two themes are the same three
+   colours wearing each other's clothes. Every layer declares its light
+   counterpart in the `html.light .hero-stage` block below.
 
-   Same trick as `.owner-portal`: the project remaps `blue-*` to the
-   brand ramp globally, so the stage restores real blues for its
-   subtree. The aurora/sheen/wordmark tokens are re-declared here too,
-   which is what tints every animated layer to the console palette.
+   Same trick as `.owner-portal`: the project remaps `blue-*` globally,
+   so the stage re-points that family to cream → brass instead of
+   restoring console blues, and re-declares the aurora/sheen/wordmark
+   tokens that tint every animated layer.
    ============================================================ */
 .hero-stage {
   color-scheme: dark;
-  color: #f5f3ef;
+  color: var(--stage-ink);
   background:
-    radial-gradient(1100px 520px at 50% -10%, rgb(37 99 235 / 0.16), transparent 60%),
-    linear-gradient(160deg, #111728 0%, #0b101c 55%, #0d1322 100%);
+    radial-gradient(1100px 520px at 50% -10%, rgb(212 184 94 / 0.13), transparent 62%),
+    linear-gradient(160deg, #141210 0%, #0b0a09 55%, #100e0b 100%);
 
-  /* Real blues for this subtree (global `blue-*` is gold). */
-  --color-blue-50:  #eff6ff;
-  --color-blue-100: #dbeafe;
-  --color-blue-200: #bfdbfe;
-  --color-blue-300: #93c5fd;
-  --color-blue-400: #60a5fa;
-  --color-blue-500: #3b82f6;
-  --color-blue-600: #2563eb;
-  --color-blue-700: #1d4ed8;
-  --color-blue-800: #1e40af;
-  --color-blue-900: #1e3a8a;
+  /* The three colours, plus the derived inks and layer tints that read
+     from them — so no layer carries a second copy of the palette. */
+  --stage-ink: #fff5e1;
+  --stage-ink-soft: rgb(255 245 225 / 0.74);
+  --stage-ink-faint: rgb(255 245 225 / 0.5);
+  --stage-brass: #d4b85e;
+  --art-ink: rgb(255 245 225 / 0.5);
+  --grid-line: rgb(255 245 225 / 0.07);
+  --beam-ink: rgb(212 184 94 / 0.16);
 
-  /* The stage is navy in BOTH themes, so its headline wordmark always
-     needs the bright pastel stops — the deep-blue light values would
-     sink into the background. */
-  --light-mark-1: #93c5fd;
-  --light-mark-2: #bfdbfe;
-  --light-mark-3: #93c5fd;
+  /* Cream → brass ramp for the `blue-*` utilities the stage renders,
+     so its badge and accents stay inside the three colours. */
+  --color-blue-50:  #fffaf0;
+  --color-blue-100: #fdf4dd;
+  --color-blue-200: #f0dfb4;
+  --color-blue-300: #e7cf95;
+  --color-blue-400: #d4b85e;
+  --color-blue-500: #c8a45c;
+  --color-blue-600: #b8933f;
+  --color-blue-700: #a67c33;
+  --color-blue-800: #8a6429;
+  --color-blue-900: #6f4f21;
 
-  /* Console-blue aurora, with one whisper of brass to stay on-brand. */
-  --aurora-1: rgb(37 99 235 / 0.34);
-  --aurora-2: rgb(96 165 250 / 0.26);
-  --aurora-3: rgb(212 184 94 / 0.14);
-  --sheen: rgb(255 255 255 / 0.07);
+  /* The stage is BLACK in this theme, so its headline span needs the
+     bright cream/brass stops — the deep light values would sink in. */
+  --light-mark-1: #f3dfae;
+  --light-mark-2: #fff5e1;
+  --light-mark-3: #d8b978;
 
-  /* Wordmark: the console's pastel-blue ramp (as on `.owner-portal`). */
-  --wordmark-1: #6ea6f0;
-  --wordmark-2: #93c5fd;
-  --wordmark-3: #bfdbfe;
+  /* Brass aurora over a black that is warmed rather than blued. */
+  --aurora-1: rgb(212 184 94 / 0.2);
+  --aurora-2: rgb(255 245 225 / 0.08);
+  --aurora-3: rgb(138 106 47 / 0.22);
+  --sheen: rgb(255 245 225 / 0.07);
+
+  /* Wordmark: the same cream → brass ramp as the headline span. */
+  --wordmark-1: #f3dfae;
+  --wordmark-2: #fff5e1;
+  --wordmark-3: #d8b978;
 }
 
-/* Primary actions on the stage use the console gradient. */
-.hero-stage .btn-primary {
-  background-image: var(--grad-primary);
-  box-shadow: var(--shadow-primary);
+/* Primary actions on the stage are brass — the third colour, and the ramp the
+   brand's own button already used before the stage went cool. Scoped to
+   `.landing` rather than `.hero-stage` alone: the stage lives only on the
+   landing, and the extra class (0,3,0) is what keeps these out of the shared
+   `.btn-primary` rule without `!important`. */
+.landing .hero-stage .btn-primary {
+  background-image: linear-gradient(135deg, #e6cf94, #c9a45c);
+  box-shadow: 0 10px 30px -10px rgb(212 184 94 / 0.55);
+  color: #14110d;
 }
-.hero-stage .btn-primary:hover {
-  background-image: linear-gradient(135deg, #60a5fa, #3b82f6);
+.landing .hero-stage .btn-primary:hover {
+  background-image: linear-gradient(135deg, #f0dcab, #d4b85e);
+  box-shadow: 0 12px 34px -10px rgb(212 184 94 / 0.7);
 }
 
-/* Secondary becomes a glass chip that reads on navy. html.dark raises
-   these above the light-theme twin below, so neither theme's rules
-   leak into the other (equal specificity + later source would). */
-html.dark .hero-stage .btn-secondary {
-  background-color: rgb(255 255 255 / 0.06);
-  color: #e2e8f0;
-  border-color: rgb(148 163 184 / 0.25);
-  backdrop-filter: blur(6px);
-}
-html.dark .hero-stage .btn-secondary:hover {
-  background-color: rgb(255 255 255 / 0.12);
-  border-color: rgb(148 163 184 / 0.45);
-  color: #ffffff;
-}
+/* The stage's secondary button is gone with the hero's second action — the
+   brass CTA above is the only button on the stage now. */
 
 /* ============================================================
    HERO STAGE — LIGHT VARIANT
-   Same stage, bright rendering: sky gradient, dark ink, white glass
-   chips, cool floor/beam/particles/gyro. Dark keeps the console navy.
+   The same three colours with the roles swapped: cream ground, black
+   ink, brass accents. Dark keeps the black stage and the cream ink.
    ============================================================ */
 html.light .hero-stage {
   color-scheme: light;
-  color: #0f172a;
+  color: var(--stage-ink);
   background:
-    radial-gradient(1100px 520px at 50% -10%, rgb(59 130 246 / 0.14), transparent 60%),
-    linear-gradient(160deg, #f8fafc 0%, #eef4fb 55%, #e7eefb 100%);
+    radial-gradient(1100px 520px at 50% -10%, rgb(212 184 94 / 0.17), transparent 62%),
+    linear-gradient(160deg, #fff5e1 0%, #f8eedb 55%, #f3e6cf 100%);
 
-  /* The headline wordmark sits on a BRIGHT stage here, so it takes the
-     deep-blue stops; the pastel ones belong to the navy dark stage. */
-  --light-mark-1: #1d4ed8;
-  --light-mark-2: #2563eb;
-  --light-mark-3: #3b82f6;
+  --stage-ink: #14110d;
+  --stage-ink-soft: rgb(20 17 13 / 0.74);
+  --stage-ink-faint: rgb(20 17 13 / 0.52);
+  --stage-brass: #a8802f;
+  --art-ink: rgb(20 17 13 / 0.4);
+  --grid-line: rgb(20 17 13 / 0.08);
+  --beam-ink: rgb(168 128 47 / 0.12);
 
-  --aurora-1: rgb(59 130 246 / 0.14);
-  --aurora-2: rgb(147 197 253 / 0.18);
-  --aurora-3: rgb(148 163 184 / 0.12);
+  /* A cream ground needs the deep brass ramp for the `blue-*` utilities. */
+  --color-blue-50:  #fffaf0;
+  --color-blue-100: #fdf6e4;
+  --color-blue-200: #7a5f28;
+  --color-blue-300: #8a6a2f;
+  --color-blue-400: #a67c33;
+  --color-blue-500: #b8933f;
+  --color-blue-600: #a8802f;
+  --color-blue-700: #8a6429;
+  --color-blue-800: #6f4f21;
+  --color-blue-900: #573e1c;
+
+  /* The headline span sits on a BRIGHT stage here, so it takes the deep
+     brass stops; the bright ones belong to the black stage. */
+  --light-mark-1: #a8802f;
+  --light-mark-2: #c8a45c;
+  --light-mark-3: #8a6a2f;
+
+  --aurora-1: rgb(200 164 92 / 0.18);
+  --aurora-2: rgb(20 17 13 / 0.045);
+  --aurora-3: rgb(212 184 94 / 0.14);
   --sheen: rgb(255 255 255 / 0.55);
+
+  --wordmark-1: #a8802f;
+  --wordmark-2: #c8a45c;
+  --wordmark-3: #8a6a2f;
 }
 
-/* Ink that was tuned for navy: headline, subcopy, badge. */
-html.light .hero-stage h1 { color: #0f172a; }
-html.light .hero-stage .text-slate-300 { color: #475569; }
-html.light .hero-stage .text-blue-200 { color: #1d4ed8; }
-html.light .hero-stage .border-white\/15 { border-color: rgb(15 23 42 / 0.12); }
-html.light .hero-stage .bg-white\/5 { background-color: rgb(37 99 235 / 0.06); }
+/* Stage ink, in BOTH themes: the copy reads the two stage inks, so the
+   headline, subcopy, badge and stat chips cannot drift from the palette.
+   (Unscoped rather than light-only, because the utilities they override —
+   text-white, text-slate-300 — are the ones the markup renders in dark
+   too.) They read the stage's own tokens instead of the theme's, so no scope
+   that later re-points a ramp can drift them. */
+.hero-stage h1 { color: var(--stage-ink); }
+.landing .hero-stage .text-white { color: var(--stage-ink); }
+.landing .hero-stage .text-slate-300 { color: var(--stage-ink-soft); }
+/* The hero's eyebrow pill was the last thing on the landing still reading a
+   blue-* token (`--color-blue-200`, the cool identity's pale blue). With the
+   identity off the page there is no blue ramp left to inherit, so the pill
+   takes the stage's brass like every other stage accent. */
+.landing .hero-stage .text-blue-200 { color: var(--stage-brass); }
 
-/* Stat chips: white glass on the bright stage, cool star accent. */
-html.light .hero-stage .border-white\/10 { border-color: rgb(15 23 42 / 0.08); }
-html.light .hero-stage .bg-white\/\[0\.04\] { background-color: rgb(255 255 255 / 0.75); }
-html.light .hero-stage .text-white { color: #0f172a; }
-html.light .hero-stage .text-slate-400 { color: #64748b; }
-html.light .hero-stage .text-gold-400 { color: #1d4ed8; }
+/* The badge's hairline and glass: warm over the black stage, warm-white over
+   the cream one. (The chips that used to need their own pair — the stat pills
+   and the card's inner rows — are gone.) */
+html.dark .hero-stage .border-white\/15 { border-color: rgb(255 245 225 / 0.18); }
+html.dark .hero-stage .bg-white\/5 { background-color: rgb(255 245 225 / 0.05); }
+html.light .hero-stage .border-white\/15 { border-color: rgb(20 17 13 / 0.14); }
+html.light .hero-stage .bg-white\/5 { background-color: rgb(255 255 255 / 0.5); }
 
-/* Actions: the console-gradient CTA stays; the glass secondary reads
-   cool on bright. */
-html.light .hero-stage .btn-secondary {
-  background-color: rgb(255 255 255 / 0.7);
-  color: #1d4ed8;
-  border-color: rgb(37 99 235 / 0.25);
+/* Floor, beam and scroll cue read the stage tokens, so they
+   re-ink with the theme instead of carrying a second copy of the palette.
+   (These replace the four `html.light .hero-stage …` twins that used to
+   repaint each of them blue one by one.) */
+.hero-stage .beam::before {
+  background: linear-gradient(100deg, transparent 0%, var(--beam-ink) 50%, transparent 100%);
 }
-html.light .hero-stage .btn-secondary:hover {
-  background-color: #ffffff;
-  border-color: rgb(37 99 235 / 0.45);
-  color: #1e40af;
-}
-
-/* Live card: white face with a soft cool shadow instead of the
-   deep console shadow. */
-html.light .hero-stage .card {
-  box-shadow:
-    0 24px 60px -20px rgb(15 23 42 / 0.18),
-    0 0 0 1px rgb(148 163 184 / 0.18);
-}
-
-/* Floor, beam, particles and gyro re-ink for the bright stage. */
-html.light .hero-stage .grid-floor::before {
+.hero-stage .grid-floor::before {
   background-image:
-    linear-gradient(rgb(37 99 235 / 0.09) 1px, transparent 1px),
-    linear-gradient(90deg, rgb(37 99 235 / 0.09) 1px, transparent 1px);
+    linear-gradient(var(--grid-line) 1px, transparent 1px),
+    linear-gradient(90deg, var(--grid-line) 1px, transparent 1px);
 }
-html.light .hero-stage .beam::before {
-  background: linear-gradient(
-    100deg,
-    transparent 0%,
-    rgb(59 130 246 / 0.06) 35%,
-    rgb(255 255 255 / 0.8) 50%,
-    rgb(59 130 246 / 0.06) 65%,
-    transparent 100%
-  );
-}
-html.light .hero-stage .gyro {
-  background: conic-gradient(
-    from 0deg,
-    rgb(59 130 246 / 0) 0deg,
-    rgb(59 130 246 / 0) 280deg,
-    rgb(59 130 246 / 0.45) 350deg,
-    rgb(37 99 235 / 0.7) 360deg
-  );
-}
+.hero-stage .scroll-cue-dot { background: linear-gradient(135deg, #e6cf94, #b8933f); }
+.hero-stage .scroll-cue-track { background: var(--stage-ink-faint); }
+.hero-stage .scroll-cue-label { color: var(--stage-ink-faint); }
 
-/* Marquee strip: a light frosted band instead of navy ink (both the
-   hero strip and the CTA one live inside a .hero-stage). */
-/* CTA panel: the same bright stage as the hero, with cool ink for its
-   white heading and muted subcopy (which were tuned for navy). */
-html.light .hero-stage.text-center { color: #0f172a; }
-html.light .hero-stage.text-center h2 { color: #0f172a; }
-html.light .hero-stage.text-center .text-gray-300 { color: #475569; }
-html.light .hero-stage.text-center .text-gray-400 { color: #64748b; }
-html.light .hero-stage.text-center .border-white\/20 { border-color: rgb(15 23 42 / 0.15); }
-html.light .hero-stage.text-center .hover\:bg-white\/10:hover { background-color: rgb(15 23 42 / 0.05); }
-
-/* The floating card gets a deep console shadow; its own light/dark
-   theming is untouched, so no internal text needed changing. */
-html.dark .hero-stage .card {
-  box-shadow:
-    0 24px 70px -18px rgb(2 6 23 / 0.75),
-    0 0 0 1px rgb(148 163 184 / 0.08);
-  backdrop-filter: blur(8px);
-}
+/* The closing panel used to be a second `.hero-stage` (which is why these
+   rules existed for its white heading and muted subcopy). The landing now has
+   exactly one stage — the hero — and that panel is an ordinary band. */
 
 /* ── Light beam — one diagonal sweep every 12s, idle the rest of
    the cycle (26% of the keyframe travel does the crossing). */
@@ -1142,9 +1306,6 @@ html.dark .hero-stage .card {
   text-transform: uppercase;
   color: rgb(148 163 184 / 0.9);
 }
-
-html.light .hero-stage .scroll-cue-track { background: rgb(15 23 42 / 0.15); }
-html.light .hero-stage .scroll-cue-label { color: rgb(71 85 105 / 0.9); }
 
 /* ── Kinetic headline — each word rises out of its own overflow mask,
    staggered by --word-i. Driven by the same .is-revealed state as the
@@ -1296,30 +1457,82 @@ html.light .hero-stage .scroll-cue-label { color: rgb(71 85 105 / 0.9); }
    own (dark) ink over the bright light stage — hence html.dark.
    In light theme the default themed colours are already correct. */
 html.dark .landing-nav[data-hero='true'] .landing-brand {
-  color: #f5f3ef;
+  color: #fff5e1;
 }
 
-/* The wordmark's brass stops are tuned for cream; over navy they need
-   the brightened dark-theme values to hold contrast. */
+/* The wordmark's brass stops are tuned for the cream stage; over the
+   black one they need the brightened values to hold contrast. */
 html.dark .landing-nav[data-hero='true'] .landing-brand .gradient-text {
-  background-image: linear-gradient(to right, #93c5fd, #bfdbfe, #93c5fd);
+  background-image: linear-gradient(to right, #f3dfae, #fff5e1, #d8b978);
+}
+
+/* …and the mirror image on the cream stage, where the bright stops would
+   wash out: the deep brass ramp instead. */
+html.light .landing-nav[data-hero='true'] .landing-brand .gradient-text {
+  background-image: linear-gradient(to right, #8a6a2f, #b8933f, #a67c33);
 }
 
 html.dark .landing-nav[data-hero='true'] nav a {
-  color: #cbd5e1;
+  color: rgb(255 245 225 / 0.78);
 }
 html.dark .landing-nav[data-hero='true'] nav a:hover {
-  color: #ffffff;
+  color: #fff5e1;
 }
 
 /* Theme + language toggles — plain buttons with light-theme text that
-   would otherwise vanish on navy. */
+   would otherwise vanish on the black stage. */
 html.dark .landing-nav[data-hero='true'] button {
-  color: #cbd5e1;
+  color: rgb(255 245 225 / 0.78);
 }
 html.dark .landing-nav[data-hero='true'] button:hover {
-  background-color: rgb(255 255 255 / 0.12);
-  color: #ffffff;
+  background-color: rgb(255 245 225 / 0.12);
+  color: #fff5e1;
+}
+
+/* The hover underline is painted from the global (blue) button gradient,
+   which reads as a foreign accent over either stage; on the hero it is
+   the same brass as the CTA. */
+.landing-nav[data-hero='true'] .nav-underline::after {
+  background: linear-gradient(135deg, #e6cf94, #b8933f);
+}
+
+/* The two nav actions and the brand mark sit on the stage too, so while the
+   nav is transparent they take its palette rather than the cool one. */
+html.dark .landing-nav[data-hero='true'] .btn-primary,
+html.light .landing-nav[data-hero='true'] .btn-primary {
+  background-image: linear-gradient(135deg, #e6cf94, #c9a45c);
+  box-shadow: 0 8px 22px -8px rgb(212 184 94 / 0.6);
+  color: #14110d;
+}
+html.dark .landing-nav[data-hero='true'] .btn-primary:hover,
+html.light .landing-nav[data-hero='true'] .btn-primary:hover {
+  background-image: linear-gradient(135deg, #f0dcab, #d4b85e);
+}
+html.dark .landing-nav[data-hero='true'] .btn-secondary {
+  background-color: rgb(255 245 225 / 0.06);
+  color: #fff5e1;
+  border-color: rgb(255 245 225 / 0.22);
+}
+html.dark .landing-nav[data-hero='true'] .btn-secondary:hover {
+  background-color: rgb(255 245 225 / 0.13);
+  border-color: rgb(212 184 94 / 0.6);
+  color: #fff5e1;
+}
+html.light .landing-nav[data-hero='true'] .btn-secondary {
+  background-color: rgb(255 255 255 / 0.6);
+  color: #8a6429;
+  border-color: rgb(168 128 47 / 0.3);
+}
+html.light .landing-nav[data-hero='true'] .btn-secondary:hover {
+  background-color: #ffffff;
+  border-color: rgb(168 128 47 / 0.55);
+  color: #6f4f21;
+}
+html.dark .landing-nav[data-hero='true'] .brand-mark,
+html.light .landing-nav[data-hero='true'] .brand-mark {
+  background-image: linear-gradient(135deg, #e6cf94, #a67c33);
+  box-shadow: 0 8px 22px -8px rgb(212 184 94 / 0.55);
+  color: #14110d;
 }
 
 /* ============================================================
@@ -1343,63 +1556,35 @@ html.dark .landing-nav[data-hero='true'] button:hover {
   filter: blur(90px);
 }
 
+/* One rule each, tinted by a token: the wash is part of a page's palette, so
+   the dark flip lives in `--halo-*` rather than in a second rule that a page
+   then has to out-rank. */
 .halo-gold::before {
   top: -180px;
   inset-inline-start: -140px;
-  background: radial-gradient(circle, rgb(184 146 78 / 0.13), transparent 70%);
-}
-.dark .halo-gold::before {
-  background: radial-gradient(circle, rgb(212 184 94 / 0.09), transparent 70%);
+  background: var(--halo-brand);
 }
 
 .halo-blue::before {
   bottom: -220px;
   inset-inline-end: -160px;
-  background: radial-gradient(circle, rgb(37 99 235 / 0.07), transparent 70%);
-}
-.dark .halo-blue::before {
-  background: radial-gradient(circle, rgb(59 130 246 / 0.1), transparent 70%);
+  background: var(--halo-neutral);
 }
 
 /* ============================================================
-   LANDING IDENTITY — cool, crisp, modern. The warm brass read as
-   barbershop-traditional and the owner asked for it gone; the console
-   already proved the cool blue reads as modern, so the public pages
-   adopt it fully. Scope: every public page root carries `.cool-portal`
-   (landing, login, register), so the identity is defined there and
-   `.landing` only adds what is unique to the marketing page.
+   PAGE FRAME — `.cool-portal`
 
-   Light mode becomes a real cool daylight theme: whites stay white,
-   borders are crisp cool hairlines, and the page is no longer warm
-   cream. Dark keeps the navy family with a pastel-blue wordmark.
+   Positioning and the canvas wash, and nothing else: the frame paints no
+   colours of its own. Every public page root wears it (the landing, sign-in,
+   register, both consoles), so what it draws comes from the canvas tokens
+   and the palette comes from whichever identity the page opted into. A frame
+   that painted colours is what forced pages to counter each other.
    ============================================================ */
 .cool-portal {
-  --color-gray-50:  #f5f7fa;
-  --color-gray-100: #eceff3;
-  --color-gray-200: #dde3ea;
-  --color-gray-300: #c3ccd6;
-  --color-gray-400: #94a0b0;
-
-  /* Headline gradient stops — brighter than the wordmark so the span
-     holds contrast on the cool light background. */
-  --light-mark-1: #1d4ed8;
-  --light-mark-2: #2563eb;
-  --light-mark-3: #3b82f6;
-
-  --aurora-1: rgb(37 99 235 / 0.22);
-  --aurora-2: rgb(96 165 250 / 0.18);
-  --aurora-3: rgb(148 163 184 / 0.16);
-  --sheen: rgb(255 255 255 / 0.35);
-
-  /* The page canvas sits outside any portal root, so the body's warm
-     cream and brass page-glow would still show through around the
-     cool surface. This overlay repaints just this subtree's canvas
-     cool in light mode; dark keeps the global navy canvas. */
-  --cool-canvas: #f5f7fa;
-  --cool-glow-a: rgb(37 99 235 / 0.10);
-  --cool-glow-b: rgb(148 163 184 / 0.10);
   position: relative;
   z-index: 0;
+  background-color: var(--color-gray-50);
+  color: var(--color-gray-900);
 }
 
 .cool-portal::before {
@@ -1408,47 +1593,70 @@ html.dark .landing-nav[data-hero='true'] button:hover {
   inset: 0;
   z-index: -1;
   background:
-    radial-gradient(1100px 480px at 50% -8%, var(--cool-glow-a), transparent 62%),
-    radial-gradient(900px 520px at 85% 110%, var(--cool-glow-b), transparent 60%),
-    var(--cool-canvas);
+    radial-gradient(1100px 480px at 50% -8%, var(--page-glow-a), transparent 62%),
+    radial-gradient(900px 520px at 85% 110%, var(--page-glow-b), transparent 60%),
+    var(--page-canvas);
   pointer-events: none;
 }
 
-/* In dark mode the global canvas is already the right navy, and the
-   warm body::before glow is re-tinted deep-blue by :root.dark, so the
-   overlay only needs to stop competing with it. */
-html.dark .cool-portal {
-  --cool-canvas: transparent;
-  --cool-glow-a: transparent;
-  --cool-glow-b: transparent;
-}
+/* ============================================================
+   IDENTITY — COOL (`.cool-theme`)
 
-/* The public pages use blue-* utilities directly, but the global dark
-   theme aliases blue-* to the warm family. Restore the real blue ramp
-   inside every cool portal so dark mode stays cool too (the console
-   portals carry the same restore; values are identical). */
-html.dark .cool-portal {
-  --color-blue-100: #dbeafe;
-  --color-blue-200: #bfdbfe;
-  --color-blue-300: #93c5fd;
-  --color-blue-400: #60a5fa;
-  --color-blue-500: #3b82f6;
-  --color-blue-600: #2563eb;
-  --color-blue-700: #1d4ed8;
-  --color-blue-800: #1e40af;
-  --color-blue-900: #1e3a8a;
+   The blue family: the client portal and the owner console.
+   An identity is a bundle of TOKENS that a page opts into by wearing the
+   class — the same shape as a theme, which is what makes the two composable.
+   The warm pages (the landing, sign-in and register) wear the shared frame
+   WITHOUT this class, so they read the brand's own brass and nothing below
+   can reach them: every rule in this identity is scoped to it, so extending
+   it can only repaint cool pages.
 
-  /* Dark wordmark: pastel blues on the navy canvas. */
-  --wordmark-1: #93c5fd;
-  --wordmark-2: #bfdbfe;
-  --wordmark-3: #6ea6f0;
-}
+   Light mode is a real cool daylight theme: whites stay white and borders are
+   crisp cool hairlines. Dark keeps the navy family with a pastel-blue
+   wordmark.
+   ============================================================ */
+.cool-theme {
+  --color-gray-50:  #f5f7fa;
+  --color-gray-100: #eceff3;
+  --color-gray-200: #dde3ea;
+  --color-gray-300: #c3ccd6;
+  --color-gray-400: #94a0b0;
 
-/* Light-mode twin of the ramp above: the global light theme turns blue-*
-   utilities into the warm family, so every cool portal restores the real
-   ramp for its light-theme utilities as well. Same values as the dark
-   restore — the identity is "cool" in both themes. */
-.cool-portal {
+  --aurora-1: rgb(37 99 235 / 0.22);
+  --aurora-2: rgb(96 165 250 / 0.18);
+  --aurora-3: rgb(148 163 184 / 0.16);
+  --sheen: rgb(255 255 255 / 0.35);
+
+  /* The page canvas sits outside any portal root, so the body's warm cream
+     and brass page-glow would still show through around the cool surface.
+     This overlay repaints just this subtree's canvas cool in light mode; dark
+     keeps the global navy canvas. */
+  --page-canvas: #f5f7fa;
+  --page-glow-a: rgb(37 99 235 / 0.10);
+  --page-glow-b: rgb(148 163 184 / 0.10);
+
+  /* Brand: the primary action, its glow, and the focus rings that go with it. */
+  --brand-fill:       linear-gradient(to right in oklab, #3b82f6, #2563eb);
+  --brand-fill-hover: linear-gradient(to right in oklab, #2563eb, #1d4ed8);
+  --brand-glow:       0 8px 24px rgb(37 99 235 / 0.28);
+  --brand-glow-hover: 0 10px 30px rgb(29 78 216 / 0.35);
+  --focus-ring:       rgb(96 165 250 / 0.7);
+  --focus-ring-soft:  rgb(96 165 250 / 0.6);
+
+  --control-line-hover: #93c5fd;
+  --control-ink-hover:  #1d4ed8;
+  --control-bg-hover:   rgb(219 234 254 / 0.45);
+  --card-hover-line:    #93c5fd;
+
+  --select-bg:  #93c5fd;
+  --select-ink: #0b101c;
+
+  --halo-brand: radial-gradient(circle, rgb(37 99 235 / 0.09), transparent 70%);
+
+  /* The public pages use blue-* utilities directly, but the global dark theme
+     aliases blue-* to the warm family. Restore the real blue ramp inside the
+     identity so dark mode stays cool too (the consoles carry their own ramp on
+     top of this one). The values are the same in both themes — the identity is
+     "cool" either way — so this needs no dark twin. */
   --color-blue-100: #dbeafe;
   --color-blue-200: #bfdbfe;
   --color-blue-300: #93c5fd;
@@ -1465,85 +1673,85 @@ html.dark .cool-portal {
   --wordmark-3: #3b82f6;
 }
 
-.landing {
-  /* Headline gradient stops live at the shared scope; the landing only
-     retunes them slightly cooler for the light headline span. */
-  --light-mark-1: #1d4ed8;
-  --light-mark-2: #2563eb;
-  --light-mark-3: #3b82f6;
-}
+html.dark .cool-theme {
+  /* In dark mode the global canvas is already the right navy, so the overlay
+     only has to stop competing with it. */
+  --page-canvas: transparent;
+  --page-glow-a: transparent;
+  --page-glow-b: transparent;
 
-html.dark .landing {
-  --color-gray-50:  #0b101c;
-  --color-gray-100: #111728;
-  --color-gray-200: #161e31;
-  --color-gray-300: #242e47;
-  --color-gray-400: #4a567a;
+  --select-bg:  #60a5fa;
+  --select-ink: #0b101c;
 
+  --halo-brand: radial-gradient(circle, rgb(59 130 246 / 0.1), transparent 70%);
+
+  /* Dark wordmark: pastel blues on the navy canvas. */
   --wordmark-1: #93c5fd;
   --wordmark-2: #bfdbfe;
   --wordmark-3: #6ea6f0;
-  --light-mark-1: #93c5fd;
-  --light-mark-2: #bfdbfe;
-  --light-mark-3: #6ea6f0;
 
-  --aurora-1: rgb(37 99 235 / 0.34);
-  --aurora-2: rgb(96 165 250 / 0.26);
-  --aurora-3: rgb(148 163 184 / 0.12);
-  --sheen: rgb(255 255 255 / 0.07);
+  /* The ink steps the dark theme paints with `var(--color-gray-*)`. The
+     identity's light ramp above stops at 400 (it only carries surfaces), so
+     without these the navy ink steps would fall through to the light cool
+     greys — the exact values the dark theme used as literals before they were
+     tokenised. */
+  --color-gray-400: #4a567a;
+  --color-gray-500: #6b789e;
+  --color-gray-600: #94a0c2;
+  --color-gray-900: #f5f3ef;
+  --color-gray-950: #faf8f5;
 }
-
 /* ── gold-* re-pointed to the blue ramp inside every public page ──
    The public pages ride the cool family without touching the warm
    system the client portal still uses. Gradient utilities are covered
    by re-pointing the --tw-gradient-* variables. */
-.cool-portal .text-gold-300 { color: #bfdbfe; }
-.cool-portal .text-gold-400 { color: #93c5fd; }
-.cool-portal .text-gold-500 { color: #3b82f6; }
-.cool-portal .text-gold-600 { color: #2563eb; }
-.cool-portal .text-gold-700 { color: #1d4ed8; }
-.cool-portal .text-gold-800 { color: #1e40af; }
-.cool-portal a.text-gold-600:hover,
-.cool-portal a.text-gold-700:hover { color: #1e40af; }
-.cool-portal a.text-gold-700:hover,
-.cool-portal a.text-gold-800:hover { color: #1e3a8a; }
-.cool-portal .hover\:text-gold-600:hover { color: #2563eb; }
-.cool-portal .hover\:text-gold-700:hover { color: #1d4ed8; }
-.cool-portal .hover\:text-gold-800:hover { color: #1e40af; }
-.cool-portal .border-gold-200 { border-color: #bfdbfe; }
-.cool-portal .border-t-gold-600 { border-top-color: #2563eb; }
-.cool-portal .accent-gold-600 { accent-color: #2563eb; }
-.cool-portal .ring-gold-400 { --tw-ring-color: #60a5fa; }
+.cool-theme .text-gold-300 { color: #bfdbfe; }
+.cool-theme .text-gold-400 { color: #93c5fd; }
+.cool-theme .text-gold-500 { color: #3b82f6; }
+.cool-theme .text-gold-600 { color: #2563eb; }
+.cool-theme .text-gold-700 { color: #1d4ed8; }
+.cool-theme .text-gold-800 { color: #1e40af; }
+.cool-theme a.text-gold-600:hover,
+.cool-theme a.text-gold-700:hover { color: #1e40af; }
+.cool-theme a.text-gold-700:hover,
+.cool-theme a.text-gold-800:hover { color: #1e3a8a; }
+.cool-theme .hover\:text-gold-600:hover { color: #2563eb; }
+.cool-theme .hover\:text-gold-700:hover { color: #1d4ed8; }
+.cool-theme .hover\:text-gold-800:hover { color: #1e40af; }
+.cool-theme .border-gold-200 { border-color: #bfdbfe; }
+.cool-theme .border-t-gold-600 { border-top-color: #2563eb; }
+.cool-theme .accent-gold-600 { accent-color: #2563eb; }
+.cool-theme .ring-gold-400 { --tw-ring-color: #60a5fa; }
 
-.cool-portal .from-gold-100 { --tw-gradient-from: #dbeafe; }
-.cool-portal .from-gold-200 { --tw-gradient-from: #bfdbfe; }
-.cool-portal .from-gold-300 { --tw-gradient-from: #93c5fd; }
-.cool-portal .from-gold-400 { --tw-gradient-from: #60a5fa; }
-.cool-portal .from-gold-500 { --tw-gradient-from: #3b82f6; }
-.cool-portal .from-gold-600 { --tw-gradient-from: #2563eb; }
-.cool-portal .from-gold-700 { --tw-gradient-from: #1d4ed8; }
-.cool-portal .to-gold-200   { --tw-gradient-to: #bfdbfe; }
-.cool-portal .to-gold-400   { --tw-gradient-to: #60a5fa; }
-.cool-portal .to-gold-500   { --tw-gradient-to: #3b82f6; }
-.cool-portal .to-gold-600   { --tw-gradient-to: #2563eb; }
-.cool-portal .to-gold-700   { --tw-gradient-to: #1d4ed8; }
-.cool-portal .hover\:from-gold-500:hover { --tw-gradient-from: #60a5fa; }
-.cool-portal .hover\:from-gold-600:hover { --tw-gradient-from: #3b82f6; }
-.cool-portal .hover\:to-gold-700:hover   { --tw-gradient-to: #1d4ed8; }
-.cool-portal .hover\:to-gold-800:hover   { --tw-gradient-to: #1e40af; }
+.cool-theme .from-gold-100 { --tw-gradient-from: #dbeafe; }
+.cool-theme .from-gold-200 { --tw-gradient-from: #bfdbfe; }
+.cool-theme .from-gold-300 { --tw-gradient-from: #93c5fd; }
+.cool-theme .from-gold-400 { --tw-gradient-from: #60a5fa; }
+.cool-theme .from-gold-500 { --tw-gradient-from: #3b82f6; }
+.cool-theme .from-gold-600 { --tw-gradient-from: #2563eb; }
+.cool-theme .from-gold-700 { --tw-gradient-from: #1d4ed8; }
+.cool-theme .to-gold-200   { --tw-gradient-to: #bfdbfe; }
+.cool-theme .to-gold-400   { --tw-gradient-to: #60a5fa; }
+.cool-theme .to-gold-500   { --tw-gradient-to: #3b82f6; }
+.cool-theme .to-gold-600   { --tw-gradient-to: #2563eb; }
+.cool-theme .to-gold-700   { --tw-gradient-to: #1d4ed8; }
+.cool-theme .hover\:from-gold-500:hover { --tw-gradient-from: #60a5fa; }
+.cool-theme .hover\:from-gold-600:hover { --tw-gradient-from: #3b82f6; }
+.cool-theme .hover\:to-gold-700:hover   { --tw-gradient-to: #1d4ed8; }
+.cool-theme .hover\:to-gold-800:hover   { --tw-gradient-to: #1e40af; }
 
 /* Warm shadows go cool so glows under buttons and brand marks read as
    blue light instead of brass. */
-.cool-portal .shadow-\[var\(--shadow-gold\)\] { box-shadow: 0 8px 24px rgb(37 99 235 / 0.28) !important; }
-.cool-portal .shadow-lg.shadow-\[var\(--shadow-gold\)\] { box-shadow: 0 12px 32px rgb(37 99 235 / 0.3) !important; }
+.cool-theme .shadow-\[var\(--shadow-gold\)\] { box-shadow: 0 8px 24px rgb(37 99 235 / 0.28) !important; }
+.cool-theme .shadow-lg.shadow-\[var\(--shadow-gold\)\] { box-shadow: 0 12px 32px rgb(37 99 235 / 0.3) !important; }
 
 /* Odds and ends that carry the warm family: tinted chips, focus rings,
    and text selection. */
-.cool-portal .bg-gold-500\/20 { background-color: rgb(59 130 246 / 0.2); }
-.cool-portal .bg-gold-500\/10 { background-color: rgb(59 130 246 / 0.1); }
-.cool-portal .focus-visible\:ring-gold-400\/70:focus-visible { --tw-ring-color: rgb(96 165 250 / 0.7); }
-.cool-portal ::selection { background: #93c5fd; color: #0b101c; }
-html.dark .cool-portal ::selection { background: #60a5fa; color: #0b101c; }
+.cool-theme .bg-gold-500\/20 { background-color: rgb(59 130 246 / 0.2); }
+.cool-theme .bg-gold-500\/10 { background-color: rgb(59 130 246 / 0.1); }
+.cool-theme .focus-visible\:ring-gold-400\/70:focus-visible { --tw-ring-color: rgb(96 165 250 / 0.7); }
+.cool-theme ::selection { background: #93c5fd; color: #0b101c; }
+html.dark .cool-theme ::selection { background: #60a5fa; color: #0b101c; }
 
 /* ── Warm *utility* classes still rendered by the client portal ──
    The variable re-points above cover the gold ramp, but utilities in this
@@ -1553,130 +1761,91 @@ html.dark .cool-portal ::selection { background: #60a5fa; color: #0b101c; }
    every warm utility the client pages render is re-pointed to the blue
    identity. Deliberately excluded: .text-amber-400 — star ratings stay
    warm as the one intentional warm accent. */
-.cool-portal .bg-gold-50 { background-color: #eff6ff; }
-.cool-portal .hover\:bg-gold-50:hover { background-color: #dbeafe; }
-.cool-portal .bg-gold-100 { background-color: #dbeafe; }
-.cool-portal .bg-gold-600 { background-color: #2563eb; }
-.cool-portal .bg-gold-700 { background-color: #1d4ed8; }
-.cool-portal .hover\:bg-gold-700:hover { background-color: #1d4ed8; }
-.cool-portal .bg-gold-500\/15 { background-color: rgb(59 130 246 / 0.15); }
-.cool-portal .from-gold-50 { --tw-gradient-from: #eff6ff; }
-.cool-portal .from-gold-50\/40 { --tw-gradient-from: rgb(239 246 255 / 0.4); }
-.cool-portal .to-gold-100\/60 { --tw-gradient-to: rgb(219 234 254 / 0.6); }
-.cool-portal .text-gold-50 { color: #eff6ff; }
-.cool-portal .text-gold-100 { color: #dbeafe; }
-.cool-portal .text-gold-100\/80 { color: rgb(219 234 254 / 0.8); }
-.cool-portal .hover\:text-gold-700:hover { color: #1d4ed8; }
-.cool-portal .border-gold-100 { border-color: #dbeafe; }
-.cool-portal .border-gold-300 { border-color: #93c5fd; }
-.cool-portal .hover\:border-gold-300:hover { border-color: #60a5fa; }
-.cool-portal .hover\:border-gold-400:hover { border-color: #60a5fa; }
-.cool-portal .ring-gold-100 { --tw-ring-color: #dbeafe; }
-.cool-portal .focus\:ring-gold-500:focus { --tw-ring-color: #3b82f6; }
+.cool-theme .bg-gold-50 { background-color: #eff6ff; }
+.cool-theme .hover\:bg-gold-50:hover { background-color: #dbeafe; }
+.cool-theme .bg-gold-100 { background-color: #dbeafe; }
+.cool-theme .bg-gold-600 { background-color: #2563eb; }
+.cool-theme .bg-gold-700 { background-color: #1d4ed8; }
+.cool-theme .hover\:bg-gold-700:hover { background-color: #1d4ed8; }
+.cool-theme .bg-gold-500\/15 { background-color: rgb(59 130 246 / 0.15); }
+.cool-theme .from-gold-50 { --tw-gradient-from: #eff6ff; }
+.cool-theme .from-gold-50\/40 { --tw-gradient-from: rgb(239 246 255 / 0.4); }
+.cool-theme .to-gold-100\/60 { --tw-gradient-to: rgb(219 234 254 / 0.6); }
+.cool-theme .text-gold-50 { color: #eff6ff; }
+.cool-theme .text-gold-100 { color: #dbeafe; }
+.cool-theme .text-gold-100\/80 { color: rgb(219 234 254 / 0.8); }
+.cool-theme .hover\:text-gold-700:hover { color: #1d4ed8; }
+.cool-theme .border-gold-100 { border-color: #dbeafe; }
+.cool-theme .border-gold-300 { border-color: #93c5fd; }
+.cool-theme .hover\:border-gold-300:hover { border-color: #60a5fa; }
+.cool-theme .hover\:border-gold-400:hover { border-color: #60a5fa; }
+.cool-theme .ring-gold-100 { --tw-ring-color: #dbeafe; }
+.cool-theme .focus\:ring-gold-500:focus { --tw-ring-color: #3b82f6; }
 /* Amber chips/buttons → blue (no status meaning on the client pages). */
-.cool-portal .bg-amber-50 { background-color: #eff6ff; }
-.cool-portal .bg-amber-50\/70 { background-color: rgb(239 246 255 / 0.7); }
-.cool-portal .bg-amber-100 { background-color: #dbeafe; }
-.cool-portal .bg-amber-600 { background-color: #2563eb; }
-.cool-portal .hover\:bg-amber-700:hover { background-color: #1d4ed8; }
-.cool-portal .border-amber-100 { border-color: #dbeafe; }
-.cool-portal .border-amber-200 { border-color: #bfdbfe; }
-.cool-portal .border-amber-300 { border-color: #93c5fd; }
-.cool-portal .hover\:border-amber-300:hover { border-color: #60a5fa; }
-.cool-portal .ring-amber-200 { --tw-ring-color: #bfdbfe; }
-.cool-portal .text-amber-500 { color: #3b82f6; }
-.cool-portal .text-amber-600 { color: #2563eb; }
-.cool-portal .text-amber-700 { color: #1d4ed8; }
-.cool-portal .text-amber-700\/80 { color: rgb(29 78 216 / 0.8); }
-.cool-portal .text-amber-800 { color: #1e40af; }
-.cool-portal .to-amber-50\/30 { --tw-gradient-to: rgb(239 246 255 / 0.3); }
-.cool-portal .via-amber-500 { --tw-gradient-via: #3b82f6; }
+.cool-theme .bg-amber-50 { background-color: #eff6ff; }
+.cool-theme .bg-amber-50\/70 { background-color: rgb(239 246 255 / 0.7); }
+.cool-theme .bg-amber-100 { background-color: #dbeafe; }
+.cool-theme .bg-amber-600 { background-color: #2563eb; }
+.cool-theme .hover\:bg-amber-700:hover { background-color: #1d4ed8; }
+.cool-theme .border-amber-100 { border-color: #dbeafe; }
+.cool-theme .border-amber-200 { border-color: #bfdbfe; }
+.cool-theme .border-amber-300 { border-color: #93c5fd; }
+.cool-theme .hover\:border-amber-300:hover { border-color: #60a5fa; }
+.cool-theme .ring-amber-200 { --tw-ring-color: #bfdbfe; }
+.cool-theme .text-amber-500 { color: #3b82f6; }
+.cool-theme .text-amber-600 { color: #2563eb; }
+.cool-theme .text-amber-700 { color: #1d4ed8; }
+.cool-theme .text-amber-700\/80 { color: rgb(29 78 216 / 0.8); }
+.cool-theme .text-amber-800 { color: #1e40af; }
+.cool-theme .to-amber-50\/30 { --tw-gradient-to: rgb(239 246 255 / 0.3); }
+.cool-theme .via-amber-500 { --tw-gradient-via: #3b82f6; }
 
 /* Dark companions: tint-on-navy for the wash/border family, and the blue
    ramp brightened one stop for text on the dark canvas. */
-.dark .cool-portal .bg-gold-50 { background-color: rgb(59 130 246 / 0.08); }
-.dark .cool-portal .hover\:bg-gold-50:hover { background-color: rgb(59 130 246 / 0.14); }
-.dark .cool-portal .bg-gold-100 { background-color: rgb(59 130 246 / 0.14); }
-.dark .cool-portal .bg-gold-600 { background-color: #2563eb; }
-.dark .cool-portal .bg-gold-700 { background-color: #1d4ed8; }
-.dark .cool-portal .hover\:bg-gold-700:hover { background-color: #1e40af; }
-.dark .cool-portal .bg-gold-500\/15 { background-color: rgb(59 130 246 / 0.15); }
-.dark .cool-portal .from-gold-50 { --tw-gradient-from: rgb(59 130 246 / 0.08); }
-.dark .cool-portal .from-gold-50\/40 { --tw-gradient-from: rgb(59 130 246 / 0.1); }
-.dark .cool-portal .to-gold-100\/60 { --tw-gradient-to: rgb(59 130 246 / 0.12); }
-.dark .cool-portal .text-gold-50 { color: #dbeafe; }
-.dark .cool-portal .text-gold-100 { color: #bfdbfe; }
-.dark .cool-portal .text-gold-100\/80 { color: rgb(191 219 254 / 0.8); }
-.dark .cool-portal .hover\:text-gold-700:hover { color: #60a5fa; }
-.dark .cool-portal .border-gold-100 { border-color: rgb(59 130 246 / 0.2); }
-.dark .cool-portal .border-gold-300 { border-color: rgb(59 130 246 / 0.35); }
-.dark .cool-portal .hover\:border-gold-300:hover { border-color: rgb(59 130 246 / 0.55); }
-.dark .cool-portal .hover\:border-gold-400:hover { border-color: rgb(59 130 246 / 0.55); }
-.dark .cool-portal .ring-gold-100 { --tw-ring-color: rgb(59 130 246 / 0.2); }
-.dark .cool-portal .focus\:ring-gold-500:focus { --tw-ring-color: #60a5fa; }
-.dark .cool-portal .bg-amber-50 { background-color: rgb(59 130 246 / 0.08); }
-.dark .cool-portal .bg-amber-50\/70 { background-color: rgb(59 130 246 / 0.1); }
-.dark .cool-portal .bg-amber-100 { background-color: rgb(59 130 246 / 0.16); }
-.dark .cool-portal .bg-amber-600 { background-color: #2563eb; }
-.dark .cool-portal .hover\:bg-amber-700:hover { background-color: #1e40af; }
-.dark .cool-portal .border-amber-100 { border-color: rgb(59 130 246 / 0.2); }
-.dark .cool-portal .border-amber-200 { border-color: rgb(59 130 246 / 0.3); }
-.dark .cool-portal .border-amber-300 { border-color: rgb(59 130 246 / 0.4); }
-.dark .cool-portal .hover\:border-amber-300:hover { border-color: rgb(59 130 246 / 0.55); }
-.dark .cool-portal .ring-amber-200 { --tw-ring-color: rgb(59 130 246 / 0.3); }
-.dark .cool-portal .text-amber-500 { color: #93c5fd; }
-.dark .cool-portal .text-amber-600 { color: #93c5fd; }
-.dark .cool-portal .text-amber-700 { color: #bfdbfe; }
-.dark .cool-portal .text-amber-700\/80 { color: rgb(191 219 254 / 0.8); }
-.dark .cool-portal .text-amber-800 { color: #dbeafe; }
-.dark .cool-portal .to-amber-50\/30 { --tw-gradient-to: rgb(59 130 246 / 0.08); }
-.dark .cool-portal .via-amber-500 { --tw-gradient-via: #1d4ed8; }
+.dark .cool-theme .bg-gold-50 { background-color: rgb(59 130 246 / 0.08); }
+.dark .cool-theme .hover\:bg-gold-50:hover { background-color: rgb(59 130 246 / 0.14); }
+.dark .cool-theme .bg-gold-100 { background-color: rgb(59 130 246 / 0.14); }
+.dark .cool-theme .bg-gold-600 { background-color: #2563eb; }
+.dark .cool-theme .bg-gold-700 { background-color: #1d4ed8; }
+.dark .cool-theme .hover\:bg-gold-700:hover { background-color: #1e40af; }
+.dark .cool-theme .bg-gold-500\/15 { background-color: rgb(59 130 246 / 0.15); }
+.dark .cool-theme .from-gold-50 { --tw-gradient-from: rgb(59 130 246 / 0.08); }
+.dark .cool-theme .from-gold-50\/40 { --tw-gradient-from: rgb(59 130 246 / 0.1); }
+.dark .cool-theme .to-gold-100\/60 { --tw-gradient-to: rgb(59 130 246 / 0.12); }
+.dark .cool-theme .text-gold-50 { color: #dbeafe; }
+.dark .cool-theme .text-gold-100 { color: #bfdbfe; }
+.dark .cool-theme .text-gold-100\/80 { color: rgb(191 219 254 / 0.8); }
+.dark .cool-theme .hover\:text-gold-700:hover { color: #60a5fa; }
+.dark .cool-theme .border-gold-100 { border-color: rgb(59 130 246 / 0.2); }
+.dark .cool-theme .border-gold-300 { border-color: rgb(59 130 246 / 0.35); }
+.dark .cool-theme .hover\:border-gold-300:hover { border-color: rgb(59 130 246 / 0.55); }
+.dark .cool-theme .hover\:border-gold-400:hover { border-color: rgb(59 130 246 / 0.55); }
+.dark .cool-theme .ring-gold-100 { --tw-ring-color: rgb(59 130 246 / 0.2); }
+.dark .cool-theme .focus\:ring-gold-500:focus { --tw-ring-color: #60a5fa; }
+.dark .cool-theme .bg-amber-50 { background-color: rgb(59 130 246 / 0.08); }
+.dark .cool-theme .bg-amber-50\/70 { background-color: rgb(59 130 246 / 0.1); }
+.dark .cool-theme .bg-amber-100 { background-color: rgb(59 130 246 / 0.16); }
+.dark .cool-theme .bg-amber-600 { background-color: #2563eb; }
+.dark .cool-theme .hover\:bg-amber-700:hover { background-color: #1e40af; }
+.dark .cool-theme .border-amber-100 { border-color: rgb(59 130 246 / 0.2); }
+.dark .cool-theme .border-amber-200 { border-color: rgb(59 130 246 / 0.3); }
+.dark .cool-theme .border-amber-300 { border-color: rgb(59 130 246 / 0.4); }
+.dark .cool-theme .hover\:border-amber-300:hover { border-color: rgb(59 130 246 / 0.55); }
+.dark .cool-theme .ring-amber-200 { --tw-ring-color: rgb(59 130 246 / 0.3); }
+.dark .cool-theme .text-amber-500 { color: #93c5fd; }
+.dark .cool-theme .text-amber-600 { color: #93c5fd; }
+.dark .cool-theme .text-amber-700 { color: #bfdbfe; }
+.dark .cool-theme .text-amber-700\/80 { color: rgb(191 219 254 / 0.8); }
+.dark .cool-theme .text-amber-800 { color: #dbeafe; }
+.dark .cool-theme .to-amber-50\/30 { --tw-gradient-to: rgb(59 130 246 / 0.08); }
+.dark .cool-theme .via-amber-500 { --tw-gradient-via: #1d4ed8; }
 
-/* ── Component classes bake literal colours via @apply ──
-   .btn-primary etc. compile `from-gold-500` into the rule itself, so the
-   variable re-point above cannot reach them. These overrides repaint the
-   compiled gradients/rings cool. Unlayered rules win over @layer
-   components, so no !important is needed. */
-.cool-portal .btn-primary {
-  background-image: linear-gradient(to right in oklab, #3b82f6, #2563eb);
-  box-shadow: 0 8px 24px rgb(37 99 235 / 0.28);
-}
-.cool-portal .btn-primary:hover {
-  background-image: linear-gradient(to right in oklab, #2563eb, #1d4ed8);
-  box-shadow: 0 10px 30px rgb(29 78 216 / 0.35);
-}
-.cool-portal .btn-primary:focus-visible,
-.cool-portal .btn-secondary:focus-visible,
-.cool-portal .btn-ghost:focus-visible,
-.cool-portal .btn:focus-visible {
-  --tw-ring-color: rgb(96 165 250 / 0.7);
-}
-.cool-portal .btn-secondary:hover {
-  border-color: #93c5fd;
-  color: #1d4ed8;
-  background-color: rgb(219 234 254 / 0.45);
-}
-.cool-portal .card-hover:hover { border-color: #93c5fd; }
-.cool-portal .input:focus { --tw-ring-color: rgb(96 165 250 / 0.6); }
-.cool-portal .badge-blue { background-color: #dbeafe; color: #1d4ed8; }
-
-/* The big gradient span in the headline uses these stops. */
-.landing .gradient-text {
-  background-image: linear-gradient(to right, var(--light-mark-1), var(--light-mark-2), var(--light-mark-3));
-}
-
-/* Section halos re-tint to the cool family. */
-.cool-portal .halo-gold::before {
-  background: radial-gradient(circle, rgb(37 99 235 / 0.09), transparent 70%);
-}
-html.dark .cool-portal .halo-gold::before {
-  background: radial-gradient(circle, rgb(59 130 246 / 0.1), transparent 70%);
-}
-
-/* Icon-tile hover glow goes cool too. */
-.cool-portal .card-hover:hover .icon-tile {
-  box-shadow: 0 10px 24px rgb(37 99 235 / 0.28);
-}
+/* Buttons, the secondary control's hover, the card's hover line, the input
+   ring, the section halo and the selection are all tokens above — buttons and
+   cards are painted by the shared unlayered rules, halos and selection by
+   their own single rules, so the identity only had to name the colours. The
+   one paint left is the cool badge chip, which exists nowhere but here. */
+.cool-theme .badge-blue { background-color: #dbeafe; color: #1d4ed8; }
 
 /* ============================================================
    3D LAYER — the hero becomes a real 3D scene: a floor plane, gyro
@@ -1717,101 +1886,16 @@ html.dark .cool-portal .halo-gold::before {
   to { transform: translate3d(0, 64px, 0) rotateX(62deg); }
 }
 
-/* Gyro rings — a conic hairline ring wobbling on two axes behind the
-   card, so the motion reads as 3D rather than flat radar. */
-.gyro {
-  position: absolute;
-  inset: -3.5rem;
-  pointer-events: none;
-  background: conic-gradient(
-    from 0deg,
-    rgb(96 165 250 / 0) 0deg,
-    rgb(96 165 250 / 0) 280deg,
-    rgb(96 165 250 / 0.5) 350deg,
-    rgb(191 219 254 / 0.85) 360deg
-  );
-  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 1.5px), #000 calc(100% - 1.5px));
-          mask: radial-gradient(farthest-side, transparent calc(100% - 1.5px), #000 calc(100% - 1.5px));
-  animation: gyro-wobble 18s linear infinite;
-  will-change: transform;
-}
-
-@keyframes gyro-wobble {
-  0%   { transform: rotateX(18deg) rotateZ(0deg); }
-  100% { transform: rotateX(18deg) rotateZ(360deg) rotateY(10deg); }
-}
-
-/* The live card in true 3D: pointer-driven tilt (JS writes --tilt-x/y),
-   preserve-3d so inner layers float at different depths, a glare that
-   follows the pointer, and an autonomous sway when there is no pointer
-   (touch) or motion is reduced. */
-.tilt-card {
-  transform-style: preserve-3d;
-  transform: rotateX(var(--tilt-x, 0deg)) rotateY(var(--tilt-y, 0deg)) translateZ(0);
-  transition: transform 0.5s cubic-bezier(0.22, 1, 0.36, 1);
-  animation: card-sway 10s ease-in-out infinite alternate;
-  will-change: transform;
-}
-
-@keyframes card-sway {
-  from { transform: rotateX(0deg) rotateY(-3deg); }
-  to   { transform: rotateX(2deg) rotateY(3deg); }
-}
-
-/* JS-driven mode: the sway must not fight the pointer. */
-.tilt-card[data-tilt='on'] {
-  animation: none;
-  transition: transform 0.18s ease-out;
-}
-
-.tilt-card .tilt-deep  { transform: translateZ(-40px); }
-.tilt-card .tilt-float { transform: translateZ(30px); }
-
-.tilt-card .tilt-glare {
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  pointer-events: none;
-  background: radial-gradient(
-    240px circle at var(--glare-x, 30%) var(--glare-y, 20%),
-    rgb(255 255 255 / 0.18),
-    transparent 65%
-  );
-}
-
-/* 3D scroll unfold — sections rotate up from a laid-back plane. The
-   initial state is gated behind .reveal-ready, so with JS off (or a
-   frozen animation clock) the page is simply visible. */
-.reveal-ready [data-reveal-3d] {
-  opacity: 0;
-  transform: perspective(1100px) rotateX(14deg) translateY(36px);
-  transform-origin: top center;
-}
-
-.reveal-ready [data-reveal-3d].is-revealed {
-  opacity: 1;
-  transform: none;
-  transition:
-    opacity 0.8s cubic-bezier(0.22, 1, 0.36, 1) var(--reveal-delay, 0ms),
-    transform 0.8s cubic-bezier(0.22, 1, 0.36, 1) var(--reveal-delay, 0ms);
-}
-
+/* The hero's floating card used to live here: gyro rings spinning behind it,
+   a pointer-driven 3D tilt, a glare that followed the cursor and a 3D scroll
+   unfold for every section. The card is gone (its one live fact moved to the
+   Contact section's phone card) and the sections no longer flip up as they
+   arrive, so all of it went with them. */
 @media (prefers-reduced-motion: reduce) {
   .grid-floor::before,
-  .gyro,
-  .tilt-card,
   .scroll-cue-dot,
   .scroll-cue-track {
     animation: none;
-  }
-  .tilt-card {
-    transform: none;
-  }
-  .reveal-ready [data-reveal-3d],
-  .reveal-ready [data-reveal-3d].is-revealed {
-    opacity: 1;
-    transform: none;
-    transition: none;
   }
 }
 
@@ -1898,6 +1982,71 @@ html.light .flow-field::after {
   );
 }
 
+/* ── Line art — the hero's living backdrop, drawn rather than simulated.
+   Six monoline barber tools, laid out in the component, whose strokes
+   each measure themselves and then draw on, hold, unwind and start again
+   on their own clock. There is no canvas and no per-frame JavaScript:
+   this is `stroke-dashoffset`. It sits at the depth the flow field held,
+   and the component's IntersectionObserver sets `data-paused` so nothing
+   keeps animating while the hero is off screen or the tab is hidden. */
+.lineart {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  transform: translateZ(-90px);
+}
+
+.lineart svg {
+  position: absolute;
+  overflow: visible;
+  animation: art-float 17s ease-in-out infinite alternate;
+}
+
+.lineart path {
+  fill: none;
+  stroke: var(--art-ink, rgb(255 245 225 / 0.5));
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+  stroke-dasharray: var(--len, 400px);
+  stroke-dashoffset: var(--len, 400px);
+  animation: art-trace var(--dur, 13s) cubic-bezier(0.55, 0, 0.45, 1) var(--delay, 0s) infinite;
+}
+
+.lineart[data-paused='true'] svg,
+.lineart[data-paused='true'] path {
+  animation-play-state: paused;
+}
+
+@keyframes art-trace {
+  0%   { stroke-dashoffset: var(--len, 400px); opacity: 0; }
+  6%   { opacity: 1; }
+  34%  { stroke-dashoffset: 0; opacity: 1; }
+  68%  { stroke-dashoffset: 0; opacity: 1; }
+  92%  { stroke-dashoffset: calc(var(--len, 400px) * -1); opacity: 0; }
+  100% { stroke-dashoffset: calc(var(--len, 400px) * -1); opacity: 0; }
+}
+
+@keyframes art-float {
+  from { transform: translate3d(0, -7px, 0) rotate(var(--tilt, 0deg)); }
+  to   { transform: translate3d(0, 9px, 0) rotate(calc(var(--tilt, 0deg) + 1.5deg)); }
+}
+
+/* The app already refuses to animate for reduced-motion users; the line
+   art is shown as a finished drawing instead. */
+@media (prefers-reduced-motion: reduce) {
+  .lineart svg,
+  .lineart path {
+    animation: none !important;
+  }
+  .lineart path {
+    stroke-dashoffset: 0 !important;
+    opacity: 1 !important;
+  }
+}
+
 /* ── Border beam — a conic highlight chasing the live card's edge.
    Two stacked hairlines: the crisp ring, and the same ring blurred
    into a halo. The rotating highlight reads as a scanner line on an
@@ -1968,11 +2117,50 @@ html.light .flow-field::after {
   animation: beam-spin 7s linear infinite;
 }
 
+/* On the warm pages the same ring chases brass instead of console blue. The
+   hero card of the landing (inside `.hero-stage`) takes both passes; the auth
+   form cards carry `.spot-card` as well, and its pointer spotlight owns
+   `::before` — an equal-specificity pair the spotlight wins on source order, so
+   the brass ring must stay on the blurred `::after` there (or it would take the
+   one pass that actually lights up under the cursor). A cool page that ever
+   wants the ring still gets the console blue above. */
+.hero-stage .border-beam::before {
+  background: conic-gradient(
+    from var(--beam-angle),
+    transparent 0deg,
+    rgb(212 184 94 / 0.55) 50deg,
+    #f3dfae 78deg,
+    rgb(212 184 94 / 0.55) 106deg,
+    transparent 156deg,
+    transparent 360deg
+  );
+}
+.hero-stage .border-beam::after,
+.brand-theme .border-beam::after {
+  background: conic-gradient(
+    from var(--beam-angle),
+    transparent 0deg,
+    rgb(168 128 47 / 0.3) 50deg,
+    rgb(255 245 225 / 0.8) 78deg,
+    rgb(168 128 47 / 0.3) 106deg,
+    transparent 156deg,
+    transparent 360deg
+  );
+}
+
 @supports not (background: paint(x)) {
   .border-beam::before,
   .border-beam::after {
     animation: none;
     background: linear-gradient(140deg, rgb(147 197 253 / 0.4), rgb(37 99 235 / 0.15) 55%, rgb(147 197 253 / 0.4));
+  }
+
+  /* The warm pages keep their own static edge in the same brass — same scopes
+     as the animated pair above, for the same reason. */
+  .hero-stage .border-beam::before,
+  .hero-stage .border-beam::after,
+  .brand-theme .border-beam::after {
+    background: linear-gradient(140deg, rgb(255 245 225 / 0.4), rgb(212 184 94 / 0.18) 55%, rgb(255 245 225 / 0.4));
   }
 }
 
@@ -1984,42 +2172,10 @@ html.light .flow-field::after {
   }
 }
 
-/* ── Body cards: pointer tilt + cursor spotlight. The tilt is the
-   same pointer-following motion the hero card gets (JS writes
-   --tilt-x / --tilt-y and eases them back to 0 on leave, so no CSS
-   transition on `transform` is needed — which also leaves the reveal
-   system's transition untouched). On top of it, ::before paints a
-   soft light that tracks the cursor across the card (--spot-x/y/o),
-   so every section answers the pointer without rotating at all.
-   The spotlight rides ::before because .sheen already owns ::after. */
-.tilt3d {
-  --tilt-x: 0deg;
-  --tilt-y: 0deg;
-  --spot-x: 50%;
-  --spot-y: 50%;
-  --spot-o: 0;
-  position: relative;
-}
-
-.tilt3d:hover,
-.tilt3d[data-tilt='on'] {
-  transform: perspective(1000px) rotateX(var(--tilt-x)) rotateY(var(--tilt-y));
-}
-
-.tilt3d::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  pointer-events: none;
-  background: radial-gradient(340px circle at var(--spot-x) var(--spot-y), rgb(96 165 250 / 0.13), transparent 65%);
-  opacity: var(--spot-o);
-  transition: opacity 0.4s ease-out;
-}
-
-html.dark .tilt3d::before {
-  background: radial-gradient(340px circle at var(--spot-x) var(--spot-y), rgb(147 197 253 / 0.1), transparent 65%);
-}
+/* Body cards: flat by design. The landing's cards used to carry a pointer
+   tilt plus a cursor spotlight on top of their hover lift — three answers to
+   one pointer, which read as busy beside the hero. `.spot-card` (the auth
+   form cards) still has its spotlight; the landing sections do not. */
 
 /* ============================================================
    SECTION EYEBROW — the small label above each section title.
@@ -2033,9 +2189,9 @@ html.dark .tilt3d::before {
   gap: 0.55rem;
   padding: 0.4rem 0.9rem;
   border-radius: 999px;
-  border: 1px solid rgb(37 99 235 / 0.16);
-  background: rgb(37 99 235 / 0.05);
-  color: #1d4ed8;
+  border: 1px solid var(--eyebrow-line);
+  background: var(--eyebrow-bg);
+  color: var(--eyebrow-ink);
   font-size: 0.68rem;
   font-weight: 700;
   letter-spacing: 0.15em;
@@ -2048,23 +2204,12 @@ html.dark .tilt3d::before {
   height: 0.32rem;
   border-radius: 999px;
   background: currentColor;
-  box-shadow: 0 0 0 3px rgb(37 99 235 / 0.13);
-}
-
-html.dark .eyebrow {
-  border-color: rgb(147 197 253 / 0.22);
-  background: rgb(96 165 250 / 0.08);
-  color: #bfdbfe;
+  box-shadow: 0 0 0 3px var(--eyebrow-halo);
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .scene-3d,
-  .tilt3d:hover,
-  .tilt3d[data-tilt='on'] {
+  .scene-3d {
     transform: none;
-  }
-  .tilt3d::before {
-    display: none;
   }
 }
 
@@ -2173,7 +2318,7 @@ html.dark .barber-portal .msg-empty {
    1. THE ACCENT RAMP. `gold-*` (and the `blue-*` family, which globally
       resolves to gold) is re-pointed at emerald. That covers every utility
       class; the component classes that bake literal colours through @apply
-      are repainted by hand further down, exactly as `.cool-portal` does.
+      are repainted by hand further down, exactly as `.cool-theme` does.
 
    2. DARK MODE IS NO LONGER NAVY. The dashboard and settings pages ship
       their own green palettes (#080e0b canvas, #10b981 accent), so the navy
@@ -2468,7 +2613,8 @@ html.dark .barber-portal ::selection { background: #10b981; color: #04120c; }
    gold class overrides are re-stated for this subtree because a class
    override outranks a plain custom-property change.
 
-   The client-facing portal keeps its warm brand identity.
+   The client-facing portal runs the cool identity (`.cool-theme`) like these
+   two, so the whole authenticated product is one brand.
    ============================================================ */
 .owner-portal {
   --color-gold-50:  #eff6ff;
@@ -2605,25 +2751,63 @@ html.dark .barber-portal ::selection { background: #10b981; color: #04120c; }
 
 /* ============================================================
    PORTAL CHROME — the shell shared by the landing page and the
-   auth pages.
+   auth pages. `.cool-portal` (the frame) and every identity
+   class are declared together at the top of the identity section.
 
-   `.cool-portal` is only the page surface for those shells (the owner
-   console additionally carries `.owner-portal` above, which is what
-   repoints the ramp — the landing and auth pages keep the warm brand).
+   `.panel-deep` is the brand's black stage in BOTH themes: it is a brand
+   surface, not a themed one, so it wears the shop's three colours — warm
+   black, cream ink, brass — exactly like the hero stage's dark half.
+   Following the theme's own tokens here would flip it to cream in light
+   mode, which is precisely the bug that made the auth pages read as washed
+   out.
 
-   `.panel-deep` is deliberately navy in BOTH themes: it is a brand
-   surface, not a themed one. Using tokens here would flip it to cream in
-   light mode, which is exactly the bug that made the auth pages read as
-   washed out. It uses the same navy literals as the dark console instead.
+   It carries the stage's dark token bundle itself rather than wearing
+   `.hero-stage`: the stage's light twin would repaint it cream. Everything
+   the panel renders then resolves warm on its own — its `blue-*` utilities
+   included, which is why the brand mark, the headline's second line and the
+   feature chips need no rules of their own.
    ============================================================ */
-.cool-portal {
-  background-color: var(--color-gray-50);
-  color: var(--color-gray-900);
+.panel-deep {
+  background:
+    radial-gradient(1100px 520px at 50% -10%, rgb(212 184 94 / 0.13), transparent 62%),
+    linear-gradient(155deg, #141210 0%, #0b0a09 55%, #100e0b 100%);
+  color: #fff5e1;
+
+  /* The ink steps the panel's copy reads — subcopy, feature rows, footer.
+     Warm cream at three strengths rather than the themed greys, which are
+     tuned for a page ground and would grey out on the black stage. */
+  --color-gray-300: rgb(255 245 225 / 0.74);
+  --color-gray-400: rgb(255 245 225 / 0.6);
+  --color-gray-500: rgb(255 245 225 / 0.5);
+
+  /* Cream → brass ramp for the `blue-*` utilities the panel renders. The
+     deep light-theme brass would sink into the black stage, so this is the
+     stage's bright ramp — the same one `.hero-stage` declares. */
+  --color-blue-50:  #fffaf0;
+  --color-blue-100: #fdf4dd;
+  --color-blue-200: #f0dfb4;
+  --color-blue-300: #e7cf95;
+  --color-blue-400: #d4b85e;
+  --color-blue-500: #c8a45c;
+  --color-blue-600: #b8933f;
+  --color-blue-700: #a67c33;
+  --color-blue-800: #8a6429;
+  --color-blue-900: #6f4f21;
+
+  /* Brass aurora over a black that is warmed rather than blued, and the
+     hairline its floor grid is drawn with. */
+  --aurora-1: rgb(212 184 94 / 0.2);
+  --aurora-2: rgb(255 245 225 / 0.08);
+  --aurora-3: rgb(138 106 47 / 0.22);
+  --grid-line: rgb(255 245 225 / 0.07);
 }
 
-.panel-deep {
-  background: linear-gradient(155deg, #111728, #0b101c);
-  color: #f5f3ef;
+/* The panel's floor reads the stage hairline instead of the console blue the
+   generic rule paints — the same single rule `.hero-stage` uses. */
+.panel-deep .grid-floor::before {
+  background-image:
+    linear-gradient(var(--grid-line) 1px, transparent 1px),
+    linear-gradient(90deg, var(--grid-line) 1px, transparent 1px);
 }
 
 /* Auth brand panel: a living console scene. The backdrops go deep
@@ -2640,14 +2824,15 @@ html.dark .barber-portal ::selection { background: #10b981; color: #04120c; }
 }
 
 /* Veil variant for permanently-dark surfaces: clears the centre so the
-   panel's headline and features stay legible over the moving field. */
+   panel's headline and features stay legible over the moving field. Warm
+   black, because the surface under it is the brand's stage and not navy. */
 .flow-field--onDark::after {
   background: linear-gradient(
     to bottom,
-    rgb(11 16 28 / 0.55),
-    rgb(11 16 28 / 0.15) 30%,
-    rgb(11 16 28 / 0.2) 70%,
-    rgb(11 16 28 / 0.6) 100%
+    rgb(11 10 9 / 0.55),
+    rgb(11 10 9 / 0.15) 30%,
+    rgb(11 10 9 / 0.2) 70%,
+    rgb(11 10 9 / 0.6) 100%
   );
 }
 
@@ -2667,13 +2852,12 @@ html.dark .barber-portal ::selection { background: #10b981; color: #04120c; }
   inset: 0;
   border-radius: inherit;
   pointer-events: none;
-  background: radial-gradient(300px circle at var(--spot-x) var(--spot-y), rgb(96 165 250 / 0.08), transparent 65%);
+  /* The identity's spotlight token: the card then lights up brass on the warm
+     pages and console-blue on the cool ones, and the dark flip comes from the
+     token instead of from a second rule here. */
+  background: radial-gradient(300px circle at var(--spot-x) var(--spot-y), var(--spot-glow), transparent 65%);
   opacity: var(--spot-o);
   transition: opacity 0.4s ease-out;
-}
-
-html.dark .spot-card::before {
-  background: radial-gradient(300px circle at var(--spot-x) var(--spot-y), rgb(147 197 253 / 0.07), transparent 65%);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -2701,18 +2885,10 @@ html.dark .spot-card::before {
   transition: opacity 0.6s ease-out;
   background: radial-gradient(
     620px circle at var(--glow-x, 50vw) var(--glow-y, 40vh),
-    rgb(96 165 250 / 0.07),
+    var(--cursor-glow),
     transparent 60%
   );
   mix-blend-mode: screen;
-}
-
-html.dark .cursor-glow {
-  background: radial-gradient(
-    620px circle at var(--glow-x, 50vw) var(--glow-y, 40vh),
-    rgb(147 197 253 / 0.09),
-    transparent 60%
-  );
 }
 
 /* ── Scroll progress hairline — pinned to the nav's bottom edge, in
@@ -3062,4 +3238,257 @@ html.dark {
   textarea {
     font-size: 16px !important;
   }
+}
+
+/* ============================================================
+   IDENTITY — WARM (`.landing`, `.brand-theme`)
+
+   The shop's own palette: the three colours of the hero — #FFF5E1 cream,
+   warm black, and brass. Light theme is a cream ground with black ink; dark
+   theme is the black stage with cream ink.
+
+   Two names, one identity. `.landing` is the landing page, whose hero rules
+   are scoped to it; `.brand-theme` is for the pages that carry the brand
+   itself rather than a portal's accent — sign-in and register. Both read
+   this block, so neither can be left behind by a change to it.
+
+   This is a token block and nothing else. A warm page wears the shared page
+   frame (`cool-portal`) but NOT the cool identity, so it inherits the brand's
+   brass ramp from `:root`, and no rule anywhere needs to undo anything — that
+   is the point of the split. A rule written for the cool pages, or for the
+   navy dark theme, can no longer repaint these pages; the earlier version of
+   this block had to restate ~40 such rules and won only by being last in the
+   file.
+
+   Only two things cannot live on a page's own root because they are not
+   inside its subtree — the canvas behind the page and the viewport scrollbar,
+   both owned by <html>. They are declared on the `html:has(…)` hook below,
+   which is what keeps them off the cool pages.
+   ============================================================ */
+.landing,
+.brand-theme {
+  /* Surfaces: the page canvas is the requested cream, not cool white. */
+  --color-gray-50:  #fff5e1;
+  --color-gray-100: #faf1de;
+  --color-gray-200: #efe2c9;
+  --color-gray-300: #ddcfb4;
+  --color-gray-400: #a89b83;
+
+  /* The headline span and the wordmark share one brass ramp. `--wordmark-*`
+     is what `.gradient-text` reads, so the landing's headline no longer needs
+     a rule of its own to re-stop the gradient. */
+  --wordmark-1: #a8802f;
+  --wordmark-2: #c8a45c;
+  --wordmark-3: #8a6a2f;
+
+  /* Section halos, the cards' sheen, and the CTA / scroll-hairline
+     gradient. */
+  --aurora-1: rgb(200 164 92 / 0.18);
+  --aurora-2: rgb(20 17 13 / 0.05);
+  --aurora-3: rgb(212 184 94 / 0.14);
+  --sheen: rgb(255 255 255 / 0.55);
+  --grad-primary: linear-gradient(135deg, #e6cf94, #b8933f);
+
+  /* The page frame's canvas overlay, painted warm. */
+  --page-canvas: #fff5e1;
+  --page-glow-a: rgb(212 184 94 / 0.14);
+  --page-glow-b: rgb(168 128 47 / 0.1);
+
+  /* ── Surfaces ──
+     The console's card is pure white, which on a cream ground reads as a cold
+     slab — and on the landing the band behind it was white too, so a section
+     had no edges at all. The card is warm paper with a brass edge instead:
+     one decision per theme, read by `.landing .card` / `.brand-theme .card`
+     exactly as the dark half is read by `.dark .card`. */
+  --surface-card: #fffdf9;
+  --card-line:    rgb(168 128 47 / 0.16);
+
+  /* The band a section sits on, one step below its card. Light steps down from
+     the cream canvas to this sand; dark keeps the veil its bands always wore.
+     Either way the card lifts clear of it, so the two are never one flat value. */
+  --band-fill: #faf1de;
+  --band-line: rgb(168 128 47 / 0.16);
+
+  /* ── Brand ──
+     A lighter brass than the ramp's own 500/600 so the button reads as
+     polished metal on cream, with dark ink on the fill — the same ink as the
+     hero's mark and the brand tiles. */
+  --brand-fill:       linear-gradient(135deg, #e6cf94, #b8933f);
+  --brand-fill-hover: linear-gradient(135deg, #f0dcab, #d4b85e);
+  --brand-glow:       0 8px 24px -10px rgb(184 146 78 / 0.55);
+  --brand-glow-hover: 0 12px 32px -10px rgb(184 146 78 / 0.6);
+  --brand-ink:        #14110d;
+
+  /* ── The secondary control ── */
+  --control-line-hover: rgb(203 170 99 / 0.55);
+  --control-ink-hover:  var(--color-gold-700);
+  --control-bg-hover:   rgb(221 193 138 / 0.28);
+
+  /* ── Washes ──
+     The second halo keeps a tint of its own so the page still has two
+     different washes; it goes warm ink rather than blue. */
+  --halo-brand:   radial-gradient(circle, rgb(184 146 78 / 0.13), transparent 70%);
+  --halo-neutral: radial-gradient(circle, rgb(28 26 22 / 0.055), transparent 70%);
+  --spot-glow:    rgb(203 170 99 / 0.16);
+  --cursor-glow:  rgb(212 184 94 / 0.1);
+
+  /* ── The section eyebrow chip ── */
+  --eyebrow-line: rgb(168 128 47 / 0.22);
+  --eyebrow-bg:   rgb(212 184 94 / 0.1);
+  --eyebrow-ink:  var(--color-gold-700);
+  --eyebrow-halo: rgb(212 184 94 / 0.16);
+
+  /* ── Selection ── */
+  --select-bg:  #ddc18a;
+  --select-ink: #14110d;
+}
+
+html.dark .landing,
+html.dark .brand-theme {
+  /* The root sits on the canvas, so its own pair is delegated to the ramp
+     rather than to a literal: `bg-gray-50` and `text-gray-900` are already on
+     the element, and `dark:text-gray-100` reads a *surface* token for a text
+     colour, so the root's ink is stated by the ink ramp below. */
+  background-color: var(--color-gray-50);
+  color: var(--color-gray-900);
+
+  --color-gray-50:  #0b0a09;
+  --color-gray-100: #141210;
+  --color-gray-200: #1b1815;
+  --color-gray-300: #2a251f;
+  --color-gray-400: rgb(255 245 225 / 0.5);
+  --color-gray-500: rgb(255 245 225 / 0.6);
+  --color-gray-600: rgb(255 245 225 / 0.72);
+  --color-gray-900: #fff5e1;
+  --color-gray-950: #fff5e1;
+
+  --wordmark-1: #f3dfae;
+  --wordmark-2: #fff5e1;
+  --wordmark-3: #d8b978;
+
+  --aurora-1: rgb(212 184 94 / 0.2);
+  --aurora-2: rgb(255 245 225 / 0.08);
+  --aurora-3: rgb(138 106 47 / 0.22);
+  --sheen: rgb(255 245 225 / 0.07);
+
+  /* The landing paints its own black canvas; the body behind it stays navy,
+     which is why this is opaque rather than `transparent`. */
+  --page-canvas: #0b0a09;
+  --page-glow-a: rgb(212 184 94 / 0.1);
+  --page-glow-b: rgb(138 106 47 / 0.07);
+
+  /* ── Surfaces ── the navy layer's tokens, restated warm. The card shadow is
+     black rather than the navy rgba(5, 11, 30), which greyed the warm canvas
+     instead of deepening it. (The light pair is already warm — see :root.)
+
+     The card sits one step above the band it is on, the same shape the light
+     theme has: the band keeps the veil these pages always wore (on a black
+     canvas there is no room to step down), and the card lifts clear of it so
+     band and card are never the same value. The hover face stays a step above
+     the resting one, which it no longer was once the resting face lifted. */
+  --surface-card:       rgb(32 29 25 / 0.75);
+  --band-fill:          rgb(20 18 16 / 0.6);
+  --band-line:          rgb(212 184 94 / 0.16);
+  --surface-page-veil:  rgb(11 10 9 / 0.8);
+  --card-line:          rgb(255 245 225 / 0.08);
+  --line:               rgb(255 245 225 / 0.12);
+  --line-soft:          rgb(255 245 225 / 0.08);
+  --ring-page:          rgb(20 18 16);
+  --card-hover-line:    rgb(212 184 94 / 0.45);
+  --card-hover-surface: rgb(38 34 29 / 0.9);
+  --card-hover-glow:    0 0 30px rgb(212 184 94 / 0.12);
+  --shadow-card:        0 4px 20px rgb(0 0 0 / 0.5);
+  --shadow-card-lg:     0 10px 30px rgb(0 0 0 / 0.7);
+
+  /* ── Form chrome ── the well a field sits in, its hairline, and the two inks
+     over it. The navy theme paints these through `.dark .input` / `.dark
+     .label`; the tokens are what let the sign-in and register fields sink a
+     cream-on-black well instead of a navy one. */
+  --surface-sunken:  rgb(11 10 9 / 0.72);
+  --hairline-strong: rgb(255 245 225 / 0.18);
+  --label-ink:       rgb(255 245 225 / 0.6);
+  --text-faint:      rgb(255 245 225 / 0.45);
+
+  /* ── Accent ink ── the navy ramp's blue-300 is a *tint* (#5a4a2e, meant to
+     sit under text on navy). The only pages that render it as text are these
+     two — the register account tabs and both auth links' hover — and on the
+     black stage a tint is not an ink, so it takes the hero stage's brass. */
+  --color-blue-300:  #e7cf95;
+
+  /* ── The secondary control on the black stage ── */
+  --control-bg:         rgb(255 245 225 / 0.06);
+  --control-ink:        #f0e6d2;
+  --control-line:       rgb(255 245 225 / 0.18);
+  --control-line-hover: rgb(212 184 94 / 0.5);
+  --control-ink-hover:  #f3dfae;
+  --control-bg-hover:   rgb(212 184 94 / 0.12);
+
+  /* ── Washes ── */
+  --halo-brand:   radial-gradient(circle, rgb(212 184 94 / 0.09), transparent 70%);
+  --halo-neutral: radial-gradient(circle, rgb(255 245 225 / 0.045), transparent 70%);
+  --spot-glow:    rgb(212 184 94 / 0.12);
+  --cursor-glow:  rgb(212 184 94 / 0.09);
+
+  /* ── The eyebrow chip ── */
+  --eyebrow-line: rgb(212 184 94 / 0.25);
+  --eyebrow-bg:   rgb(212 184 94 / 0.1);
+  --eyebrow-ink:  #efd9a8;
+
+  /* ── Selection ── */
+  --select-bg:  rgb(212 184 94 / 0.4);
+  --select-ink: #fff5e1;
+}
+
+/* ── The landing's bands ──
+   The alternating full-width bands are `bg-white` in the markup, which in light
+   mode made a section one cold white slab — with the cards on it invisible,
+   since they were white too — and in dark made it exactly the card's own value,
+   because `.dark .bg-white` paints `--surface-card`. Both halves read the band
+   tokens instead, so the band is one step below the cards on it and the ladder
+   has the same shape in either theme: canvas → band → card.
+
+   Spelled with the theme class rather than one bare `.band`: the shared dark
+   rule is (0,2,0) and this should not come down to a source-order tie. */
+html.light .landing .band,
+html.dark .landing .band {
+  background-color: var(--band-fill);
+  border-color: var(--band-line);
+}
+
+/* A warm page's card face. Light and dark then come from the same two tokens
+   instead of `bg-white` in one theme and `--surface-card` in the other, which
+   is what left the light card pure white on a cream page. Every card on these
+   pages is covered now: the hero's floating card, which this rule could not
+   reach and which therefore needed a more specific pair of its own, is gone. */
+.landing .card,
+.brand-theme .card {
+  background-color: var(--surface-card);
+  border-color: var(--card-line);
+}
+
+/* The two values that <html> owns. A warm page is at least a viewport tall,
+   so its own cream / warm black already covers the page — but not the canvas
+   BEHIND it, which is the body's (the cool off-white, or the navy
+   `--surface-page` the theme writes inline, and on a phone the band that
+   appears when the page is pulled past its top). `:has()` is what keeps this
+   to the warm pages: the consoles keep the canvas their own identity gives
+   them.
+   The scrollbar is the other <html>-owned part, and it is claimed the same way
+   the canvas is — `--page-root-bg` doubles as the thumb's ring. These are the
+   tokens the shared thumb rules read rather than an override on
+   `html::-webkit-scrollbar-thumb`: the viewport's bar is resolved against the
+   body too, and the body cannot see a token declared on a page root, so an
+   `html::` override left these pages scrolling a pale-blue thumb on a navy
+   ring. Tokens declared here inherit to both resolutions. */
+html:has(:is(.landing, .brand-theme)) {
+  --page-root-bg:       #fff5e1;
+  --scroll-thumb:       #ddcfb4;
+  --scroll-thumb-hover: #cbb995;
+  background-color: var(--page-root-bg);
+}
+html.dark:has(:is(.landing, .brand-theme)) {
+  --page-root-bg:       #0b0a09;
+  --scroll-thumb:       #2a251f;
+  --scroll-thumb-hover: #3a3327;
+  background-color: var(--page-root-bg);
 }

@@ -28,10 +28,10 @@ export default function ClientLayout({ children }: { children: React.ReactNode }
         role="client"
         roleLabel="Client"
         navItems={navItems}
-        // The whole app now runs the cool blue accent (see .cool-portal in
-        // globals.css) — the warm brand gold was retired app-wide by design
-        // decision. `.cool-portal` is the shared page surface used by the
-        // landing, auth and console pages too.
+        // The whole app now runs the cool blue accent — the warm brand gold was
+        // retired app-wide by design decision. `.cool-portal` is the shared
+        // page frame; `.cool-theme` is the accent identity that paints it (see
+        // the identity section of globals.css).
         accent={{
           badge: 'bg-blue-100 text-blue-800',
           active: 'bg-gradient-to-r from-blue-100 to-blue-50 text-blue-800 shadow-sm',
@@ -41,7 +41,7 @@ export default function ClientLayout({ children }: { children: React.ReactNode }
           mobileActiveBg: 'bg-blue-50',
           mobileIndicator: 'from-blue-500 to-blue-600',
         }}
-        className="cool-portal"
+        className="cool-portal cool-theme"
       >
         {children}
       </PortalShell>
