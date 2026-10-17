@@ -82,7 +82,10 @@ function applyTheme(resolved: 'light' | 'dark', animate = false) {
   if (body) {
     if (resolved === 'dark') {
       body.style.backgroundColor = 'var(--surface-page, #0b101c)';
-      body.style.color = '#f5f3ef';
+      // A token, not a literal: the barber portal wears its own ink on <body>
+      // (the shell puts its class there), and an inline literal would outrank
+      // the cream it declares for the night stage.
+      body.style.color = 'var(--color-gray-900, #f5f3ef)';
       body.style.backgroundImage = 'none';
     } else {
       body.style.backgroundColor = '';

@@ -84,48 +84,48 @@ const STATUS_ACTION: Record<string, string> = {
 
 // ── Barber theme palette (shared with settings/calendar) ──
 const dark = {
-  bg: '#080e0b',
-  card: 'linear-gradient(165deg, rgba(24,38,30,0.95) 0%, rgba(14,22,17,0.98) 50%, rgba(10,18,14,1) 100%)',
-  cardBorder: 'rgba(16,185,129,0.1)',
-  cardHoverBorder: 'rgba(16,185,129,0.25)',
-  surface: '#0f1a14',
-  surfaceAlt: '#0b1510',
-  text: '#e8f5ee',
-  textSecondary: '#8aab9c',
-  textMuted: '#4a6b5a',
-  accent: '#10b981',
-  accentLight: '#34d399',
-  accentDark: '#059669',
-  accentSubtle: 'rgba(16,185,129,0.06)',
-  accentBorder: 'rgba(16,185,129,0.12)',
+  bg: '#0a0908',
+  card: 'linear-gradient(165deg, rgba(33,26,23,0.95) 0%, rgba(21,16,15,0.98) 50%, rgba(12,10,9,1) 100%)',
+  cardBorder: 'rgba(200,50,92,0.12)',
+  cardHoverBorder: 'rgba(200,50,92,0.32)',
+  surface: '#15100f',
+  surfaceAlt: '#120e0c',
+  text: '#fff5e1',
+  textSecondary: '#d8cabb',
+  textMuted: '#8a7a6a',
+  accent: '#c8325c',
+  accentLight: '#e2708a',
+  accentDark: '#a8123a',
+  accentSubtle: 'rgba(200,50,92,0.08)',
+  accentBorder: 'rgba(200,50,92,0.18)',
   red: '#ef4444',
   shadow: '0 1px 1px rgba(0,0,0,0.2), 0 4px 12px rgba(0,0,0,0.15), 0 16px 48px rgba(0,0,0,0.25), inset 0 1px 0 rgba(255,255,255,0.04)',
-  ringBg: 'rgba(16,185,129,0.07)',
-  trackColor: '#1a2820',
-  chartGrid: '#1e2e25',
-  chartText: '#5a7a68',
+  ringBg: 'rgba(200,50,92,0.09)',
+  trackColor: '#241a1c',
+  chartGrid: '#2a201f',
+  chartText: '#8a7a6a',
 };
 const light = {
-  bg: '#f4f7f5',
-  card: '#ffffff',
-  cardBorder: 'rgba(5,150,105,0.1)',
-  cardHoverBorder: 'rgba(5,150,105,0.25)',
-  surface: '#f0f5f2',
-  surfaceAlt: '#e8f0eb',
-  text: '#1a2e23',
-  textSecondary: '#4a6b5a',
-  textMuted: '#7a9988',
-  accent: '#059669',
-  accentLight: '#10b981',
-  accentDark: '#047857',
-  accentSubtle: 'rgba(5,150,105,0.06)',
-  accentBorder: 'rgba(5,150,105,0.15)',
+  bg: '#fff5e1',
+  card: '#fffdf9',
+  cardBorder: 'rgba(168,18,58,0.14)',
+  cardHoverBorder: 'rgba(168,18,58,0.28)',
+  surface: '#faf1de',
+  surfaceAlt: '#f4e9d6',
+  text: '#1c1a16',
+  textSecondary: '#6b5a56',
+  textMuted: '#a89b83',
+  accent: '#a8123a',
+  accentLight: '#c8325c',
+  accentDark: '#8f0f34',
+  accentSubtle: 'rgba(168,18,58,0.06)',
+  accentBorder: 'rgba(168,18,58,0.16)',
   red: '#dc2626',
   shadow: '0 1px 3px rgba(0,0,0,0.04), 0 4px 16px rgba(0,0,0,0.06)',
-  ringBg: 'rgba(5,150,105,0.08)',
-  trackColor: '#e5e7eb',
-  chartGrid: '#d1d5db',
-  chartText: '#9ca3af',
+  ringBg: 'rgba(168,18,58,0.08)',
+  trackColor: '#efe2c9',
+  chartGrid: '#ddcfb4',
+  chartText: '#a89b83',
 };
 
 // ============================================
@@ -144,37 +144,37 @@ const light = {
 // correctly on the green-charcoal canvas and on a white card.
 const CHART_THEME = {
   dark: {
-    accent: '#34d399',
-    accentDeep: '#10b981',
-    fillTop: 'rgba(52, 211, 153, 0.34)',
-    fillBottom: 'rgba(52, 211, 153, 0)',
-    grid: 'rgba(148, 180, 163, 0.12)',
-    axis: '#71857a',
-    dotRing: '#0f1a14',
+    accent: '#e2708a',
+    accentDeep: '#c8325c',
+    fillTop: 'rgba(200, 50, 92, 0.34)',
+    fillBottom: 'rgba(200, 50, 92, 0)',
+    grid: 'rgba(255, 245, 225, 0.10)',
+    axis: '#8a7a6a',
+    dotRing: '#15100f',
     barFill: 'url(#barberBarFill)',
-    tipBg: 'rgba(15, 26, 20, 0.97)',
-    tipBorder: 'rgba(148, 180, 163, 0.22)',
-    tipText: '#f1f6f3',
-    tipMuted: '#8b9c93',
+    tipBg: 'rgba(21, 16, 15, 0.97)',
+    tipBorder: 'rgba(255, 245, 225, 0.18)',
+    tipText: '#fff5e1',
+    tipMuted: '#b3a397',
   },
   light: {
-    accent: '#059669',
-    accentDeep: '#047857',
-    fillTop: 'rgba(5, 150, 105, 0.26)',
-    fillBottom: 'rgba(5, 150, 105, 0)',
+    accent: '#a8123a',
+    accentDeep: '#8f0f34',
+    fillTop: 'rgba(168, 18, 58, 0.22)',
+    fillBottom: 'rgba(168, 18, 58, 0)',
     grid: 'rgba(28, 26, 22, 0.08)',
-    axis: '#7a9988',
-    dotRing: '#ffffff',
+    axis: '#a89b83',
+    dotRing: '#fffdf9',
     barFill: 'url(#barberBarFill)',
-    tipBg: '#ffffff',
-    tipBorder: 'rgba(28, 26, 22, 0.1)',
-    tipText: '#1a2e23',
-    tipMuted: '#4a6b5a',
+    tipBg: '#fffdf9',
+    tipBorder: 'rgba(168, 18, 58, 0.16)',
+    tipText: '#1c1a16',
+    tipMuted: '#6b5a56',
   },
 };
 
 /**
- * Progress stays emerald at every value — one source for the ring, the bar
+ * Progress stays crimson at every value — one source for the ring, the bar
  * and the printed figure, so the three can never disagree again.
  *
  * It used to be coloured by percentage (red → amber → sky → green), which
@@ -183,8 +183,8 @@ const CHART_THEME = {
  * barber for a day that has barely started. The arc's length already says
  * how far along the day is, and the card's figure says it in numbers.
  */
-const PROGRESS_TRACK = { from: '#10b981', via: '#34d399', to: '#6ee7b7' };
-const PROGRESS_BAR = { from: '#10b981', to: '#34d399' };
+const PROGRESS_TRACK = { from: '#c8325c', via: '#e2708a', to: '#efa3b2' };
+const PROGRESS_BAR = { from: '#a8123a', to: '#c8325c' };
 
 // ── Shared card wrapper ──
 const Card = ({ children, className = '', T, style }: { children: React.ReactNode; className?: string; T: typeof dark; style?: React.CSSProperties }) => (
@@ -309,9 +309,9 @@ const ProgressCard = ({ completed, total, revenue, availableSlots }: any) => {
             {[
               { val: total, label: t('barber.total'), color: 'text-gray-800 dark:text-gray-100' },
               { val: completed, label: t('barber.completed'), color: 'text-emerald-600 dark:text-emerald-400' },
-              { val: formatMoney(revenue, locale), label: t('barber.revenue'), color: 'text-emerald-500 dark:text-emerald-300' },
+              { val: formatMoney(revenue, locale), label: t('barber.revenue'), color: 'text-gold-600 dark:text-gold-400' },
             ].map((s, i) => (
-              <div key={i} className="rounded-xl py-2 px-1 text-center bg-emerald-100/60 dark:bg-emerald-500/[0.06]">
+              <div key={i} className="rounded-xl py-2 px-1 text-center bg-gold-100/60 dark:bg-gold-500/[0.06]">
                 <p className={`text-sm sm:text-lg font-bold leading-none ${s.color}`}>{s.val}</p>
                 <p className="text-[8px] sm:text-[9px] uppercase tracking-wider text-gray-500 dark:text-gray-400 mt-1">{s.label}</p>
               </div>
@@ -356,7 +356,7 @@ const ReviewStatsCard = ({ stats, onViewAll }: any) => {
     <Card className="relative overflow-hidden p-4 sm:p-5 animate-fade-up" T={T}>
       <div className="flex items-center justify-between mb-3">
         <p className="text-sm font-semibold" style={{ color: T.accentLight }}>{t('barber.yourRatings')}</p>
-        <button onClick={onViewAll} className="text-xs font-semibold text-emerald-600 dark:text-emerald-400 hover:text-emerald-700 dark:hover:text-emerald-300">
+        <button onClick={onViewAll} className="text-xs font-semibold text-gold-600 dark:text-gold-400 hover:text-gold-700 dark:hover:text-gold-300">
           {t('common.viewAll')}
         </button>
       </div>
@@ -367,11 +367,11 @@ const ReviewStatsCard = ({ stats, onViewAll }: any) => {
           <p className="text-[10px] text-gray-400">{t('home.avgRating')}</p>
         </div>
         <div className="flex-1 grid grid-cols-3 gap-2">
-          <div className="rounded-xl py-2.5 px-1 text-center bg-emerald-100/60 dark:bg-emerald-500/[0.06]">
-            <p className="text-lg font-bold text-emerald-600 dark:text-emerald-400">{stats.totalReviews}</p>
+          <div className="rounded-xl py-2.5 px-1 text-center bg-gold-100/60 dark:bg-gold-500/[0.06]">
+            <p className="text-lg font-bold text-gold-600 dark:text-gold-400">{stats.totalReviews}</p>
             <p className="text-[8px] uppercase tracking-wider text-gray-500 mt-0.5">{t('barber.reviews')}</p>
           </div>
-          <div className="rounded-xl py-2.5 px-1 text-center bg-emerald-100/60 dark:bg-emerald-500/[0.06]">
+          <div className="rounded-xl py-2.5 px-1 text-center bg-gold-100/60 dark:bg-gold-500/[0.06]">
             <p className="text-lg font-bold text-emerald-600 dark:text-emerald-400">{stats.positiveReviews}</p>
             <p className="text-[8px] uppercase tracking-wider text-gray-500 mt-0.5">{t('barber.positive')}</p>
           </div>
@@ -384,7 +384,7 @@ const ReviewStatsCard = ({ stats, onViewAll }: any) => {
       {stats.bestServices && stats.bestServices.length > 0 && (
         <div className="mt-3 pt-3 border-t border-gray-100">
           <div className="flex flex-wrap gap-2">
-            {stats.bestServices.slice(0, 3).map((service: any, index: number) => (                  <span key={index} className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[10px] bg-emerald-100/60 dark:bg-emerald-500/[0.06] border border-emerald-200/60 dark:border-emerald-500/[0.15]">
+            {stats.bestServices.slice(0, 3).map((service: any, index: number) => (                  <span key={index} className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[10px] bg-gold-100/60 dark:bg-gold-500/[0.06] border border-gold-200/60 dark:border-gold-500/[0.15]">
                 <span className="font-medium text-gray-700">{service.service_name}</span>
                 <StarDisplay rating={service.avg_rating} />
               </span>
@@ -423,10 +423,10 @@ const ReviewDetailsModal = ({ visible, onClose, reviews, loading }: any) => {
         ) : reviews && reviews.length > 0 ? (
           <div className="space-y-3">
             {reviews.map((review: any) => (
-              <div key={review.id} className="rounded-2xl p-4 bg-emerald-50/60 dark:bg-emerald-500/[0.06]">
+              <div key={review.id} className="rounded-2xl p-4 bg-gold-50/60 dark:bg-gold-500/[0.06]">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-full bg-gradient-to-br from-emerald-500 to-emerald-600 text-white flex items-center justify-center font-bold text-sm">
+                    <div className="w-10 h-10 rounded-full bg-gradient-to-br from-[#c8325c] to-[#8f0f34] text-[#fff5e1] flex items-center justify-center font-bold text-sm">
                       {review.client_name?.charAt(0)?.toUpperCase() || 'U'}
                     </div>
                     <div>
@@ -1222,7 +1222,7 @@ const DayTimeline = ({ shape, waiting, weeklyHours, nowMinutes, isMobile, isDark
       // Deliberately quiet: the work is done, the story now is what's next.
       return { bg: isDark ? 'rgba(107,114,128,0.13)' : 'rgba(100,116,139,0.08)', border: isDark ? 'rgba(107,114,128,0.28)' : 'rgba(100,116,139,0.22)', text: T.textMuted };
     }
-    return { bg: isDark ? 'rgba(16,185,129,0.38)' : 'rgba(5,150,105,0.17)', border: 'rgba(16,185,129,0.55)', text: isDark ? '#eafff5' : '#065f46' };
+    return { bg: isDark ? 'rgba(200,50,92,0.38)' : 'rgba(168,18,58,0.17)', border: 'rgba(200,50,92,0.55)', text: isDark ? '#fff5e1' : '#74102c' };
   };
 
   // The day bar's marks take the blocks' hues but not their opacity. A completed
@@ -1237,7 +1237,7 @@ const DayTimeline = ({ shape, waiting, weeklyHours, nowMinutes, isMobile, isDark
     if (status === 'completed') {
       return { bg: isDark ? 'rgba(148,163,184,0.40)' : 'rgba(100,116,139,0.30)', border: isDark ? 'rgba(148,163,184,0.55)' : 'rgba(100,116,139,0.42)' };
     }
-    return { bg: isDark ? 'rgba(16,185,129,0.62)' : 'rgba(5,150,105,0.45)', border: 'rgba(16,185,129,0.80)' };
+    return { bg: isDark ? 'rgba(200,50,92,0.62)' : 'rgba(168,18,58,0.45)', border: 'rgba(200,50,92,0.80)' };
   };
 
   return (
@@ -1265,12 +1265,12 @@ const DayTimeline = ({ shape, waiting, weeklyHours, nowMinutes, isMobile, isDark
       <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
         <div className="flex items-center gap-3 text-[10px] font-medium" style={{ color: T.textMuted }}>
           <span className="inline-flex items-center gap-1.5">
-            <span className="w-2 h-2 rounded-sm" style={{ background: isDark ? 'rgba(16,185,129,0.38)' : 'rgba(5,150,105,0.17)', border: '1px solid rgba(16,185,129,0.55)' }} />
+            <span className="w-2 h-2 rounded-sm" style={{ background: isDark ? 'rgba(200,50,92,0.38)' : 'rgba(168,18,58,0.17)', border: '1px solid rgba(200,50,92,0.55)' }} />
             {t('barber.timeline.booked')}
             <span className="font-bold tabular-nums" style={{ color: T.accentLight }}><DurationText minutes={bookedMinutes} /></span>
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <span className="w-2 h-2 rounded-sm" style={{ border: `1px dashed ${isDark ? 'rgba(52,211,153,0.55)' : 'rgba(5,150,105,0.45)'}` }} />
+            <span className="w-2 h-2 rounded-sm" style={{ border: `1px dashed ${isDark ? 'rgba(226,112,138,0.55)' : 'rgba(168,18,58,0.45)'}` }} />
             {t('barber.timeline.free')}
             <span className="font-bold tabular-nums" style={{ color: T.accentLight }}><DurationText minutes={freeMinutes} /></span>
           </span>
@@ -1301,8 +1301,8 @@ const DayTimeline = ({ shape, waiting, weeklyHours, nowMinutes, isMobile, isDark
         <div
           className="flex items-center justify-between gap-2 mb-2 rounded-xl px-3 py-1.5 animate-fade-up"
           style={{
-            background: isDark ? 'rgba(16,185,129,0.14)' : 'rgba(5,150,105,0.10)',
-            border: `1px solid ${isDark ? 'rgba(52,211,153,0.55)' : 'rgba(5,150,105,0.45)'}`,
+            background: isDark ? 'rgba(200,50,92,0.14)' : 'rgba(168,18,58,0.10)',
+            border: `1px solid ${isDark ? 'rgba(226,112,138,0.55)' : 'rgba(168,18,58,0.45)'}`,
           }}
         >
           <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold truncate" style={{ color: T.text }}>
@@ -1451,7 +1451,7 @@ const DayTimeline = ({ shape, waiting, weeklyHours, nowMinutes, isMobile, isDark
                     ? t('barber.timeline.moveTo', { time: toClock(dropAt(gap)) })
                     : `${toClock(gap.from)} – ${toClock(gap.to)} · ${dur(gapLen)}`)
                 : `${toClock(gap.from)} – ${toClock(gap.to)} · ${dur(gapLen)} — ${t('barber.timeline.fillGap', { time: toClock(gap.from) })}`}
-              className="absolute rounded-lg flex flex-col items-center justify-center gap-0.5 transition-all hover:scale-[1.02] hover:bg-emerald-500/15"
+              className="absolute rounded-lg flex flex-col items-center justify-center gap-0.5 transition-all hover:scale-[1.02] hover:bg-gold-500/15"
               style={{
                 left: `${at(gap.from)}%`,
                 width: `${gapWidth}%`,
@@ -1463,26 +1463,26 @@ const DayTimeline = ({ shape, waiting, weeklyHours, nowMinutes, isMobile, isDark
                 // "free", solid is "yours if you tap it", and the two must not
                 // look alike while the move is live.
                 border: isTarget
-                  ? `2px solid ${isDark ? '#6ee7b7' : '#047857'}`
+                  ? `2px solid ${isDark ? '#efa3b2' : '#8f0f34'}`
                   : `1.5px dashed ${drag
-                      ? (isDark ? 'rgba(52,211,153,0.85)' : 'rgba(5,150,105,0.7)')
-                      : (isDark ? 'rgba(52,211,153,0.55)' : 'rgba(5,150,105,0.45)')}`,
+                      ? (isDark ? 'rgba(226,112,138,0.85)' : 'rgba(168,18,58,0.7)')
+                      : (isDark ? 'rgba(226,112,138,0.55)' : 'rgba(168,18,58,0.45)')}`,
                 background: isTarget
-                  ? (isDark ? 'rgba(16,185,129,0.22)' : 'rgba(5,150,105,0.16)')
+                  ? (isDark ? 'rgba(200,50,92,0.22)' : 'rgba(168,18,58,0.16)')
                   : drag
-                    ? (isDark ? 'rgba(16,185,129,0.12)' : 'rgba(16,185,129,0.09)')
-                    : (isDark ? 'rgba(16,185,129,0.05)' : 'rgba(16,185,129,0.04)'),
+                    ? (isDark ? 'rgba(200,50,92,0.12)' : 'rgba(200,50,92,0.09)')
+                    : (isDark ? 'rgba(200,50,92,0.05)' : 'rgba(200,50,92,0.04)'),
                 opacity: tooSmall ? 0.35 : 1,
                 cursor: lifted ? (isTarget ? 'pointer' : 'default') : 'pointer',
               }}
             >
               {isTarget ? (
                 <>
-                  <span className="text-[11px] sm:text-[9px] font-bold tabular-nums" style={{ color: isDark ? '#d1fae5' : '#065f46' }}>
+                  <span className="text-[11px] sm:text-[9px] font-bold tabular-nums" style={{ color: isDark ? '#fdf2f3' : '#74102c' }}>
                     {toClock(dropAt(gap))}
                   </span>
                   {gapWidth / 100 * paintedTrack >= 56 && (
-                    <span className="inline-flex items-center gap-0.5 text-[8px] font-semibold animate-pulse" style={{ color: isDark ? '#a7f3d0' : '#047857' }}>
+                    <span className="inline-flex items-center gap-0.5 text-[8px] font-semibold animate-pulse" style={{ color: isDark ? '#f7c9d1' : '#8f0f34' }}>
                       <IconArrowRight width={8} height={8} />
                       {t('barber.timeline.moveHere')}
                     </span>
@@ -1500,12 +1500,12 @@ const DayTimeline = ({ shape, waiting, weeklyHours, nowMinutes, isMobile, isDark
                       scrolls (`gapLen >= 30` hid exactly the slots a barber
                       most wants to sell). */}
                   {showGapDuration && (
-                    <span className="text-[11px] sm:text-[9px] font-bold tabular-nums" style={{ color: isDark ? '#6ee7b7' : '#059669' }}>
+                    <span className="text-[11px] sm:text-[9px] font-bold tabular-nums" style={{ color: isDark ? '#efa3b2' : '#a8123a' }}>
                       <DurationText minutes={gapLen} />
                     </span>
                   )}
                   {gapLen >= 60 && gapPx >= 48 && !lifted && (
-                    <span className="inline-flex items-center gap-0.5 text-[8px] font-semibold" style={{ color: isDark ? '#34d399' : '#059669' }}>
+                    <span className="inline-flex items-center gap-0.5 text-[8px] font-semibold" style={{ color: isDark ? '#e2708a' : '#a8123a' }}>
                       <IconPlus width={8} height={8} />
                       {t('barber.timeline.fillGapShort')}
                     </span>
@@ -1646,10 +1646,10 @@ const DayTimeline = ({ shape, waiting, weeklyHours, nowMinutes, isMobile, isDark
                 background: skin.bg,
                 border: `1px solid ${skin.border}`,
                 cursor: canDrag ? (isDragging ? 'grabbing' : 'grab') : 'pointer',
-                ...(isNext ? { boxShadow: `0 0 0 1.5px ${isDark ? 'rgba(52,211,153,0.85)' : 'rgba(5,150,105,0.55)'}, 0 4px 14px ${isDark ? 'rgba(16,185,129,0.20)' : 'rgba(5,150,105,0.15)'}`, zIndex: 5 } : {}),
+                ...(isNext ? { boxShadow: `0 0 0 1.5px ${isDark ? 'rgba(226,112,138,0.85)' : 'rgba(168,18,58,0.55)'}, 0 4px 14px ${isDark ? 'rgba(200,50,92,0.20)' : 'rgba(168,18,58,0.15)'}`, zIndex: 5 } : {}),
                 // In progress outranks everything: it is the only block the
                 // barber is responsible for this minute.
-                ...(isNow ? { border: `1.5px solid ${isDark ? 'rgba(52,211,153,0.95)' : 'rgba(5,150,105,0.85)'}`, zIndex: 6 } : {}),
+                ...(isNow ? { border: `1.5px solid ${isDark ? 'rgba(226,112,138,0.95)' : 'rgba(168,18,58,0.85)'}`, zIndex: 6 } : {}),
                 // Out with the client: the same dashed amber as the slot that has
                 // been offered, so the two read as one thing. On a 20-minute
                 // booking there is no room for the word, and colour is what
@@ -1668,8 +1668,8 @@ const DayTimeline = ({ shape, waiting, weeklyHours, nowMinutes, isMobile, isDark
                 // has to outrank "next", "in progress" and "waiting" — none of
                 // which the barber is acting on this minute.
                 ...(isLifted ? {
-                  border: `2px solid ${isDark ? '#6ee7b7' : '#047857'}`,
-                  boxShadow: `0 10px 24px ${isDark ? 'rgba(16,185,129,0.40)' : 'rgba(5,150,105,0.30)'}`,
+                  border: `2px solid ${isDark ? '#efa3b2' : '#8f0f34'}`,
+                  boxShadow: `0 10px 24px ${isDark ? 'rgba(200,50,92,0.40)' : 'rgba(168,18,58,0.30)'}`,
                   transform: 'scale(1.05)',
                   zIndex: 9,
                   cursor: 'pointer',
@@ -1794,18 +1794,18 @@ const DayTimeline = ({ shape, waiting, weeklyHours, nowMinutes, isMobile, isDark
               bottom: 31,
               zIndex: 15,
               background: drag.valid
-                ? (isDark ? 'rgba(16,185,129,0.55)' : 'rgba(5,150,105,0.30)')
+                ? (isDark ? 'rgba(200,50,92,0.55)' : 'rgba(168,18,58,0.30)')
                 : (isDark ? 'rgba(239,68,68,0.45)' : 'rgba(220,38,38,0.22)'),
               border: `1.5px dashed ${drag.valid
-                ? (isDark ? '#6ee7b7' : '#047857')
+                ? (isDark ? '#efa3b2' : '#8f0f34')
                 : (isDark ? '#fca5a5' : '#b91c1c')}`,
-              boxShadow: drag.valid ? `0 6px 18px ${isDark ? 'rgba(16,185,129,0.30)' : 'rgba(5,150,105,0.22)'}` : 'none',
+              boxShadow: drag.valid ? `0 6px 18px ${isDark ? 'rgba(200,50,92,0.30)' : 'rgba(168,18,58,0.22)'}` : 'none',
             }}
           >
             <span className="text-[10px] font-bold tabular-nums leading-tight" style={{ color: isDark ? '#ffffff' : drag.valid ? '#064e3b' : '#7f1d1d' }}>
               {toClock(drag.target)}
             </span>
-            <span className="text-[8px] font-medium tabular-nums leading-tight" style={{ color: isDark ? '#ffffff' : drag.valid ? '#065f46' : '#991b1b', opacity: 0.85 }}>
+            <span className="text-[8px] font-medium tabular-nums leading-tight" style={{ color: isDark ? '#ffffff' : drag.valid ? '#74102c' : '#991b1b', opacity: 0.85 }}>
               {toClock(drag.target + drag.dur)}
             </span>
             {!drag.valid && (
@@ -1822,7 +1822,7 @@ const DayTimeline = ({ shape, waiting, weeklyHours, nowMinutes, isMobile, isDark
         {nowMinutes >= startMin && nowMinutes <= endMin && (
           <div className="absolute inset-y-0 z-10 pointer-events-none" style={{ left: `${at(nowMinutes)}%` }}>
             <div className="absolute inset-y-0 w-px" style={{ background: T.accentLight, boxShadow: `0 0 8px ${T.accentLight}` }} />
-            <div className="absolute -top-px -translate-x-1/2 w-2.5 h-2.5 rounded-full" style={{ background: T.accentLight, boxShadow: `0 0 0 3px ${isDark ? 'rgba(16,185,129,0.25)' : 'rgba(5,150,105,0.18)'}` }} />
+            <div className="absolute -top-px -translate-x-1/2 w-2.5 h-2.5 rounded-full" style={{ background: T.accentLight, boxShadow: `0 0 0 3px ${isDark ? 'rgba(200,50,92,0.25)' : 'rgba(168,18,58,0.18)'}` }} />
             <div
               className="absolute -translate-y-0 rounded-md px-1 py-px text-[8px] font-bold tabular-nums leading-none"
               style={{
@@ -1934,11 +1934,11 @@ const DayTimeline = ({ shape, waiting, weeklyHours, nowMinutes, isMobile, isDark
                 key={`overview-gap-${i}`}
                 aria-hidden
                 className="absolute"
-                style={{ left: `${at(gap.from)}%`, width: `${Math.max(wide(gap.from, gap.to), 0.5)}%`, top: 10, bottom: 10, borderRadius: 3, background: isDark ? 'rgba(52,211,153,0.32)' : 'rgba(5,150,105,0.22)' }}
+                style={{ left: `${at(gap.from)}%`, width: `${Math.max(wide(gap.from, gap.to), 0.5)}%`, top: 10, bottom: 10, borderRadius: 3, background: isDark ? 'rgba(226,112,138,0.32)' : 'rgba(168,18,58,0.22)' }}
               />
             ))}
             {nowMinutes >= startMin && nowMinutes <= endMin && (
-              <span aria-hidden className="absolute" style={{ left: `${at(nowMinutes)}%`, top: 0, bottom: 0, width: 1.5, background: isDark ? 'rgba(52,211,153,0.95)' : 'rgba(5,150,105,0.9)' }} />
+              <span aria-hidden className="absolute" style={{ left: `${at(nowMinutes)}%`, top: 0, bottom: 0, width: 1.5, background: isDark ? 'rgba(226,112,138,0.95)' : 'rgba(168,18,58,0.9)' }} />
             )}
             <span
               aria-hidden
@@ -2114,7 +2114,7 @@ const AppointmentDetailsModal = ({
 
         {/* Client header */}
         <div className="flex items-center gap-4 mb-5">
-          <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-emerald-400 to-emerald-600 text-white flex items-center justify-center font-bold text-lg overflow-hidden flex-shrink-0" style={{ boxShadow: '0 4px 16px rgba(16,185,129,0.3)' }}>
+          <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-[#e2708a] to-[#a8123a] text-[#fff5e1] flex items-center justify-center font-bold text-lg overflow-hidden flex-shrink-0" style={{ boxShadow: '0 4px 16px rgba(200,50,92,0.3)' }}>
             {showClientImage ? (
               <img
                 src={clientAvatarUrl!}
@@ -2505,7 +2505,7 @@ const SwipeableCard = ({
         <div
           className="absolute inset-0 flex items-center justify-center gap-2"
           style={{
-            background: `linear-gradient(270deg, #10b981, #059669)`,
+            background: `linear-gradient(270deg, #c8325c, #a8123a)`,
             opacity: rightProgress,
             transition: isDragging ? 'none' : 'opacity 0.3s, background 0.3s',
           }}>
@@ -2934,7 +2934,7 @@ export default function BarberDashboardPage() {
     return (
       <div className="flex items-center justify-center h-96">
         <div className="text-center">
-          <div className="w-12 h-12 border-4 border-emerald-200 border-t-emerald-600 rounded-full animate-spin mx-auto" />
+          <div className="w-12 h-12 border-4 border-gold-200 border-t-gold-600 rounded-full animate-spin mx-auto" />
           <p className="text-gray-500 mt-4 font-medium">{t('barber.loadingDashboard')}</p>
         </div>
       </div>

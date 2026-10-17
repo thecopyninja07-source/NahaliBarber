@@ -27,13 +27,13 @@ export default function BarberLayout({ children }: { children: React.ReactNode }
         roleLabel="Barber"
         navItems={navItems}
         accent={{
-          badge: 'bg-emerald-100 text-emerald-800',
-          active: 'bg-gradient-to-r from-emerald-100 to-emerald-50 text-emerald-800 shadow-sm',
-          avatar: 'bg-gradient-to-br from-emerald-400 to-emerald-600 text-white',
-          gradient: 'bg-gradient-to-br from-emerald-500 to-emerald-700 text-white',
-          mobileActiveText: 'text-emerald-700',
-          mobileActiveBg: 'bg-emerald-50',
-          mobileIndicator: 'from-emerald-400 to-emerald-500',
+          badge: 'bg-gold-100 text-gold-800',
+          active: 'bg-gradient-to-r from-gold-100 to-gold-50 text-gold-800 shadow-sm',
+          avatar: 'bg-gradient-to-br from-gold-400 to-gold-600 text-[#fff5e1]',
+          gradient: 'bg-gradient-to-br from-gold-500 to-gold-700 text-[#fff5e1]',
+          mobileActiveText: 'text-gold-700',
+          mobileActiveBg: 'bg-gold-50',
+          mobileIndicator: 'from-gold-500 to-gold-600',
         }}
         className="barber-portal"
       >

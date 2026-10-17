@@ -1470,7 +1470,7 @@ function BarberCalendarContent() {
                 </label>
                 {walkInSlotsLoading ? (
                   <div className="flex items-center gap-2 text-xs text-gray-400 py-3">
-                    <div className="w-4 h-4 border-2 border-gray-300 border-t-emerald-500 rounded-full animate-spin" />
+                    <div className="w-4 h-4 border-2 border-gray-300 border-t-gold-500 rounded-full animate-spin" />
                     {t('client.checkingAvailability')}
                   </div>
                 ) : walkInSlots.length === 0 ? (
@@ -1503,14 +1503,14 @@ function BarberCalendarContent() {
                               className={
                                 'px-1 py-1.5 rounded-lg text-[11px] font-semibold transition-all text-center border '
                                 + (isSelected
-                                    ? 'bg-emerald-500 text-white border-emerald-600 shadow-md shadow-emerald-200'
+                                    ? 'bg-gold-500 text-[#fff5e1] border-gold-600 shadow-md shadow-gold-500/30'
                                     : isBooked
                                         ? 'bg-red-50 text-red-400 border-red-100 cursor-not-allowed line-through'
                                         : isBreak
                                             ? 'bg-gray-100 text-gray-400 border-gray-200 cursor-not-allowed'
                                             : isPast
                                                 ? 'bg-gray-50 text-gray-300 border-gray-100 cursor-not-allowed'
-                                                : 'bg-white text-gray-700 border-gray-200 hover:border-emerald-300 hover:bg-emerald-50 cursor-pointer'
+                                                : 'bg-white text-gray-700 border-gray-200 hover:border-gold-300 hover:bg-gold-50 cursor-pointer'
                                   )
                               }
                             >
@@ -1521,7 +1521,7 @@ function BarberCalendarContent() {
                       </div>
                     </div>
                     {walkInTime && (
-                      <p className="text-[10px] text-emerald-600 font-medium mt-1.5">
+                      <p className="text-[10px] text-gold-600 font-medium mt-1.5">
                         ✓ {t('barber.calendar.walkInSelected')}: {walkInTime.substring(0, 5)}
                       </p>
                     )}
