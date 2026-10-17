@@ -406,14 +406,6 @@ const ar: Record<string, string> = {
   'home.contactSub': 'زُرنا أو اتصل بنا أو احجز عبر الإنترنت. كما يسهل عليك.',
   'home.callUs': 'اتصل بنا',
   'home.emailUs': 'راسلنا',
-  // The old landing still reads these; the page swap drops them.
-  'home.createFree': 'أنشئ حساباً مجانياً',
-  'home.imBarber': 'أنا حلاق',
-  'home.happyClients': 'عميل سعيد',
-  'home.onlineBooking': 'حجز عبر الإنترنت',
-  'home.todayHours': 'ساعات اليوم',
-  'home.hoursLeft': 'متبقٍ {time} اليوم',
-  'home.availableBusinessHours': 'متاح خلال ساعات العمل',
   'home.emailResponse': 'نجيب خلال اليوم',
 
   // barber dashboard

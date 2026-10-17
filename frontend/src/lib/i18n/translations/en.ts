@@ -428,14 +428,6 @@ const en: Record<string, string> = {
   'home.contactSub': "Drop in, call, or book online. Whatever's easiest.",
   'home.callUs': 'Call Us',
   'home.emailUs': 'Email Us',
-  // The old landing still reads these; the page swap drops them.
-  'home.createFree': 'Create Free Account',
-  'home.imBarber': "I'm a Barber",
-  'home.happyClients': 'Happy clients',
-  'home.onlineBooking': 'Online booking',
-  'home.todayHours': "Today's hours",
-  'home.hoursLeft': '{time} left today',
-  'home.availableBusinessHours': 'Available during business hours',
   'home.emailResponse': 'We answer within a day',
 
   // barber dashboard

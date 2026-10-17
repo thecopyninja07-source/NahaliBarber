@@ -406,14 +406,6 @@ const fr: Record<string, string> = {
   'home.contactSub': 'Passez, appelez, ou réservez en ligne. Comme vous voulez.',
   'home.callUs': 'Appelez-nous',
   'home.emailUs': 'Écrivez-nous',
-  // The old landing still reads these; the page swap drops them.
-  'home.createFree': 'Créer un compte gratuit',
-  'home.imBarber': 'Je suis barbier',
-  'home.happyClients': 'Clients satisfaits',
-  'home.onlineBooking': 'Réservation en ligne',
-  'home.todayHours': 'Horaires du jour',
-  'home.hoursLeft': '{time} restantes aujourd\'hui',
-  'home.availableBusinessHours': 'Disponible pendant les heures d\'ouverture',
   'home.emailResponse': 'Nous répondons dans la journée',
 
   // barber dashboard

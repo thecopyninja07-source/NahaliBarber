@@ -9,7 +9,7 @@ import { useRouter } from "next/navigation";
 import LanguageSwitcher from "@/components/LanguageSwitcher";
 import ThemeToggle from "@/components/ThemeToggle";
 import InstallAppButton from "@/components/InstallAppButton";
-import FlowField from "@/components/FlowField";
+import BarberLineArt from "@/components/BarberLineArt";
 import useSceneCamera from "@/components/useSceneCamera";
 import CursorGlow from "@/components/CursorGlow";
 import { useI18n } from "@/lib/i18n";
@@ -19,7 +19,6 @@ import { BRAND } from "@/lib/brand";
 import {
   IconScissors,
   IconCalendar,
-  IconClock,
   IconMessage,
   IconShield,
   IconAward,
@@ -50,11 +49,15 @@ interface ShopSettings {
 // the card cannot drift from the currency the booking flow uses. Amounts and
 // durations mirror the seeded services, so the landing page advertises what the
 // barber's menu actually offers.
+//
+// The duration is a NUMBER of minutes, not a "30 min" string: the unit belongs
+// to the reader's language ("30 min" / "30 د"), and the number has to sit
+// inside the translated string for Arabic to lay the pair out right.
 const services = [
-  { icon: IconScissors, titleKey: "home.svcHaircut", descKey: "home.svcHaircutDesc", price: 20, duration: "30 min" },
-  { icon: IconSparkles, titleKey: "home.svcShave", descKey: "home.svcShaveDesc", price: 15, duration: "20 min" },
-  { icon: IconAward, titleKey: "home.svcBeard", descKey: "home.svcBeardDesc", price: 12, duration: "20 min" },
-  { icon: IconScissors, titleKey: "home.svcCombo", descKey: "home.svcComboDesc", price: 30, duration: "40 min" },
+  { icon: IconScissors, titleKey: "home.svcHaircut", descKey: "home.svcHaircutDesc", price: 20, minutes: 30 },
+  { icon: IconSparkles, titleKey: "home.svcShave", descKey: "home.svcShaveDesc", price: 15, minutes: 20 },
+  { icon: IconAward, titleKey: "home.svcBeard", descKey: "home.svcBeardDesc", price: 12, minutes: 20 },
+  { icon: IconScissors, titleKey: "home.svcCombo", descKey: "home.svcComboDesc", price: 30, minutes: 40 },
 ];
 
 const features = [
@@ -71,29 +74,6 @@ const reviews = [
   { name: "Karim B.", textKey: "home.review2", rating: 5 },
   { name: "Omar T.", textKey: "home.review3", rating: 5 },
 ];
-
-// Count-up — animates a number from 0 to `to` on mount with a soft
-// ease-out. Skips the animation entirely for reduced-motion users and
-// hidden documents (a frozen rAF clock would strand it at zero), so the
-// final value is what renders in every degraded case.
-const CountUp = ({ to, decimals = 0, duration = 1400 }: { to: number; decimals?: number; duration?: number }) => {
-  const [val, setVal] = useState(to);
-  useEffect(() => {
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    if (document.hidden) return;
-    setVal(0);
-    let raf = 0;
-    const t0 = performance.now();
-    const tick = (now: number) => {
-      const p = Math.min((now - t0) / duration, 1);
-      setVal(to * (1 - Math.pow(1 - p, 3)));
-      if (p < 1) raf = requestAnimationFrame(tick);
-    };
-    raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
-  }, [to, duration]);
-  return <>{val.toFixed(decimals)}</>;
-};
 
 // Kinetic headline helper: splits a title into per-word overflow masks so
 // each word can rise into place on the hero reveal (staggered by --word-i).
@@ -121,7 +101,6 @@ export default function Home() {
   const [heroVisible, setHeroVisible] = useState(true);
   const rootRef = useRef<HTMLDivElement>(null);
   const heroRef = useRef<HTMLElement>(null);
-  const tiltRef = useRef<HTMLElement>(null);
 
   // ============================================
   // SESSION LIFECYCLE: remember-me + auto-open account
@@ -217,47 +196,6 @@ export default function Home() {
   }, []);
 
   // ============================================
-  // 3D TILT: pointer-driven, desktop only
-  // ============================================
-  // The live card lives in the hero's 3D space. A fine pointer drives its
-  // rotation and the glare position via CSS variables; touch devices and
-  // reduced-motion users get the CSS sway instead, so the tilt never fights
-  // them. Setting data-tilt="on" on first entry also disables the sway.
-  useEffect(() => {
-    const el = tiltRef.current;
-    if (!el) return;
-    if (!window.matchMedia('(pointer: fine)').matches) return;
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-
-    const onMove = (e: PointerEvent) => {
-      const rect = el.getBoundingClientRect();
-      const px = (e.clientX - rect.left) / rect.width;
-      const py = (e.clientY - rect.top) / rect.height;
-      el.style.setProperty('--tilt-y', `${((px - 0.5) * 10).toFixed(2)}deg`);
-      el.style.setProperty('--tilt-x', `${((0.5 - py) * 8).toFixed(2)}deg`);
-      el.style.setProperty('--glare-x', `${(px * 100).toFixed(1)}%`);
-      el.style.setProperty('--glare-y', `${(py * 100).toFixed(1)}%`);
-    };
-    const onEnter = () => el.setAttribute('data-tilt', 'on');
-    const onLeave = () => {
-      el.setAttribute('data-tilt', 'off');
-      el.style.setProperty('--tilt-x', '0deg');
-      el.style.setProperty('--tilt-y', '0deg');
-      el.style.setProperty('--glare-x', '30%');
-      el.style.setProperty('--glare-y', '20%');
-    };
-
-    el.addEventListener('pointerenter', onEnter);
-    el.addEventListener('pointermove', onMove);
-    el.addEventListener('pointerleave', onLeave);
-    return () => {
-      el.removeEventListener('pointerenter', onEnter);
-      el.removeEventListener('pointermove', onMove);
-      el.removeEventListener('pointerleave', onLeave);
-    };
-  }, []);
-
-  // ============================================
   // CINEMATIC FADE: the hero copy sinks back as you scroll away
   // ============================================
   // A light-touch depth cue that costs one style write per frame and stops
@@ -294,88 +232,13 @@ export default function Home() {
   useSceneCamera(!checkingSession);
 
   // ============================================
-  // BODY-CARD 3D TILT + CURSOR SPOTLIGHT: every card answers the pointer
+  // BODY CARDS: no pointer tilt, no cursor spotlight
   // ============================================
-  // One listener set per card rather than a delegated rule, so each card
-  // owns its own easing: the pointer's position inside the card sets a
-  // small rotation and leaving eases it back to flat instead of snapping.
-  // The rotation is written to `transform` while the scroll reveal writes
-  // `translate`, so the two never contend. The same coordinates also aim
-  // the card's spotlight (--spot-*), so a section responds even when the
-  // tilt is imperceptible. At most one rAF per card that is actually in
-  // play, and none once it has settled.
-  useEffect(() => {
-    if (checkingSession) return;
-    if (!window.matchMedia('(pointer: fine)').matches) return;
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-
-    const cards = Array.from(document.querySelectorAll<HTMLElement>('.tilt3d'));
-    if (!cards.length) return;
-
-    const teardown: Array<() => void> = [];
-
-    for (const card of cards) {
-      let raf = 0;
-      let x = 0;
-      let y = 0;
-      let tx = 0;
-      let ty = 0;
-
-      const step = () => {
-        x += (tx - x) * 0.16;
-        y += (ty - y) * 0.16;
-        card.style.setProperty('--tilt-x', `${x.toFixed(2)}deg`);
-        card.style.setProperty('--tilt-y', `${y.toFixed(2)}deg`);
-        if (Math.abs(tx - x) < 0.03 && Math.abs(ty - y) < 0.03) {
-          x = tx;
-          y = ty;
-          raf = 0;
-          // Flat again and no longer hovered — drop the hook so the card
-          // goes back to having no transform at all.
-          if (tx === 0 && ty === 0) card.removeAttribute('data-tilt');
-          return;
-        }
-        raf = requestAnimationFrame(step);
-      };
-
-      const onEnter = () => {
-        card.setAttribute('data-tilt', 'on');
-        card.style.setProperty('--spot-o', '1');
-      };
-      const onMove = (e: PointerEvent) => {
-        const rect = card.getBoundingClientRect();
-        if (!rect.width || !rect.height) return;
-        // Ranges mirror the hero card's tilt, so the whole page answers the
-        // pointer with one personality: the surface leans away from it.
-        const px = (e.clientX - rect.left) / rect.width - 0.5;
-        const py = (e.clientY - rect.top) / rect.height - 0.5;
-        tx = -py * 6;
-        ty = px * 8;
-        // The spotlight rides the raw pointer position — CSS paints it.
-        card.style.setProperty('--spot-x', `${(px * 100 + 50).toFixed(1)}%`);
-        card.style.setProperty('--spot-y', `${(py * 100 + 50).toFixed(1)}%`);
-        if (!raf) raf = requestAnimationFrame(step);
-      };
-      const onLeave = () => {
-        tx = 0;
-        ty = 0;
-        card.style.setProperty('--spot-o', '0');
-        if (!raf) raf = requestAnimationFrame(step);
-      };
-
-      card.addEventListener('pointerenter', onEnter);
-      card.addEventListener('pointermove', onMove);
-      card.addEventListener('pointerleave', onLeave);
-      teardown.push(() => {
-        card.removeEventListener('pointerenter', onEnter);
-        card.removeEventListener('pointermove', onMove);
-        card.removeEventListener('pointerleave', onLeave);
-        if (raf) cancelAnimationFrame(raf);
-      });
-    }
-
-    return () => teardown.forEach((fn) => fn());
-  }, [checkingSession]);
+  // The sections' cards used to rotate toward the pointer and light up under
+  // it, on top of their hover lift. With the hero reduced to a pitch and one
+  // button, three answers to a single pointer read as noise, so the cards keep
+  // only the lift: `.card-hover` in globals.css. (The auth pages' form card
+  // still carries its spotlight through `.spot-card`.)
 
   // ============================================
   // SCROLL PARALLAX: the stage layers recede at different depths
@@ -490,7 +353,7 @@ export default function Home() {
   // itself once every element is in.
   useEffect(() => {
     if (checkingSession) return;
-    const targets = Array.from(document.querySelectorAll<HTMLElement>('[data-reveal], [data-reveal-3d]'));
+    const targets = Array.from(document.querySelectorAll<HTMLElement>('[data-reveal]'));
     if (!targets.length) return;
 
     let pending = targets;
@@ -594,17 +457,15 @@ export default function Home() {
     nowMins < closeMins
   );
 
-  // Share of today's opening window already gone — drives the card's bar.
-  const dayProgress =
-    isOpenToday && openMins != null && closeMins != null && closeMins > openMins && nowMins != null
-      ? Math.min(Math.max((nowMins - openMins) / (closeMins - openMins), 0), 1)
-      : null;
-
-  const minutesLeft = closeMins != null && nowMins != null ? Math.max(closeMins - nowMins, 0) : null;
-  const leftLabel =
-    minutesLeft == null
-      ? null
-      : `${Math.floor(minutesLeft / 60)}h ${String(minutesLeft % 60).padStart(2, '0')}m`;
+  // The live open/closed line that used to ride the hero's card, now read by
+  // the phone card in the Contact section. Same two sources as before: the
+  // clock comparison above and today's configured hours.
+  const hoursLabel =
+    isOpenToday && isOpenNow && todayHours
+      ? `${t('home.openNow')} · ${todayHours.open}–${todayHours.close}`
+      : todayHours?.enabled
+        ? t('home.closed')
+        : t('home.checkHours');
 
   // While the session check runs, show a loading screen instead of flashing
   // the landing content at a user who is about to be redirected.
@@ -665,13 +526,14 @@ export default function Home() {
             degrees of rotation slides the planes past each other instead of
             moving the whole hero as one flat sheet. */}
         <div className="scene-3d">
-        {/* The living layer: an autonomous flow field on canvas. Particles
-            wander a smooth noise field as fading trails and swirl around
-            the pointer — the page visibly reacts to you. It suspends itself
-            whenever the hero is off screen or the tab is hidden. */}
-        <FlowField />
-        {/* Console-flavoured backdrop: blue aurora and the drifting
-            blueprint grid. */}
+        {/* The living layer: six monoline barber tools — pole, scissors,
+            brush, comb, razor, dryer — each drawing itself in, holding and
+            unwinding on its own clock, so the stage reads as hand-made and
+            never falls into lockstep. Pure CSS stroke-dashoffset, and it
+            freezes itself whenever the hero is off screen or the tab is
+            hidden. */}
+        <BarberLineArt />
+        {/* Brass aurora and the drifting blueprint grid. */}
         <div className="aurora" aria-hidden="true">
           <span />
           <span />
@@ -680,14 +542,18 @@ export default function Home() {
         <div className="grid-floor" aria-hidden="true" />
         <div className="beam" aria-hidden="true" />
 
-        {/* Top padding clears the overlapping header (4rem) with room to breathe. */}
-        <div className="max-w-6xl mx-auto px-5 sm:px-8 pt-28 pb-16 sm:pt-32 sm:pb-24 relative">
-          {/* Two columns from lg up: the pitch, and a live card driven by the
-              hours the owner configured. */}
-          <div className="hero-3d hero-content grid gap-8 lg:grid-cols-[minmax(0,1fr)_21rem] lg:items-center lg:gap-12" data-hero-fade>
+        {/* Top padding clears the overlapping header (4rem) with room to breathe.
+            The padding grew when the second column left: the same stage with one
+            short column on it needed the air back. */}
+        <div className="max-w-6xl mx-auto px-5 sm:px-8 pt-28 pb-24 sm:pt-36 sm:pb-32 relative">
+          {/* One column, one thought. The pitch is now the only thing on the
+              stage: the live shop card that used to sit beside it took the
+              stat pills' place in the eye, and everything it carried either
+              already lives in the Contact section (phone, address, email) or
+              moved there with it (today's state, on the phone card). */}
+          <div className="hero-3d hero-content" data-hero-fade>
           <div className="max-w-2xl" data-reveal>
-            <span className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full border border-white/15 bg-white/5 text-blue-200 text-xs font-semibold uppercase tracking-widest backdrop-blur-sm">
-              <IconSparkles width={14} height={14} />
+            <span className="inline-flex items-center px-3.5 py-1.5 rounded-full border border-white/15 bg-white/5 text-blue-200 text-xs font-semibold uppercase tracking-widest backdrop-blur-sm">
               {t('home.heroBadge')}
             </span>
 
@@ -701,134 +567,15 @@ export default function Home() {
               {t('home.heroSub')}
             </p>
 
-            <div className="hero-actions mt-9 flex flex-col sm:flex-row items-stretch sm:items-center gap-3.5">
+            {/* One action. A barber is not stranded: Sign In sits in the
+                header, and the closing panel below carries both buttons plus
+                the install-app one. */}
+            <div className="hero-actions mt-9 flex items-stretch sm:items-center gap-3.5">
               <Link href="/register" className="magnetic btn-primary btn-shine !px-8 !py-3.5 !text-base">
-                {t('home.createFree')}
+                {t('home.heroCta')}
                 <IconArrowRight width={18} height={18} />
               </Link>
-              <Link href="/login" className="magnetic btn-secondary btn-shine !px-8 !py-3.5 !text-base">
-                {t('home.imBarber')}
-              </Link>
-              {/* The open/closed line that used to live here (twice, in
-                  separate mobile and desktop variants) now sits in the live
-                  card below, which is always rendered. */}
-              <InstallAppButton />
             </div>
-
-            <div className="mt-9 flex flex-wrap items-stretch gap-3">
-              {[
-                { value: 4.9, decimals: 1, suffix: '★', label: t('home.avgRating') },
-                { value: 1, decimals: 0, suffix: 'k+', label: t('home.happyClients') },
-                { value: 24, decimals: 0, suffix: '/7', label: t('home.onlineBooking') },
-              ].map((stat, i) => (
-                <div
-                  key={stat.label}
-                  data-reveal
-                  style={{ '--reveal-delay': `${200 + i * 80}ms` } as React.CSSProperties}
-                  className="rounded-2xl border border-white/10 bg-white/[0.04] px-5 py-3 backdrop-blur-sm"
-                >
-                  <p className="text-2xl font-bold tabular-nums leading-none text-white">
-                    <CountUp to={stat.value} decimals={stat.decimals} />
-                    {stat.suffix && <span className="text-gold-400">{stat.suffix}</span>}
-                  </p>
-                  <p className="mt-1.5 text-[11px] font-medium uppercase tracking-wider text-slate-400">{stat.label}</p>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          {/* Live shop card — real status, real hours, live clock. The
-              border beam (a conic highlight chasing the card's edge) marks
-              it as the one live instrument on the stage. */}
-          <div className="card-beam-wrap">
-          <aside
-            ref={tiltRef}
-            data-reveal
-            style={{ '--reveal-delay': '160ms' } as React.CSSProperties}
-            className="card tilt-card border-beam relative p-5"
-          >
-            {/* 3D layers: the gyro ring wobbles behind the card (and tilts
-                with it); the glare layer follows the pointer. */}
-            <div className="gyro" aria-hidden="true" />
-
-            <div className="relative tilt-float">
-            <div className="flex items-center justify-between gap-3">
-              <span className="inline-flex items-center gap-2 text-[11px] font-semibold uppercase tracking-widest">
-                <span className="relative flex h-2 w-2">
-                  {isOpenNow && (
-                    <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-70" />
-                  )}
-                  <span className={`relative inline-flex h-2 w-2 rounded-full ${isOpenNow ? 'bg-emerald-500' : 'bg-rose-500'}`} />
-                </span>
-                <span className={isOpenNow ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-500 dark:text-rose-400'}>
-                  {isOpenNow ? t('home.openNow') : t('home.closed')}
-                </span>
-              </span>
-
-              <span className="inline-flex items-center gap-1.5 text-xs font-medium tabular-nums text-gray-500 dark:text-gray-400">
-                <IconClock width={13} height={13} />
-                {now
-                  ? now.toLocaleTimeString(locale === 'ar' ? 'ar-TN' : locale === 'fr' ? 'fr-FR' : 'en-GB', {
-                      hour: '2-digit',
-                      minute: '2-digit',
-                    })
-                  : '--:--'}
-              </span>
-            </div>
-
-            <p className="mt-4 text-[11px] font-semibold uppercase tracking-widest text-gray-400 dark:text-gray-500">
-              {t('home.todayHours')}
-            </p>
-
-            {todayHours?.enabled ? (
-              <>
-                <p className="mt-1 text-2xl font-bold tracking-tight tabular-nums text-gray-900 dark:text-gray-50">
-                  {todayHours.open}
-                  <span className="mx-1 text-gray-300 dark:text-gray-600">–</span>
-                  {todayHours.close}
-                </p>
-                {dayProgress != null && (
-                  <div className="mt-3">
-                    <div className="h-1.5 w-full overflow-hidden rounded-full bg-gray-200/80 dark:bg-gray-200/20">
-                      <div
-                        className="h-full rounded-full transition-all duration-1000 ease-[cubic-bezier(0.22,1,0.36,1)]"
-                        style={{
-                          width: `${Math.max(Math.round(dayProgress * 100), 2)}%`,
-                          background: 'var(--grad-primary)',
-                        }}
-                      />
-                    </div>
-                    {leftLabel && (
-                      <p className="mt-2 text-xs text-gray-500 dark:text-gray-400">
-                        {t('home.hoursLeft', { time: leftLabel })}
-                      </p>
-                    )}
-                  </div>
-                )}
-              </>
-            ) : (
-              <p className="mt-1 text-sm font-semibold text-gray-500 dark:text-gray-400">
-                {todayHours ? t('home.closed') : t('home.checkHours')}
-              </p>
-            )}
-
-            <div className="mt-5 space-y-2 border-t border-gray-100 pt-4 text-sm dark:border-gray-200/30">
-              <a
-                href={`tel:${shopPhone.replace(/\s/g, '')}`}
-                className="flex items-center gap-2 tabular-nums text-gray-600 transition-colors hover:text-gold-600 dark:text-gray-300"
-              >
-                <IconPhone width={14} height={14} />
-                {shopPhone}
-              </a>
-              <p className="flex items-start gap-2 text-gray-500 dark:text-gray-400">
-                <IconMapPin width={14} height={14} className="mt-0.5 shrink-0" />
-                <span className="break-anywhere">{shopAddress}</span>
-              </p>
-            </div>
-            </div>
-
-            <div className="tilt-glare" aria-hidden="true" />
-          </aside>
           </div>
         </div>
         </div>
@@ -842,10 +589,10 @@ export default function Home() {
       </section>
 
       {/* ---------- SERVICES ---------- */}
-      <section id="services" className="relative overflow-hidden py-14 sm:py-16 bg-white border-y border-gray-200/70 dark:border-gray-200/30">
+      <section id="services" className="band relative overflow-hidden py-16 sm:py-24 bg-white border-y border-gray-200/70 dark:border-gray-200/30">
         <div className="halo halo-blue" aria-hidden="true" />
         <div className="max-w-6xl mx-auto px-5 sm:px-8 relative">
-          <div className="text-center max-w-xl mx-auto" data-reveal-3d>
+          <div className="text-center max-w-xl mx-auto" data-reveal>
             <span className="eyebrow">{t('home.theMenu')}</span>
             <h2 className="mt-3 font-[var(--font-display)] text-4xl sm:text-5xl font-bold tracking-tight text-gray-950 dark:text-gray-50">
               {t('home.craftedServices')}
@@ -860,7 +607,7 @@ export default function Home() {
                 key={s.titleKey}
                 data-reveal
                 style={{ '--reveal-delay': `${i * 70}ms` } as React.CSSProperties}
-                className="card card-hover sheen tilt3d p-6 flex flex-col"
+                className="card card-hover sheen p-6 flex flex-col"
               >
                 <span className="icon-tile w-12 h-12 rounded-2xl bg-gradient-to-br from-gold-100 to-gold-200 text-gold-700 flex items-center justify-center">
                   <s.icon width={22} height={22} />
@@ -869,7 +616,7 @@ export default function Home() {
                 <p className="mt-2 text-sm text-gray-500 dark:text-gray-400 leading-relaxed flex-1">{t(s.descKey)}</p>
                 <div className="mt-5 flex items-center justify-between pt-4 border-t border-gray-100 dark:border-gray-200/30">
                   <span className="text-xl font-bold text-gray-900 dark:text-gray-100">{formatMoney(s.price, locale)}</span>
-                  <span className="text-xs text-gray-400 dark:text-gray-500">{s.duration}</span>
+                  <span className="text-xs text-gray-400 dark:text-gray-500">{t('home.minutesShort', { n: s.minutes })}</span>
                 </div>
               </div>
             ))}
@@ -878,10 +625,10 @@ export default function Home() {
       </section>
 
       {/* ---------- FEATURES ---------- */}
-      <section id="features" className="relative overflow-hidden py-14 sm:py-16 bg-gray-100/60 dark:bg-transparent">
+      <section id="features" className="relative overflow-hidden py-16 sm:py-24 bg-gray-100/60 dark:bg-transparent">
         <div className="halo halo-gold" aria-hidden="true" />
         <div className="max-w-6xl mx-auto px-5 sm:px-8 relative">
-          <div className="text-center max-w-xl mx-auto" data-reveal-3d>
+          <div className="text-center max-w-xl mx-auto" data-reveal>
             <span className="eyebrow">{t('home.whyUs')}</span>
             <h2 className="mt-3 font-[var(--font-display)] text-3xl sm:text-5xl font-bold tracking-tight text-gray-950 dark:text-gray-50">
               {t('home.everythingOnePlace')}
@@ -896,7 +643,7 @@ export default function Home() {
                 key={f.titleKey}
                 data-reveal
                 style={{ '--reveal-delay': `${i * 60}ms` } as React.CSSProperties}
-                className="card card-hover sheen tilt3d p-3 sm:p-6 text-center"
+                className="card card-hover sheen p-3 sm:p-6 text-center"
               >
                 <span className="icon-tile w-8 h-8 sm:w-11 sm:h-11 rounded-xl bg-gold-100 text-gold-700 flex items-center justify-center mx-auto">
                   <f.icon width={14} height={14} />
@@ -914,10 +661,10 @@ export default function Home() {
       </section>
 
       {/* ---------- REVIEWS ---------- */}
-      <section id="reviews" className="relative overflow-hidden py-14 sm:py-16 bg-white border-y border-gray-200/70 dark:border-gray-200/30">
+      <section id="reviews" className="band relative overflow-hidden py-16 sm:py-24 bg-white border-y border-gray-200/70 dark:border-gray-200/30">
         <div className="halo halo-gold" aria-hidden="true" />
         <div className="max-w-6xl mx-auto px-5 sm:px-8 relative">
-          <div className="text-center max-w-xl mx-auto" data-reveal-3d>
+          <div className="text-center max-w-xl mx-auto" data-reveal>
             <span className="eyebrow">{t('home.testimonials')}</span>
             <h2 className="mt-3 font-[var(--font-display)] text-4xl sm:text-5xl font-bold tracking-tight text-gray-950 dark:text-gray-50">
               {t('home.lovedByClients')}
@@ -931,7 +678,7 @@ export default function Home() {
                 key={r.name}
                 data-reveal
                 style={{ '--reveal-delay': `${i * 80}ms` } as React.CSSProperties}
-                className="card card-hover sheen tilt3d p-6"
+                className="card card-hover sheen p-6"
               >
                 <div className="flex gap-0.5 text-gold-500">
                   {Array.from({ length: r.rating }).map((_, j) => (
@@ -954,10 +701,10 @@ export default function Home() {
       </section>
 
       {/* ---------- CONTACT SECTION ---------- */}
-      <section id="contact" className="relative overflow-hidden py-14 sm:py-16 bg-white border-y border-gray-200/70 dark:border-gray-200/30">
+      <section id="contact" className="band relative overflow-hidden py-16 sm:py-24 bg-white border-y border-gray-200/70 dark:border-gray-200/30">
         <div className="halo halo-blue" aria-hidden="true" />
         <div className="max-w-6xl mx-auto px-5 sm:px-8 relative">
-          <div className="text-center max-w-xl mx-auto" data-reveal-3d>
+          <div className="text-center max-w-xl mx-auto" data-reveal>
             <span className="eyebrow">{t('home.visitUs')}</span>
             <h2 className="mt-3 font-[var(--font-display)] text-4xl sm:text-5xl font-bold tracking-tight text-gray-950 dark:text-gray-50">
               {t('home.getInTouch')}
@@ -968,7 +715,7 @@ export default function Home() {
 
           <div className="mt-10 grid grid-cols-3 gap-3 sm:gap-5" data-reveal>
             {/* Address */}
-            <div className="card card-hover sheen tilt3d p-3 sm:p-6 text-center">                <span className="icon-tile w-10 h-10 sm:w-14 sm:h-14 rounded-2xl bg-gradient-to-br from-gold-100 to-gold-200 text-gold-700 flex items-center justify-center mx-auto">
+            <div className="card card-hover sheen p-3 sm:p-6 text-center">                <span className="icon-tile w-10 h-10 sm:w-14 sm:h-14 rounded-2xl bg-gradient-to-br from-gold-100 to-gold-200 text-gold-700 flex items-center justify-center mx-auto">
                 <IconMapPin width={18} height={18} />
               </span>
               <h3 className="mt-2 sm:mt-3 font-semibold text-gray-900 dark:text-gray-100 text-[10px] sm:text-base">{t('home.visitUs')}</h3>
@@ -978,7 +725,7 @@ export default function Home() {
             </div>
 
             {/* Phone */}
-            <div className="card card-hover sheen tilt3d p-3 sm:p-6 text-center">                <span className="icon-tile w-10 h-10 sm:w-14 sm:h-14 rounded-2xl bg-gradient-to-br from-gold-100 to-gold-200 text-gold-700 flex items-center justify-center mx-auto">
+            <div className="card card-hover sheen p-3 sm:p-6 text-center">                <span className="icon-tile w-10 h-10 sm:w-14 sm:h-14 rounded-2xl bg-gradient-to-br from-gold-100 to-gold-200 text-gold-700 flex items-center justify-center mx-auto">
                 <IconPhone width={18} height={18} />
               </span>
               <h3 className="mt-2 sm:mt-3 font-semibold text-gray-900 dark:text-gray-100 text-[10px] sm:text-base">{t('home.callUs')}</h3>
@@ -988,11 +735,16 @@ export default function Home() {
               >
                 {shopPhone}
               </a>
-              <p className="mt-0.5 sm:mt-1 text-[7px] sm:text-xs text-gray-400 dark:text-gray-500">{t('home.availableBusinessHours')}</p>
+              {/* The live open/closed state came down here with the shop card.
+                  “Are you open?” is a question you ask the number you would
+                  call, and the hero no longer has room for it. */}
+              <p className={`mt-0.5 sm:mt-1 text-[7px] sm:text-xs ${isOpenNow ? 'font-semibold text-emerald-600 dark:text-emerald-400' : 'text-gray-400 dark:text-gray-500'}`}>
+                {hoursLabel}
+              </p>
             </div>
 
             {/* Email */}
-            <div className="card card-hover sheen tilt3d p-3 sm:p-6 text-center">                <span className="icon-tile w-10 h-10 sm:w-14 sm:h-14 rounded-2xl bg-gradient-to-br from-gold-100 to-gold-200 text-gold-700 flex items-center justify-center mx-auto">
+            <div className="card card-hover sheen p-3 sm:p-6 text-center">                <span className="icon-tile w-10 h-10 sm:w-14 sm:h-14 rounded-2xl bg-gradient-to-br from-gold-100 to-gold-200 text-gold-700 flex items-center justify-center mx-auto">
                 <IconMail width={18} height={18} />
               </span>
               <h3 className="mt-2 sm:mt-3 font-semibold text-gray-900 dark:text-gray-100 text-[10px] sm:text-base">{t('home.emailUs')}</h3>
@@ -1009,45 +761,30 @@ export default function Home() {
       </section>
 
       {/* ---------- CTA ---------- */}
-      <section className="py-14 sm:py-20">
-        <div className="max-w-4xl mx-auto px-5 sm:px-8">
-          <div className="hero-stage relative overflow-hidden rounded-3xl p-10 sm:p-16 text-center text-white shadow-2xl">
-            {/* The same camera scene as the hero, so the closing section
-                echoes the opening one: backdrop deep, orrery floating. */}
-            <div className="scene-3d">
-            {/* Console backdrop: three lobes + the same drifting grid as the
-                hero, so the closing section echoes the opening one. */}
-            <div className="aurora" aria-hidden="true">
-              <span />
-              <span />
-              <span />
-            </div>
-            <div className="grid-floor" aria-hidden="true" />
-            <div className="beam" aria-hidden="true" />
-            <div className="relative" data-reveal-3d>
-              <h2 className="font-[var(--font-display)] text-3xl sm:text-5xl font-bold tracking-tight">
-                {t('home.readyCut')}
-              </h2>
-              <p className="mt-4 text-gray-300 dark:text-gray-400 max-w-lg mx-auto">
-                {t('home.ctaSub')}
-              </p>
-              <div className="hero-actions mt-8 flex flex-col sm:flex-row items-center justify-center gap-3.5">
-                <Link
-                  href="/register"
-                  className="magnetic btn-primary btn-shine !px-8 !py-3.5 !text-base"
-                >
-                  {t('home.getStartedFree')}
-                  <IconArrowRight width={18} height={18} />
-                </Link>
-                <Link
-                  href="/login"
-                  className="magnetic btn-shine inline-flex items-center justify-center gap-2 rounded-xl px-8 py-3.5 text-sm font-semibold text-white border border-white/20 hover:bg-white/10 transition-all duration-200"
-                >
-                  {t('home.signIn')}
-                </Link>
-                <InstallAppButton tone="dark" />
-              </div>
-            </div>
+      {/* An ordinary band, not a second stage. The hero is the only place the
+          page performs now, so the closing panel makes the same offer in the
+          same voice as the sections above it: a heading, one line, the
+          buttons. That also removed the last reason for a `hero-stage` here —
+          its aurora, floor and light sweep were the hero's own, twice. */}
+      <section className="py-16 sm:py-24">
+        <div className="max-w-3xl mx-auto px-5 sm:px-8" data-reveal>
+          <div className="card p-8 sm:p-12 text-center">
+            <h2 className="font-[var(--font-display)] text-3xl sm:text-5xl font-bold tracking-tight text-gray-950 dark:text-gray-50">
+              {t('home.readyCut')}
+            </h2>
+            <span className="section-accent" aria-hidden="true" />
+            <p className="mt-4 text-gray-600 dark:text-gray-400 max-w-lg mx-auto">
+              {t('home.ctaSub')}
+            </p>
+            <div className="mt-8 flex flex-col sm:flex-row items-center justify-center gap-3.5">
+              <Link href="/register" className="magnetic btn-primary btn-shine !px-8 !py-3.5 !text-base">
+                {t('home.getStartedFree')}
+                <IconArrowRight width={18} height={18} />
+              </Link>
+              <Link href="/login" className="magnetic btn-secondary btn-shine !px-8 !py-3.5 !text-base">
+                {t('home.signIn')}
+              </Link>
+              <InstallAppButton />
             </div>
           </div>
         </div>
