@@ -30,7 +30,7 @@ export default function BarberLayout({ children }: { children: React.ReactNode }
           badge: 'bg-emerald-100 text-emerald-800',
           active: 'bg-gradient-to-r from-emerald-100 to-emerald-50 text-emerald-800 shadow-sm',
           avatar: 'bg-gradient-to-br from-emerald-400 to-emerald-600 text-white',
-          gradient: 'bg-gradient-to-br from-emerald-500 to-emerald-700',
+          gradient: 'bg-gradient-to-br from-emerald-500 to-emerald-700 text-white',
           mobileActiveText: 'text-emerald-700',
           mobileActiveBg: 'bg-emerald-50',
           mobileIndicator: 'from-emerald-400 to-emerald-500',

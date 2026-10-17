@@ -28,20 +28,21 @@ export default function ClientLayout({ children }: { children: React.ReactNode }
         role="client"
         roleLabel="Client"
         navItems={navItems}
-        // The whole app now runs the cool blue accent — the warm brand gold was
-        // retired app-wide by design decision. `.cool-portal` is the shared
-        // page frame; `.cool-theme` is the accent identity that paints it (see
-        // the identity section of globals.css).
+        // The client portal wears the same warm identity as the landing: cream
+        // ground, brass accents, warm-black dark mode. `.client-portal` is part
+        // of the warm identity in globals.css, so the shop looks the same
+        // before and after sign-in. The ink on a brass fill is the landing's
+        // `--brand-ink` (#14110d), not white — white on brass is 2.9:1.
         accent={{
-          badge: 'bg-blue-100 text-blue-800',
-          active: 'bg-gradient-to-r from-blue-100 to-blue-50 text-blue-800 shadow-sm',
-          avatar: 'bg-gradient-to-br from-blue-400 to-blue-600 text-white',
-          gradient: 'bg-gradient-to-br from-blue-500 to-blue-700',
-          mobileActiveText: 'text-blue-700',
-          mobileActiveBg: 'bg-blue-50',
-          mobileIndicator: 'from-blue-500 to-blue-600',
+          badge: 'bg-gold-100 text-gold-800',
+          active: 'bg-gradient-to-r from-gold-100 to-gold-50 text-gold-800 shadow-sm',
+          avatar: 'bg-gradient-to-br from-gold-400 to-gold-600 text-[#14110d]',
+          gradient: 'bg-gradient-to-br from-gold-500 to-gold-700 text-[#14110d]',
+          mobileActiveText: 'text-gold-700',
+          mobileActiveBg: 'bg-gold-50',
+          mobileIndicator: 'from-gold-500 to-gold-600',
         }}
-        className="cool-portal cool-theme"
+        className="cool-portal client-portal"
       >
         {children}
       </PortalShell>

@@ -83,7 +83,7 @@ const Avatar = ({
   }
 
   return (
-    <div className={`${sizeClass} rounded-full bg-gradient-to-br from-gold-400 to-gold-600 text-white flex items-center justify-center font-bold flex-shrink-0`}>
+    <div className={`${sizeClass} rounded-full bg-gradient-to-br from-gold-400 to-gold-600 text-[#14110d] flex items-center justify-center font-bold flex-shrink-0`}>
       {name?.charAt(0)?.toUpperCase() || '?'}
     </div>
   );
@@ -387,7 +387,7 @@ export default function ClientMessagesPage() {
                             onError={() => handleImageError(conv.id)}
                           />
                         ) : (
-                          <div className="w-full h-full bg-gradient-to-br from-gold-400 to-gold-600 text-white flex items-center justify-center font-bold text-[10px]">
+                          <div className="w-full h-full bg-gradient-to-br from-gold-400 to-gold-600 text-[#14110d] flex items-center justify-center font-bold text-[10px]">
                             {conv.partnerName?.charAt(0)?.toUpperCase() || 'B'}
                           </div>
                         )}
@@ -478,7 +478,7 @@ export default function ClientMessagesPage() {
                         <div
                           className={`max-w-[80%] md:max-w-[75%] px-3 md:px-4 py-2 md:py-2.5 rounded-2xl text-sm leading-relaxed shadow-sm ${
                             isMine
-                              ? 'bg-gradient-to-r from-gold-500 to-gold-600 text-white rounded-br-md'
+                              ? 'bg-gradient-to-r from-gold-500 to-gold-600 text-[#14110d] rounded-br-md'
                               : 'bg-white border border-gray-100 text-gray-800 rounded-bl-md'
                           }`}
                         >

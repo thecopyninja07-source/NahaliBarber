@@ -311,7 +311,7 @@ export default function PortalShell({ role, roleLabel, navItems, accent, classNa
             <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
               <div className="flex items-center justify-between h-16">
                 <Link href="/client/dashboard" className="flex items-center gap-2.5 group min-w-0">
-                  <span className={`w-9 h-9 rounded-xl ${accent.gradient} flex items-center justify-center text-white shadow-md group-hover:scale-105 transition-transform flex-shrink-0`}>
+                  <span className={`w-9 h-9 rounded-xl ${accent.gradient} flex items-center justify-center shadow-md group-hover:scale-105 transition-transform flex-shrink-0`}>
                     <IconScissors width={16} height={16} />
                   </span>
                   <div className="hidden sm:block leading-tight">
@@ -426,7 +426,7 @@ export default function PortalShell({ role, roleLabel, navItems, accent, classNa
         <div className="pt-[env(safe-area-inset-top)]">
           <div className="flex items-center justify-between gap-3 h-14 px-4">
             <div className="flex items-center gap-2.5 min-w-0">
-              <span className={`w-8 h-8 rounded-lg ${accent.gradient} flex items-center justify-center text-white shadow-md flex-shrink-0`}>
+              <span className={`w-8 h-8 rounded-lg ${accent.gradient} flex items-center justify-center shadow-md flex-shrink-0`}>
                 <IconScissors width={15} height={15} />
               </span>
               <h1 className="text-base sm:text-lg font-bold text-gray-900 truncate">
@@ -469,7 +469,7 @@ export default function PortalShell({ role, roleLabel, navItems, accent, classNa
         >
           <div className={`flex items-center ${sidebarOpen ? 'justify-between px-4' : 'justify-center'} h-16 border-b border-gray-100`}>
             <Link href={navItems[0].href} className="flex items-center gap-2">
-              <span className={`w-10 h-10 rounded-xl ${accent.gradient} flex items-center justify-center text-white shadow-md`}>
+              <span className={`w-10 h-10 rounded-xl ${accent.gradient} flex items-center justify-center shadow-md`}>
                 <IconScissors width={18} height={18} />
               </span>
               {sidebarOpen && (

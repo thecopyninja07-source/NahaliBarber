@@ -3247,10 +3247,12 @@ html.dark {
    warm black, and brass. Light theme is a cream ground with black ink; dark
    theme is the black stage with cream ink.
 
-   Two names, one identity. `.landing` is the landing page, whose hero rules
+   Three names, one identity. `.landing` is the landing page, whose hero rules
    are scoped to it; `.brand-theme` is for the pages that carry the brand
-   itself rather than a portal's accent — sign-in and register. Both read
-   this block, so neither can be left behind by a change to it.
+   itself rather than a portal's accent — sign-in and register; and
+   `.client-portal` is the customer portal after sign-in, so the shop reads the
+   same before and after booking. All three read this block, so none can be
+   left behind by a change to it.
 
    This is a token block and nothing else. A warm page wears the shared page
    frame (`cool-portal`) but NOT the cool identity, so it inherits the brand's
@@ -3266,7 +3268,11 @@ html.dark {
    which is what keeps them off the cool pages.
    ============================================================ */
 .landing,
-.brand-theme {
+.client-portal,
+.brand-theme,
+/* Dialogs and sheets are portaled to <body>, outside the portal root — the
+   body hook is what keeps them from falling back to the navy dark theme. */
+body:has(.client-portal) {
   /* Surfaces: the page canvas is the requested cream, not cool white. */
   --color-gray-50:  #fff5e1;
   --color-gray-100: #faf1de;
@@ -3344,7 +3350,9 @@ html.dark {
 }
 
 html.dark .landing,
-html.dark .brand-theme {
+html.dark .client-portal,
+html.dark .brand-theme,
+html.dark body:has(.client-portal) {
   /* The root sits on the canvas, so its own pair is delegated to the ramp
      rather than to a literal: `bg-gray-50` and `text-gray-900` are already on
      the element, and `dark:text-gray-100` reads a *surface* token for a text
@@ -3461,7 +3469,9 @@ html.dark .landing .band {
    pages is covered now: the hero's floating card, which this rule could not
    reach and which therefore needed a more specific pair of its own, is gone. */
 .landing .card,
-.brand-theme .card {
+.client-portal .card,
+.brand-theme .card,
+body:has(.client-portal) .card {
   background-color: var(--surface-card);
   border-color: var(--card-line);
 }
@@ -3480,15 +3490,54 @@ html.dark .landing .band {
    body too, and the body cannot see a token declared on a page root, so an
    `html::` override left these pages scrolling a pale-blue thumb on a navy
    ring. Tokens declared here inherit to both resolutions. */
-html:has(:is(.landing, .brand-theme)) {
+html:has(:is(.landing, .brand-theme, .client-portal)) {
   --page-root-bg:       #fff5e1;
   --scroll-thumb:       #ddcfb4;
   --scroll-thumb-hover: #cbb995;
   background-color: var(--page-root-bg);
 }
-html.dark:has(:is(.landing, .brand-theme)) {
+html.dark:has(:is(.landing, .brand-theme, .client-portal)) {
   --page-root-bg:       #0b0a09;
   --scroll-thumb:       #2a251f;
   --scroll-thumb-hover: #3a3327;
   background-color: var(--page-root-bg);
 }
+/* ── The customer portal's surfaces ──
+   The client portal now wears the brand identity, so `bg-white` panels become
+   warm paper instead of pure white slabs on the cream ground — the same
+   decision `.card` makes on the landing. The dark half is separate because
+   several shared dark rules are literals (`.dark .bg-gray-950` is a navy hex,
+   for instance), so a token cannot reach them; they are restated warm here.
+   Status colours — red, emerald, amber — are deliberately left alone. */
+.client-portal .bg-white,
+body:has(.client-portal) .bg-white {
+  background-color: var(--surface-card);
+}
+
+html.dark .client-portal .bg-gray-50,
+html.dark .client-portal .bg-gray-900,
+html.dark .client-portal .bg-gray-950 { background-color: #0b0a09; }
+html.dark .client-portal .bg-gray-50\/50,
+html.dark .client-portal .bg-gray-950\/50 { background-color: rgb(11 10 9 / 0.5); }
+html.dark .client-portal .bg-gray-900\/80,
+html.dark .client-portal .bg-gray-950\/80 { background-color: rgb(11 10 9 / 0.8); }
+html.dark .client-portal .bg-gray-950\/90 { background-color: rgb(11 10 9 / 0.9); }
+/* The dashboard's "next appointment" panel is a `from-gray-950 via-gray-900
+   to-gray-950` gradient with white text. In dark mode `--color-gray-950` is
+   the *ink* (cream), so the panel came out cream-on-cream. The ramp reads the
+   surface steps here instead. */
+html.dark .client-portal .from-gray-950 { --tw-gradient-from: #0b0a09; }
+html.dark .client-portal .via-gray-900 { --tw-gradient-via: #141210; }
+html.dark .client-portal .to-gray-950 { --tw-gradient-to: #0b0a09; }
+html.dark .client-portal .bg-gray-100 { background-color: rgb(27 24 21 / 0.6); }
+html.dark .client-portal .bg-gray-100\/85 { background-color: rgb(20 18 16 / 0.85); }
+html.dark .client-portal .bg-gray-200 { background-color: rgb(32 29 25 / 0.8); }
+html.dark .client-portal .bg-gray-300 { background-color: rgb(42 37 31 / 0.8); }
+html.dark .client-portal .bg-white\/85 { background-color: rgb(27 24 21 / 0.85); }
+html.dark .client-portal .bg-white\/95 { background-color: rgb(27 24 21 / 0.95); }
+html.dark .client-portal .border-gray-100,
+html.dark .client-portal .border-gray-200,
+html.dark .client-portal .border-gray-200\/10,
+html.dark .client-portal .border-gray-700\/60 { border-color: rgb(255 245 225 / 0.12); }
+html.dark .client-portal .border-gray-300 { border-color: rgb(255 245 225 / 0.18); }
+

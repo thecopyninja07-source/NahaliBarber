@@ -37,7 +37,7 @@ export default function OwnerLayout({ children }: { children: React.ReactNode })
           badge: 'bg-blue-100 text-blue-800',
           active: 'bg-gradient-to-r from-blue-100 to-blue-50 text-blue-800 shadow-sm',
           avatar: 'bg-gradient-to-br from-blue-400 to-blue-600 text-white',
-          gradient: 'bg-gradient-to-br from-blue-500 to-blue-700',
+          gradient: 'bg-gradient-to-br from-blue-500 to-blue-700 text-white',
           mobileActiveText: 'text-blue-700',
           mobileActiveBg: 'bg-blue-50',
           mobileIndicator: 'from-blue-500 to-blue-600',

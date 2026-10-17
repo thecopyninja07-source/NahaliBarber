@@ -82,7 +82,7 @@ const BarberPickerRow = ({ barber, onSelect }: { barber: any; onSelect: (b: any)
       onClick={() => onSelect(barber)}
       className="w-full flex items-center gap-3 p-3 rounded-2xl border border-gray-200 bg-white hover:border-emerald-300 hover:bg-emerald-50/50 transition-colors text-left"
     >
-      <div className="w-11 h-11 rounded-full bg-gradient-to-br from-gold-400 to-gold-600 text-white flex items-center justify-center font-bold overflow-hidden flex-shrink-0">
+      <div className="w-11 h-11 rounded-full bg-gradient-to-br from-gold-400 to-gold-600 text-[#14110d] flex items-center justify-center font-bold overflow-hidden flex-shrink-0">
         {avatarUrl && !imageError ? (
           <img
             src={avatarUrl}
@@ -587,7 +587,7 @@ export default function ClientAppointmentsPage() {
             onClick={() => setFilter(f)}
             className={`px-4 py-2 rounded-xl text-sm font-semibold transition-all ${
               filter === f
-                ? 'bg-gradient-to-r from-gold-500 to-gold-600 text-white shadow-[var(--shadow-gold)]'
+                ? 'bg-gradient-to-r from-gold-500 to-gold-600 text-[#14110d] shadow-[var(--shadow-gold)]'
                 : 'bg-white border border-gray-200 text-gray-600 hover:border-gold-300 hover:text-gold-700'
             }`}
           >
@@ -663,7 +663,7 @@ export default function ClientAppointmentsPage() {
                 {/* Top row: Time, Date, Status */}
                 <div className="flex items-center justify-between mb-3">
                   <div className="flex items-center gap-3">
-                    <div className="w-9 h-9 sm:w-12 sm:h-12 rounded-xl sm:rounded-2xl bg-gradient-to-br from-gold-400 to-gold-600 text-white flex items-center justify-center flex-shrink-0">
+                    <div className="w-9 h-9 sm:w-12 sm:h-12 rounded-xl sm:rounded-2xl bg-gradient-to-br from-gold-400 to-gold-600 text-[#14110d] flex items-center justify-center flex-shrink-0">
                       <IconCalendar width={16} height={16} className="sm:w-[20px] sm:h-[20px]" />
                     </div>
                     <div>
@@ -676,7 +676,7 @@ export default function ClientAppointmentsPage() {
 
                 {/* Middle: Service, Barber, Duration */}
                 <div className="flex items-center gap-3 py-3 border-t border-b border-gray-100">
-                  <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-full bg-gradient-to-br from-gold-400 to-gold-600 text-white flex items-center justify-center font-bold overflow-hidden flex-shrink-0">
+                  <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-full bg-gradient-to-br from-gold-400 to-gold-600 text-[#14110d] flex items-center justify-center font-bold overflow-hidden flex-shrink-0">
                     {showImage ? (
                       <img 
                         src={avatarUrl} 

@@ -279,7 +279,7 @@ export default function ClientWaitingListPage() {
 
       {/* ===== ACTIVE OFFER ===== */}
       {offered && (
-        <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-gold-500 via-amber-500 to-gold-600 p-5 sm:p-7 text-white shadow-xl animate-pop">
+        <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-gold-500 via-amber-500 to-gold-600 p-5 sm:p-7 text-[#14110d] shadow-xl animate-pop">
           <div className="absolute -top-16 -right-16 w-56 h-56 rounded-full bg-white/15 blur-3xl pointer-events-none" />
           <div className="relative">
             <div className="flex items-center justify-between gap-3 flex-wrap">
@@ -376,7 +376,7 @@ export default function ClientWaitingListPage() {
                   }`}
                   style={{ animationDelay: `${idx * 40}ms` }}
                 >
-                  <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-gold-400 to-gold-600 text-white flex items-center justify-center font-bold shrink-0 text-xs">
+                  <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-gold-400 to-gold-600 text-[#14110d] flex items-center justify-center font-bold shrink-0 text-xs">
                     #{entry.position}
                   </div>
                   <div className="flex-1 min-w-0">
