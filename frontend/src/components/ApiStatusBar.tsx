@@ -15,6 +15,9 @@ import { useApiStatus, type ApiFailureKind } from '@/lib/apiStatus';
 // render, so this re-render is what keeps it in sync with pending writes.
 import { useWriteNotices } from '@/lib/writeFeedback';
 import { useI18n } from '@/lib/i18n';
+// The retry countdown is a count of seconds, and Arabic changes the word with
+// it (ثانية واحدة · ثانيتان · ثوانٍ), so it goes through the ladder.
+import { counted } from '@/lib/duration';
 import { IconAlert, IconRefresh, IconX } from '@/components/icons';
 
 const TONE: Record<ApiFailureKind, string> = {
@@ -98,7 +101,7 @@ export default function ApiStatusBar() {
   const actionLabel = api.retrying
     ? t('api.retrying')
     : waitLocked
-      ? t('api.tryIn', { s: secondsLeft })
+      ? counted(t, 'api.tryIn', secondsLeft)
       : t('api.retry');
 
   return (

@@ -259,7 +259,9 @@ export default function ClientMessagesPage() {
       const res = await fetch(`${API_URL}/api/v1/messages`, {
         method: 'POST',
         headers: { ...authHeaders(), 'Content-Type': 'application/json' },
-        body: JSON.stringify({ receiver_id: barber.id, content: 'Hello! 👋' }),
+        // The first line is written by the app, so it is in the client's own
+        // language — the `msg.hello` string the empty state already shows.
+        body: JSON.stringify({ receiver_id: barber.id, content: t('msg.hello') }),
       });
       const data = await res.json();
       if (data.success && data.data) {
@@ -268,11 +270,11 @@ export default function ClientMessagesPage() {
         const newConv: Conversation = {
           id: msg.conversation_id,
           partnerId: barber.id,
-          partnerName: barber.name || 'Barber',
+          partnerName: barber.name || t('auth.barber'),
           partnerAvatar: barber.avatar_url || null,
           partnerPhone: barber.phone || '',
           partnerRole: 'barber',
-          lastMessage: 'Hello! 👋',
+          lastMessage: t('msg.hello'),
           lastMessageAt: new Date().toISOString(),
           unread: 0,
         };

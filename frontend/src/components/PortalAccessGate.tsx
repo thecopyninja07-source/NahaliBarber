@@ -17,6 +17,7 @@
 
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
+import { useI18n } from '@/lib/i18n';
 
 export type PortalRole = 'client' | 'barber' | 'owner';
 
@@ -24,12 +25,6 @@ const HOME: Record<PortalRole, string> = {
   client: '/client/dashboard',
   barber: '/barber/dashboard',
   owner: '/owner/dashboard',
-};
-
-const LABEL: Record<PortalRole, string> = {
-  client: 'Client',
-  barber: 'Barber',
-  owner: 'Owner',
 };
 
 export default function PortalAccessGate({
@@ -40,6 +35,12 @@ export default function PortalAccessGate({
   children: React.ReactNode;
 }) {
   const router = useRouter();
+  // This gate is the first thing every portal paints, so its two lines are the
+  // first words a French or Arabic user reads — they used to be a hardcoded
+  // English "Checking access…" and an English role name ("Barber access only").
+  // The role label comes from auth.*, which is the same word the shell's own
+  // badge shows.
+  const { t } = useI18n();
 
   const [access, setAccess] = useState<'checking' | 'allowed' | 'denied'>('checking');
 
@@ -72,7 +73,9 @@ export default function PortalAccessGate({
           <span className="text-3xl" aria-hidden>🔒</span>
         )}
         <p className="text-sm font-medium text-gray-600">
-          {access === 'checking' ? 'Checking access…' : `${LABEL[requiredRole]} access only — redirecting…`}
+          {access === 'checking'
+            ? t('common.checkingAccess')
+            : t('common.roleOnlyAccess', { role: t(`auth.${requiredRole}`) })}
         </p>
       </div>
     );

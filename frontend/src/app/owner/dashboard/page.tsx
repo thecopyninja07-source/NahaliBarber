@@ -289,7 +289,7 @@ const BarberCard = ({ barber, index = 0 }: any) => {
             wrap the stats onto their own line instead of squeezing this one. */}
         <div className="flex min-w-[11rem] flex-1 items-center gap-3">
           <span
-            className="hidden w-4 shrink-0 text-center font-[var(--font-display)] text-base font-bold tabular-nums sm:block"
+            className="hidden w-4 shrink-0 text-center font-display text-base font-bold tabular-nums sm:block"
             style={{ color: index === 0 ? tier.accent : 'var(--text-faint)' }}
           >
             {index + 1}
@@ -407,10 +407,25 @@ const STATUS_ACCENT: Record<string, string> = {
   cancelled: ACCENT.rose,
 };
 
+// The appointment status the API sends, resolved through the shared `status.*`
+// words. This used to build a dictionary key out of the slug — 'owner.' plus
+// the status — so a status the owner dictionary did not carry, `no_show` for
+// one, printed the raw key ('owner.no_show') into the activity list. An
+// unmapped slug now shows itself instead of a key that means nothing.
+const STATUS_KEYS: Record<string, string> = {
+  pending: 'status.pending',
+  confirmed: 'status.confirmed',
+  completed: 'status.completed',
+  cancelled: 'status.cancelled',
+  no_show: 'status.no_show',
+};
+
 const ActivityRow = ({ activity }: any) => {
   const { t, dateLocale } = useI18n();
   const accent = STATUS_ACCENT[activity.status] || ACCENT.sky;
-  const statusLabel = t(`owner.${activity.status}`);
+  const statusLabel = STATUS_KEYS[activity.status]
+    ? t(STATUS_KEYS[activity.status])
+    : activity.status;
 
   const when = (() => {
     // `date` arrives either as "YYYY-MM-DD" or as a full ISO string (pg maps
@@ -467,7 +482,7 @@ const TopServiceRow = ({ service, index, total }: any) => {
 
   return (
     <div className="flex items-center gap-3">
-      <span className="w-4 shrink-0 text-center font-[var(--font-display)] text-sm font-bold tabular-nums text-[var(--text-faint)]">
+      <span className="w-4 shrink-0 text-center font-display text-sm font-bold tabular-nums text-[var(--text-faint)]">
         {index + 1}
       </span>
       <div className="min-w-0 flex-1">

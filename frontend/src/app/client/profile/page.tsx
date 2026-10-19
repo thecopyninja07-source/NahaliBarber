@@ -10,6 +10,10 @@ import { translateApiError } from '@/lib/translateError';
 import { getRewardName, getRewardDescription } from '@/lib/rewards';
 import AvatarUpload from '@/components/AvatarUpload';
 import { fetchWithRetry } from '@/lib/fetchWithRetry';
+// Points are a counted noun in Arabic — 1 نقطة, 2 نقطتين, 3–10 نقاط, 11+ نقطة —
+// so every count the loyalty card prints goes through the ladder rather than
+// into a fixed "{points} نقطة".
+import { counted } from '@/lib/duration';
 import ConfirmDialog from '@/components/ConfirmDialog';
 import {
   IconUser,
@@ -199,7 +203,13 @@ export default function ClientProfilePage() {
       if (data.success) {
         setToast({
           title: t('client.profile.redeemedTitle', { name: data.data.reward }),
-          message: t('client.profile.redeemedMsg', { spent: data.data.points_spent, remaining: data.data.remaining_points }),
+          // Two counts in one line, each through its own ladder: in Arabic the
+          // spent points and the remaining ones inflect separately, so one call
+          // cannot answer both. They meet on the app's own separator.
+          message: [
+            counted(t, 'client.profile.redeemedSpent', data.data.points_spent),
+            counted(t, 'client.profile.redeemedRemaining', data.data.remaining_points),
+          ].join(' · '),
         });
         loadData(token);
       } else {
@@ -256,7 +266,10 @@ export default function ClientProfilePage() {
             <div className="flex flex-wrap gap-2 mt-3">
               <span className={`badge ${tierMeta.cls}`}>
                 <IconAward width={12} height={12} />
-                {t('client.profile.tier', { tier: tier })}
+                {/* The badge names the tier in the reader's language — the
+                    loyalty card below has always done this; the header was
+                    still printing the raw English tier name from the API. */}
+                {t('client.profile.tier', { tier: t(TIER_KEY[tier] || 'common.tiers.Bronze') })}
               </span>
               <span className="badge" style={{ backgroundColor: credColor + '15', color: credColor }}>
                 <IconShield width={12} height={12} />
@@ -289,7 +302,7 @@ export default function ClientProfilePage() {
                 {nextTier ? t('client.profile.nextTier', { tier: t('client.profile.tier', { tier: t(TIER_KEY[nextTier] || 'common.tiers.Bronze') }) }) : t('client.profile.maxTier')}
               </p>
               <p className="text-xs text-gray-400 mt-0.5">
-                {nextTierRange ? t('client.profile.pointsNeeded', { points: nextTierRange[0] }) : t('client.profile.vip')}
+                {nextTierRange ? counted(t, 'client.profile.pointsNeeded', nextTierRange[0]) : t('client.profile.vip')}
               </p>
             </div>
           </div>
@@ -302,8 +315,8 @@ export default function ClientProfilePage() {
           </div>
 
           <div className="mt-5 pt-4 border-t border-gray-100 flex items-center justify-between text-xs text-gray-400">
-            <span>{t('client.profile.visitsCompleted', { count: credibility?.total_completed || 0 })}</span>
-            <span>{t('client.profile.noShows', { count: credibility?.total_no_shows || 0 })}</span>
+            <span>{counted(t, 'client.profile.visitsCompleted', credibility?.total_completed || 0)}</span>
+            <span>{counted(t, 'client.profile.noShows', credibility?.total_no_shows || 0)}</span>
           </div>
         </div>
 
@@ -400,7 +413,7 @@ export default function ClientProfilePage() {
                       ? t('common.saving') 
                       : canAfford 
                         ? t('client.profile.redeem') 
-                        : t('client.profile.needMore', { points: reward.points_required - points })
+                        : counted(t, 'client.profile.needMore', reward.points_required - points)
                     }
                   </button>
                 </div>
@@ -467,7 +480,9 @@ export default function ClientProfilePage() {
       <ConfirmDialog
         open={!!redeemTarget}
         title={t('client.profile.redeem')}
-        message={t('client.profile.redeemConfirm', { name: redeemTarget?.name ?? '', points: redeemTarget?.points_required ?? 0 })}
+        message={counted(t, 'client.profile.redeemConfirm', redeemTarget?.points_required ?? 0, {
+          name: redeemTarget?.name ?? '',
+        })}
         busy={redeemingId !== null}
         onConfirm={doRedeemReward}
         onCancel={() => setRedeemTarget(null)}

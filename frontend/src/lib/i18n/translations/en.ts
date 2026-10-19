@@ -20,6 +20,10 @@ const en: Record<string, string> = {
   'common.viewAll': 'View All →',
   'common.enterValue': 'Enter value...',
   'common.pts': 'pts',
+  // How translated items are joined into one line (the affected roles on the
+  // error monitor). Arabic uses its own comma, and its glyph is mirrored —
+  // joining with a Latin ',' leaves the wrong mark inside an RTL sentence.
+  'common.listSeparator': ', ',
   'common.clear': 'Clear',
   'common.send': 'Send',
   'common.showPassword': 'Show password',
@@ -34,6 +38,33 @@ const en: Record<string, string> = {
   'common.changeLanguage': 'Change language',
   'common.retry': 'Try again',
   'common.goBack': 'Go back',
+  // PortalAccessGate: the two lines every portal paints before its first
+  // screen. {role} is the auth.* word (Client / Barber / Owner), not a
+  // hardcoded English one.
+  'common.checkingAccess': 'Checking access…',
+  'common.roleOnlyAccess': '{role} access only — redirecting…',
+
+  // units
+  // A duration is a NUMBER plus a unit, and the unit belongs to the reader's
+  // language. The number lives inside the string so a language can order the
+  // pair itself (Arabic puts the unit after the number, with its own word) and
+  // no screen has to glue "{n}" to an English "min". Every duration in the app
+  // goes through these three keys, so a new screen cannot invent a fourth
+  // spelling of "30 min".
+  'units.min': '{n} min',
+  'units.hour': '{n} h',
+  'units.hourMin': '{h} h {m} min',
+  // The age of something ("last seen ...") and the day tier of a window.
+  // `units.moment` is the sub-minute case: the sentences around an age already
+  // say "ago", so the slot has to hold a length of time, not the word "just
+  // now" — that produced "Last seen just now ago".
+  'units.moment': 'a moment',
+  'units.day': '{n} d',
+  // A language whose counted nouns change with the number can add the forms
+  // "units.day.two" / ".few" / ".many" beside this one and the duration
+  // formatter will pick them (see countForm in lib/duration.ts). Arabic does —
+  // "7 أيام" but "30 يوم" — and English and French need no extra entry because
+  // a day reads the same at every count.
 
   // notifications UI
   'notifications.title': 'Notifications',
@@ -192,7 +223,7 @@ const en: Record<string, string> = {
   'api.serverSub': 'Some data may be missing or out of date. Trying again usually fixes it.',
   'api.retry': 'Try again',
   'api.retrying': 'Trying…',
-  'api.tryIn': 'Try again in {s}s',
+  'api.tryIn': 'Try again in {n}s',
   'api.dismiss': 'Dismiss',
   'api.blockedTitle': 'We couldn\'t load this page',
   'api.blockedSub': 'The data didn\'t arrive. Check your connection, then try again.',
@@ -293,10 +324,19 @@ const en: Record<string, string> = {
   'owner.errors.total': 'Total Errors',
   'owner.errors.fatal': 'Fatal',
   'owner.errors.errors': 'Errors',
+  // The severity chip on a row and in the filter — one word, read beside the
+  // 'sourceClient' and 'envProduction' chips, which are already translated.
+  'owner.errors.severityFatal': 'Fatal',
+  'owner.errors.severityError': 'Error',
+  'owner.errors.severityWarning': 'Warning',
   'owner.errors.affectedUsers': 'Affected Users',
   'owner.errors.last24h': 'Error Timeline (Last 24h)',
-  'owner.errors.hourCount': '{count} errors',
-  'owner.errors.hourCountOne': '1 error',
+  // The counted strings on this page run through the ladder in lib/duration
+  // (counted()): a locale defines only the forms that differ from its base
+  // string, so English names the singular and Arabic walks its own ladder.
+  // See scripts/duration-units.test.js.
+  'owner.errors.hourCount': '{n} errors',
+  'owner.errors.hourCount.one': '1 error',
   'owner.errors.noRecentErrors': 'No errors in the last 24 hours',
   'owner.errors.topErrors': 'Top Recurring Errors',
   'owner.errors.searchErrors': 'Search errors...',
@@ -305,7 +345,8 @@ const en: Record<string, string> = {
   'owner.errors.sourceApi': 'API',
   'owner.errors.sourceBackend': 'Server',
   'owner.errors.serverFaults': 'Server Faults',
-  'owner.errors.lastSeenAgo': 'Last seen {time} ago · {count} occurrences',
+  'owner.errors.lastSeenAgo': 'Last seen {time} ago · {n} occurrences',
+  'owner.errors.lastSeenAgo.one': 'Last seen {time} ago · 1 occurrence',
   'owner.errors.noErrors': 'No errors reported yet',
   'owner.errors.noResults': 'No errors match your filter',
   'owner.errors.active': 'Active',
@@ -328,9 +369,25 @@ const en: Record<string, string> = {
   'owner.errors.confirmClearResolved': 'Delete every resolved error — nothing seen in the last {window}. Anything still happening stays.',
   'owner.errors.confirmClearAll': 'Delete every error report in this list. This cannot be undone.',
   'owner.errors.confirmClearGroup': 'Delete every occurrence of “{message}” from this origin only. This cannot be undone.',
-  'owner.errors.cleared': '{count} reports deleted',
-  'owner.errors.clearedOne': '1 report deleted',
+  'owner.errors.cleared': '{n} reports deleted',
+  'owner.errors.cleared.one': '1 report deleted',
   'owner.errors.clearFailed': 'Could not clear the reports',
+  // The digest row and the scheduler card. `digest` is the build hash React
+  // attaches to a crash; the scheduler keys describe the single job that sweeps
+  // reminders and expiries, and whether the external trigger that fires it in
+  // production is still alive. Both used to be English literals in the page.
+  'owner.errors.digest': 'Digest:',
+  'owner.errors.scheduler.stopped': 'Scheduler stopped',
+  'owner.errors.scheduler.runningFailed': 'Scheduler running — last sweep failed',
+  'owner.errors.scheduler.running': 'Scheduler running',
+  'owner.errors.scheduler.modeExternal': 'External trigger',
+  'owner.errors.scheduler.modeInProcess': 'In-process',
+  'owner.errors.scheduler.lastSuccess': 'Last successful run:',
+  'owner.errors.scheduler.never': 'never since server start',
+  'owner.errors.scheduler.staleExternal': '⚠️ The external trigger has not fired since the server started. Check the cron job that calls /api/v1/cron/run.',
+  'owner.errors.scheduler.staleExternalWatchdog': '⚠️ The external trigger has not fired since the server started — sweeps are running only through the watchdog fallback. Check the cron job that calls /api/v1/cron/run.',
+  'owner.errors.scheduler.lastError': 'Last sweep error:',
+  'owner.errors.scheduler.runs': 'Runs since server start: {runs} · failures: {failures}',
 
   // Login Page
   'login.brandTitle1': 'The Art of',
@@ -379,9 +436,6 @@ const en: Record<string, string> = {
   // thing you would say to a customer standing in front of you.
   'home.craftedServices': 'Pick your cut',
   'home.servicesSub': 'Every price is on the card.',
-  // {n} is the number of minutes and stays inside the string, so Arabic can
-  // order the number and the unit correctly.
-  'home.minutesShort': '{n} min',
   'home.whyUs': 'Why book here',
   'home.everythingOnePlace': 'What you get',
   'home.featuresSub': 'Book, move or cancel your slot, and get a reminder before it.',
@@ -694,6 +748,9 @@ const en: Record<string, string> = {
   'client.arrivalConfirmedMsg': "You've confirmed your arrival for {time}. See you soon!",
   'client.profile.reviews': 'reviews',
   'client.profile.available': 'Available',
+  // Shown in the barber's profile where a join date would go — the API sends
+  // no `since`, so this is what a client sees beside the clock icon.
+  'client.profile.newBarber': 'New barber',
   'client.profile.barberBio': 'Professional barber specializing in {specialties}.',
 
   // Client Appointments Page
@@ -740,6 +797,7 @@ const en: Record<string, string> = {
   'client.appointments.reviewFailed': 'Failed to submit review',
   'client.appointments.reviewServerFailed': 'Could not submit review',
   'client.reviewStars': '{count} stars',
+  'client.reviewStars.one': '1 star',
 
   // Client Profile Page
   'client.profile.tier': '{tier} Member',
@@ -747,20 +805,24 @@ const en: Record<string, string> = {
   'client.profile.loyaltyPoints': 'Loyalty Points',
   'client.profile.nextTier': 'Next tier: {tier}',
   'client.profile.maxTier': 'Highest tier reached 🎉',
-  'client.profile.pointsNeeded': '{points} points needed',
+  'client.profile.pointsNeeded': '{n} points needed',
+  'client.profile.pointsNeeded.one': '1 point needed',
   'client.profile.vip': "You're a VIP!",
   'client.profile.visitsCompleted': '{count} visits completed',
+  'client.profile.visitsCompleted.one': '1 visit completed',
   'client.profile.noShows': '{count} no-shows',
+  'client.profile.noShows.one': '1 no-show',
   'client.profile.credibilityScore': 'Credibility Score',
   'client.profile.rewardsStore': 'Rewards Store',
   'client.profile.rewardsStoreSub': 'Spend your points on exclusive perks',
   'client.profile.reward': 'Reward',
   'client.profile.redeem': 'Redeem',
-  'client.profile.needMore': 'Need {points} more',
+  'client.profile.needMore': 'Need {n} more',
   'client.profile.editProfile': 'Edit Profile',
   'client.profile.saveProfile': 'Save Profile',
 
-  'client.profile.redeemConfirm': 'Redeem "{name}" for {points} points?',
+  'client.profile.redeemConfirm': 'Redeem "{name}" for {n} points?',
+  'client.profile.redeemConfirm.one': 'Redeem "{name}" for 1 point?',
   'loyalty.rewards.discount10.name': '10% Discount',
   'loyalty.rewards.discount10.description': 'Get 10% off your next service',
   'loyalty.rewards.beardTrim.name': 'Free Beard Trim',
@@ -768,7 +830,11 @@ const en: Record<string, string> = {
   'loyalty.rewards.freeHaircut.name': 'Free Haircut',
   'loyalty.rewards.freeHaircut.description': 'Get one free haircut',
   'client.profile.redeemedTitle': 'Redeemed: {name}',
-  'client.profile.redeemedMsg': '{spent} points spent · {remaining} remaining',
+  // Two numbers in one message: what was spent and what is left. Each goes
+  // through its own ladder, so the two counted phrases meet in the page.
+  'client.profile.redeemedSpent': '{n} points spent',
+  'client.profile.redeemedSpent.one': '1 point spent',
+  'client.profile.redeemedRemaining': '{n} remaining',
   'client.profile.redeemFailed': 'Failed to redeem reward',
   'client.profile.redeemServerFailed': 'Could not redeem reward',
 
@@ -780,6 +846,7 @@ const en: Record<string, string> = {
   // ========== BARBER CALENDAR ==========
   'barber.calendar.today': 'Today',
   'barber.calendar.appointmentsCount': '{count} appointments',
+  'barber.calendar.appointmentsCount.one': '1 appointment',
   'barber.calendar.confirmedCount': '{count} confirmed',
   'barber.calendar.completedCount': '{count} completed',
   'barber.calendar.awaitingCheckIn': '{count} awaiting check-in',
@@ -1117,6 +1184,7 @@ const en: Record<string, string> = {
   'owner.settings.loyaltyDesc': 'Turn the loyalty program on or off',
   'owner.settings.addReward': 'Add Reward',
   'owner.settings.rewardsCount': '{count} Rewards',
+  'owner.settings.rewardsCount.one': '1 Reward',
   'owner.settings.noRewards': 'No rewards created yet',
   'owner.settings.noRewardsSub': 'Create your first loyalty reward to engage customers',
   'owner.settings.dangerZone': 'Danger Zone',
@@ -1183,11 +1251,12 @@ const en: Record<string, string> = {
   'client.waitingList.title': 'Waiting List',
   'client.waitingList.subtitle': 'Never miss a spot — join the line and we\'ll notify you when a slot opens.',
   'client.waitingList.offerTitle': '🎉 A spot opened up!',
-  'client.waitingList.offerBody': 'A spot opened at {time} on {date} for {service}. You have {window} minutes to reply.',
+  'client.waitingList.offerBody': 'A spot opened at {time} on {date} for {service}. You have {n} minutes to reply.',
+  'client.waitingList.offerBody.one': 'A spot opened at {time} on {date} for {service}. You have 1 minute to reply.',
   'client.waitingList.accept': 'Accept',
   'client.waitingList.decline': 'Decline',
   'client.waitingList.expired': 'This offer has expired.',
-  'client.waitingList.secondsLeft': '{s}s left',
+  'client.waitingList.secondsLeft': '{n}s left',
   'client.waitingList.joinTitle': 'Join the waiting list',
   'client.waitingList.joinSub': 'Pick a barber, a day, and a preferred time.',
   'client.waitingList.barber': 'Barber',

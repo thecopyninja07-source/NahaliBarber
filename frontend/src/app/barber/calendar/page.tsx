@@ -10,6 +10,10 @@ import { translateApiError } from '@/lib/translateError';
 import { useRealtime } from '@/lib/useRealtime';
 import { fetchWithRetry } from '@/lib/fetchWithRetry';
 import { writeRequest } from '@/lib/writeFeedback';
+import { formatMoney } from '@/lib/money';
+// counted: the day's summary counts APPOINTMENTS, and Arabic changes the word
+// (and the adjective that follows it) with the number — موعد · موعدان · مواعيد.
+import { counted, formatDuration } from '@/lib/duration';
 import {
   IconCalendar,
   IconChevronLeft,
@@ -296,7 +300,10 @@ const CustomCalendar = ({
 // MAIN PAGE COMPONENT
 // ============================================
 function BarberCalendarContent() {
-  const { t, dir } = useI18n();
+  // `locale` is for the walk-in service list, which prints a price and a
+  // length per service alongside its name — both have to read as the barber's
+  // own language, the same way the settings list already does.
+  const { t, dir, locale } = useI18n();
   const router = useRouter();
   const searchParams = useSearchParams();
   const isRTL = dir === 'rtl';
@@ -898,13 +905,13 @@ function BarberCalendarContent() {
     // Locale-aware list separator: Arabic uses ، while French/English use a comma.
     const sep = isRTL ? '،' : ', ';
     let text = isToday ? t('barber.calendar.today') : getTranslatedDay(selectedDate);
-    text += ` — ${t('barber.calendar.appointmentsCount', { count: counts.total })}`;
+    text += ` — ${counted(t, 'barber.calendar.appointmentsCount', counts.total)}`;
     
     if (counts.confirmed > 0) {
-      text += `${sep}${t('barber.calendar.confirmedCount', { count: counts.confirmed })}`;
+      text += `${sep}${counted(t, 'barber.calendar.confirmedCount', counts.confirmed)}`;
     }
     if (counts.completed > 0) {
-      text += `${sep}${t('barber.calendar.completedCount', { count: counts.completed })}`;
+      text += `${sep}${counted(t, 'barber.calendar.completedCount', counts.completed)}`;
     }
     if (awaitingCheckIn > 0) {
       text += ` • ${t('barber.calendar.awaitingCheckIn', { count: awaitingCheckIn })}`;
@@ -1135,7 +1142,7 @@ function BarberCalendarContent() {
                       <div className="text-center">
                         <p className="text-lg sm:text-2xl font-bold text-amber-700 leading-none">{appt.time}</p>
                         <p className="text-[9px] sm:text-[11px] text-gray-400 mt-0.5 sm:mt-1">
-                          {appt.duration_minutes || 30} min
+                          {formatDuration(t, appt.duration_minutes || 30)}
                         </p>
                       </div>
                     </div>
@@ -1457,7 +1464,7 @@ function BarberCalendarContent() {
                   >
                     {services.map((s) => (
                       <option key={s.id} value={s.id}>
-                        {s.name} — {s.price} DT ({s.duration_minutes} min)
+                        {s.name} — {formatMoney(s.price, locale)} ({formatDuration(t, s.duration_minutes)})
                       </option>
                     ))}
                   </select>

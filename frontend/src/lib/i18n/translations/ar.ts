@@ -20,6 +20,8 @@ const ar: Record<string, string> = {
   'common.viewAll': 'عرض الكل ←',
   'common.enterValue': 'أدخل قيمة...',
   'common.pts': 'نقطة',
+  // قاعدة القائمة مفصولة بالفاصلة العربية «،» لا باللاتينية «,».
+  'common.listSeparator': '، ',
   'common.clear': 'مسح',
   'common.send': 'إرسال',
   'common.showPassword': 'إظهار كلمة المرور',
@@ -34,6 +36,23 @@ const ar: Record<string, string> = {
   'common.changeLanguage': 'تغيير اللغة',
   'common.retry': 'إعادة المحاولة',
   'common.goBack': 'رجوع',
+  'common.checkingAccess': 'جارٍ التحقق من الصلاحية…',
+  'common.roleOnlyAccess': 'هذه الصفحة لـ {role} فقط — جارٍ التحويل…',
+
+  // units — دقيقة (د) و ساعة (س)، بعد الرقم كما في بقية الواجهة.
+  'units.min': '{n} د',
+  'units.hour': '{n} س',
+  'units.hourMin': '{h} س {m} د',
+  // عمر الخطأ، والمدة باليوم. «لحظة» تملأ الخانة حين يقل العمر عن دقيقة،
+  // لأن الجملة حولها تقول «منذ» بنفسها.
+  'units.moment': 'لحظة',
+  // اليوم كلمة لا اختصار، والعدد يغيّر شكلها: بعد 3 إلى 10 جمع (7 أيام)،
+  // وبالاثنين مثنى بلا رقم قبله (يومين) لأن «2 يومين» لا تُقال. الصيغتان
+  // موجودتان هنا، وما عداهما يرجع إلى 'units.day'. انظر countForm() في
+  // lib/duration.ts — ولا داعي لهما في en/fr لأن العدد لا يغيّر الكلمة فيهما.
+  'units.day': '{n} يوم',
+  'units.day.two': 'يومين',
+  'units.day.few': '{n} أيام',
 
   // notifications UI
   'notifications.title': 'الإشعارات',
@@ -188,7 +207,10 @@ const ar: Record<string, string> = {
   'api.serverSub': 'قد تكون بعض البيانات ناقصة أو قديمة. إعادة المحاولة تحلّ المشكلة عادةً.',
   'api.retry': 'أعد المحاولة',
   'api.retrying': 'جارٍ المحاولة…',
-  'api.tryIn': 'أعد المحاولة خلال {s} ثانية',
+  'api.tryIn': 'أعد المحاولة خلال {n} ثانية',
+  'api.tryIn.one': 'أعد المحاولة خلال ثانية واحدة',
+  'api.tryIn.two': 'أعد المحاولة خلال ثانيتين',
+  'api.tryIn.few': 'أعد المحاولة خلال {n} ثوانٍ',
   'api.dismiss': 'إخفاء',
   'api.blockedTitle': 'تعذّر تحميل هذه الصفحة',
   'api.blockedSub': 'لم تصل البيانات. تحقّق من اتصالك ثم أعد المحاولة.',
@@ -285,11 +307,22 @@ const ar: Record<string, string> = {
   'owner.errors.subtitle': 'أعطال المتصفح وفشل طلبات API وأخطاء الخادم، من جميع طبقات التطبيق',
   'owner.errors.total': 'إجمالي الأخطاء',
   'owner.errors.fatal': 'حرج',
+  // شارة الخطورة في الصف والفلتر، تُقرأ بجانب شارات المصدر.
+  'owner.errors.severityFatal': 'حرج',
+  'owner.errors.severityError': 'خطأ',
+  'owner.errors.severityWarning': 'تحذير',
   'owner.errors.errors': 'أخطاء',
   'owner.errors.affectedUsers': 'المستخدمون المتأثرون',
   'owner.errors.last24h': 'الجدول الزمني (آخر 24 ساعة)',
-  'owner.errors.hourCount': '{count} أخطاء',
-  'owner.errors.hourCountOne': 'خطأ واحد',
+  // سلّم العدد لـ«خطأ»: 1 → «خطأ واحد» · 2 → «خطأان» · 3–10 → «{n} أخطاء» ·
+  // 11–99 → «{n} خطأً» · 100+ → «{n} خطأ» (تمييز مفرد مجرور). الصيغة الأساسية
+  // هي صيغة الجمع 3–10، والسلّم في lib/duration (counted) يختار الصيغة التي
+  // يطلبها العدد.
+  'owner.errors.hourCount': '{n} أخطاء',
+  'owner.errors.hourCount.one': 'خطأ واحد',
+  'owner.errors.hourCount.two': 'خطأان',
+  'owner.errors.hourCount.many': '{n} خطأً',
+  'owner.errors.hourCount.other': '{n} خطأ',
   'owner.errors.noRecentErrors': 'لا أخطاء خلال آخر 24 ساعة',
   'owner.errors.topErrors': 'الأخطاء الأكثر تكراراً',
   'owner.errors.searchErrors': 'بحث...',
@@ -298,7 +331,12 @@ const ar: Record<string, string> = {
   'owner.errors.sourceApi': 'API',
   'owner.errors.sourceBackend': 'الخادم',
   'owner.errors.serverFaults': 'أخطاء الخادم',
-  'owner.errors.lastSeenAgo': 'آخر ظهور منذ {time} · {count} مرة',
+  // «مرة» تتغيّر مع العدد: 1 → «مرة واحدة» · 2 → «مرتين» · 3–10 → «{n} مرات» ·
+  // 11+ → «{n} مرة». والمثنى بلا رقم قبله، لذلك الصيغة كاملة في القاموس.
+  'owner.errors.lastSeenAgo': 'آخر ظهور منذ {time} · {n} مرة',
+  'owner.errors.lastSeenAgo.one': 'آخر ظهور منذ {time} · مرة واحدة',
+  'owner.errors.lastSeenAgo.two': 'آخر ظهور منذ {time} · مرتين',
+  'owner.errors.lastSeenAgo.few': 'آخر ظهور منذ {time} · {n} مرات',
   'owner.errors.noErrors': 'لم يتم الإبلاغ عن أخطاء بعد',
   'owner.errors.noResults': 'لا توجد أخطاء تطابق الفلتر',
   'owner.errors.active': 'النشطة',
@@ -318,9 +356,27 @@ const ar: Record<string, string> = {
   'owner.errors.confirmClearResolved': 'سيتم حذف كل الأخطاء المحلولة — لم تُرصد خلال {window}. ما زال يحدث سيبقى.',
   'owner.errors.confirmClearAll': 'سيتم حذف كل تقارير الأخطاء في هذه القائمة. لا يمكن التراجع عن هذا.',
   'owner.errors.confirmClearGroup': 'سيتم حذف كل مرات ظهور «{message}» من هذا المصدر فقط. لا يمكن التراجع عن هذا.',
-  'owner.errors.cleared': 'تم حذف {count} تقريراً',
-  'owner.errors.clearedOne': 'تم حذف تقرير واحد',
+  // «تقرير» أيضاً: 1 → «تقرير واحد» · 2 → «تقريران» · 3–10 → «{n} تقارير» ·
+  // 11–99 → «{n} تقريراً» (وهي الصيغة الأساسية) · 100+ → «{n} تقرير».
+  'owner.errors.cleared': 'تم حذف {n} تقريراً',
+  'owner.errors.cleared.one': 'تم حذف تقرير واحد',
+  'owner.errors.cleared.two': 'تم حذف تقريران',
+  'owner.errors.cleared.few': 'تم حذف {n} تقارير',
+  'owner.errors.cleared.other': 'تم حذف {n} تقرير',
   'owner.errors.clearFailed': 'تعذّر مسح التقارير',
+  // صفّ البصمة وبطاقة المجدول: كانت نصوصاً إنجليزية داخل الصفحة.
+  'owner.errors.digest': 'البصمة:',
+  'owner.errors.scheduler.stopped': 'المجدول متوقف',
+  'owner.errors.scheduler.runningFailed': 'المجدول يعمل — فشلت آخر عملية مسح',
+  'owner.errors.scheduler.running': 'المجدول يعمل',
+  'owner.errors.scheduler.modeExternal': 'مُشغّل خارجي',
+  'owner.errors.scheduler.modeInProcess': 'داخل العملية',
+  'owner.errors.scheduler.lastSuccess': 'آخر تشغيل ناجح:',
+  'owner.errors.scheduler.never': 'لم يحدث منذ بدء تشغيل الخادم',
+  'owner.errors.scheduler.staleExternal': '⚠️ لم يعمل المُشغّل الخارجي منذ بدء تشغيل الخادم. تحقق من مهمة cron التي تستدعي /api/v1/cron/run.',
+  'owner.errors.scheduler.staleExternalWatchdog': '⚠️ لم يعمل المُشغّل الخارجي منذ بدء تشغيل الخادم — عمليات المسح تجري فقط عبر آلية watchdog الاحتياطية. تحقق من مهمة cron التي تستدعي /api/v1/cron/run.',
+  'owner.errors.scheduler.lastError': 'خطأ آخر عملية مسح:',
+  'owner.errors.scheduler.runs': 'عمليات التشغيل منذ بدء الخادم: {runs} · الإخفاقات: {failures}',
 
   // Login Page
   'login.brandTitle1': 'فن',
@@ -362,7 +418,6 @@ const ar: Record<string, string> = {
   'home.theMenu': 'القائمة',
   'home.craftedServices': 'اختر قصّتك',
   'home.servicesSub': 'كل الأسعار مكتوبة.',
-  'home.minutesShort': '{n} د',
   'home.whyUs': 'لماذا تحجز هنا',
   'home.everythingOnePlace': 'ما تحصل عليه',
   'home.featuresSub': 'احجز أو غيّر أو ألغِ، ويصلك تذكير قبل الموعد.',
@@ -668,6 +723,7 @@ const ar: Record<string, string> = {
   'client.arrivalConfirmedMsg': 'لقد أكدت وصولك في {time}. نراك قريباً!',
   'client.profile.reviews': 'تقييم',
   'client.profile.available': 'متاح',
+  'client.profile.newBarber': 'حلاق جديد',
   'client.profile.barberBio': 'حلاق محترف متخصص في {specialties}.',
 
   // Client Appointments Page
@@ -710,7 +766,13 @@ const ar: Record<string, string> = {
   'client.appointments.reviewSub': 'ملاحظاتك تساعد الحلاق على التحسن',
   'client.appointments.reviewFailed': 'فشل إرسال التقييم',
   'client.appointments.reviewServerFailed': 'تعذر إرسال التقييم',
+  // «نجوم» جمع (3–10)، والمفرد يعود من 11 فصاعداً؛ لذلك تُعرَّف هنا أيضاً
+  // صيغتا many/other كما في hourCount.
   'client.reviewStars': '{count} نجوم',
+  'client.reviewStars.one': 'نجمة واحدة',
+  'client.reviewStars.two': 'نجمتان',
+  'client.reviewStars.many': '{n} نجمة',
+  'client.reviewStars.other': '{n} نجمة',
 
   // Client Profile Page
   'client.profile.tier': 'عضو {tier}',
@@ -718,20 +780,38 @@ const ar: Record<string, string> = {
   'client.profile.loyaltyPoints': 'نقاط الولاء',
   'client.profile.nextTier': 'المستوى التالي: {tier}',
   'client.profile.maxTier': 'وصلت إلى أعلى مستوى 🎉',
-  'client.profile.pointsNeeded': 'تحتاج {points} نقطة',
+  // النقاط كلمة يغيّر العدد شكلها: واحدة، ومثنى بلا رقم قبله (نقطتين)،
+  // وجمع من 3 إلى 10 (نقاط)، ثم مفرد من 11 (انظر countForm() في
+  // lib/duration.ts).
+  'client.profile.pointsNeeded': 'تحتاج {n} نقطة',
+  'client.profile.pointsNeeded.one': 'تحتاج نقطة واحدة',
+  'client.profile.pointsNeeded.two': 'تحتاج نقطتين',
+  'client.profile.pointsNeeded.few': 'تحتاج {n} نقاط',
   'client.profile.vip': 'أنت VIP!',
   'client.profile.visitsCompleted': '{count} زيارة مكتملة',
+  'client.profile.visitsCompleted.one': 'زيارة واحدة مكتملة',
+  'client.profile.visitsCompleted.two': 'زيارتان مكتملتان',
+  'client.profile.visitsCompleted.few': '{n} زيارات مكتملة',
   'client.profile.noShows': '{count} غياب',
+  'client.profile.noShows.one': 'غياب واحد',
+  'client.profile.noShows.two': 'غيابان',
+  'client.profile.noShows.few': '{n} غيابات',
   'client.profile.credibilityScore': 'درجة الموثوقية',
   'client.profile.rewardsStore': 'متجر المكافآت',
   'client.profile.rewardsStoreSub': 'أنفق نقاطك للحصول على مزايا حصرية',
   'client.profile.reward': 'مكافأة',
   'client.profile.redeem': 'استبدال',
-  'client.profile.needMore': 'تحتاج {points} نقطة إضافية',
+  'client.profile.needMore': 'تحتاج {n} نقطة إضافية',
+  'client.profile.needMore.one': 'تحتاج نقطة إضافية واحدة',
+  'client.profile.needMore.two': 'تحتاج نقطتين إضافيتين',
+  'client.profile.needMore.few': 'تحتاج {n} نقاط إضافية',
   'client.profile.editProfile': 'تعديل الملف الشخصي',
   'client.profile.saveProfile': 'حفظ الملف الشخصي',
 
-  'client.profile.redeemConfirm': 'استبدال «{name}» بـ {points} نقطة؟',
+  'client.profile.redeemConfirm': 'استبدال «{name}» بـ {n} نقطة؟',
+  'client.profile.redeemConfirm.one': 'استبدال «{name}» بنقطة واحدة؟',
+  'client.profile.redeemConfirm.two': 'استبدال «{name}» بنقطتين؟',
+  'client.profile.redeemConfirm.few': 'استبدال «{name}» بـ {n} نقاط؟',
   'loyalty.rewards.discount10.name': 'خصم 10%',
   'loyalty.rewards.discount10.description': 'احصل على خصم 10% على خدمتك القادمة',
   'loyalty.rewards.beardTrim.name': 'تهذيب لحية مجاني',
@@ -739,7 +819,17 @@ const ar: Record<string, string> = {
   'loyalty.rewards.freeHaircut.name': 'قصة شعر مجانية',
   'loyalty.rewards.freeHaircut.description': 'احصل على قصة شعر مجانية',
   'client.profile.redeemedTitle': 'تم الاستبدال: {name}',
-  'client.profile.redeemedMsg': 'تم إنفاق {spent} نقطة · {remaining} متبقية',
+  // رسالة الاستبدال تحمل عددين: ما أُنفق وما تبقّى. مفتاح واحد لا يستطيع أن
+  // يوافق الرقمين معًا، فكل واحد يمرّ بسلّمه الخاص في الصفحة، وتصل الجملتان
+  // يفصل بينهما «·».
+  'client.profile.redeemedSpent': 'تم إنفاق {n} نقطة',
+  'client.profile.redeemedSpent.one': 'تم إنفاق نقطة واحدة',
+  'client.profile.redeemedSpent.two': 'تم إنفاق نقطتين',
+  'client.profile.redeemedSpent.few': 'تم إنفاق {n} نقاط',
+  'client.profile.redeemedRemaining': '{n} نقطة متبقية',
+  'client.profile.redeemedRemaining.one': 'نقطة واحدة متبقية',
+  'client.profile.redeemedRemaining.two': 'نقطتان متبقيتان',
+  'client.profile.redeemedRemaining.few': '{n} نقاط متبقية',
   'client.profile.redeemFailed': 'فشل استبدال المكافأة',
   'client.profile.redeemServerFailed': 'تعذر استبدال المكافأة',
 
@@ -750,9 +840,21 @@ const ar: Record<string, string> = {
 
   // ========== BARBER CALENDAR ==========
   'barber.calendar.today': 'اليوم',
+  // عدد المواعيد: العدد يغيّر الكلمة (وتد واحدة، مثنى بلا رقم، جمع من 3 إلى
+  // 10، ثم مفرد من 11). انظر countForm() في lib/duration.ts.
   'barber.calendar.appointmentsCount': '{count} موعد',
+  'barber.calendar.appointmentsCount.one': 'موعد واحد',
+  'barber.calendar.appointmentsCount.two': 'موعدان',
+  'barber.calendar.appointmentsCount.few': '{n} مواعيد',
+  // صفة تتبع العدد وتتبعه في الإعراب: موعدان مؤكدان، و3 مواعيد مؤكدة.
   'barber.calendar.confirmedCount': '{count} مؤكد',
+  'barber.calendar.confirmedCount.one': 'مؤكد واحد',
+  'barber.calendar.confirmedCount.two': 'مؤكدان',
+  'barber.calendar.confirmedCount.few': '{n} مؤكدة',
   'barber.calendar.completedCount': '{count} مكتمل',
+  'barber.calendar.completedCount.one': 'مكتمل واحد',
+  'barber.calendar.completedCount.two': 'مكتملان',
+  'barber.calendar.completedCount.few': '{n} مكتملة',
   'barber.calendar.awaitingCheckIn': '{count} في انتظار التأكيد',
   'barber.calendar.checkInPrompt': 'حان الوقت — هل حضر {client}؟',
   'barber.calendar.atTime': 'الساعة {time}',
@@ -1084,7 +1186,12 @@ const ar: Record<string, string> = {
   'owner.settings.enableLoyalty': 'تفعيل الولاء',
   'owner.settings.loyaltyDesc': 'تشغيل أو إيقاف برنامج الولاء',
   'owner.settings.addReward': 'إضافة مكافأة',
+  // «مكافآت» جمع (3–10)، ومن 11 فصاعداً ترجع المفرد «مكافأة».
   'owner.settings.rewardsCount': '{count} مكافآت',
+  'owner.settings.rewardsCount.one': 'مكافأة واحدة',
+  'owner.settings.rewardsCount.two': 'مكافأتان',
+  'owner.settings.rewardsCount.many': '{n} مكافأة',
+  'owner.settings.rewardsCount.other': '{n} مكافأة',
   'owner.settings.noRewards': 'لا توجد مكافآت بعد',
   'owner.settings.noRewardsSub': 'أنشئ أول مكافأة ولاء لجذب العملاء',
   'owner.settings.dangerZone': 'منطقة الخطر',
@@ -1151,11 +1258,19 @@ const ar: Record<string, string> = {
   'client.waitingList.title': 'قائمة الانتظار',
   'client.waitingList.subtitle': 'لا تفوّت موعدًا — انضم للقائمة وسنخبرك عند توفّر موعد.',
   'client.waitingList.offerTitle': '🎉 توفّر موعد!',
-  'client.waitingList.offerBody': 'توفّر موعد في {time} بتاريخ {date} لخدمة {service}. لديك {window} دقائق للرد.',
+  'client.waitingList.offerBody': 'توفّر موعد في {time} بتاريخ {date} لخدمة {service}. لديك {n} دقيقة للرد.',
+  'client.waitingList.offerBody.one': 'توفّر موعد في {time} بتاريخ {date} لخدمة {service}. لديك دقيقة واحدة للرد.',
+  'client.waitingList.offerBody.two': 'توفّر موعد في {time} بتاريخ {date} لخدمة {service}. لديك دقيقتان للرد.',
+  'client.waitingList.offerBody.few': 'توفّر موعد في {time} بتاريخ {date} لخدمة {service}. لديك {n} دقائق للرد.',
   'client.waitingList.accept': 'قبول',
   'client.waitingList.decline': 'رفض',
   'client.waitingList.expired': 'انتهت صلاحية هذا العرض.',
-  'client.waitingList.secondsLeft': 'متبقي {s} ثانية',
+  // «متبقي» تُستعمل هنا ككلمة ثابتة أمام العدد، كما في النص الأصلي، والعدد
+  // وحده هو ما يغيّر شكل «ثانية» بعده.
+  'client.waitingList.secondsLeft': 'متبقي {n} ثانية',
+  'client.waitingList.secondsLeft.one': 'متبقي ثانية واحدة',
+  'client.waitingList.secondsLeft.two': 'متبقي ثانيتان',
+  'client.waitingList.secondsLeft.few': 'متبقي {n} ثوانٍ',
   'client.waitingList.joinTitle': 'انضم لقائمة الانتظار',
   'client.waitingList.joinSub': 'اختر الحلاق واليوم والوقت المفضل.',
   'client.waitingList.barber': 'الحلاق',
@@ -1190,7 +1305,11 @@ const ar: Record<string, string> = {
   'common.tiers.Platinum': 'بلاتيني',
   'client.waitingList.tip': 'نصيحة: فعّل الإشعارات حتى لا يفوتك أي عرض.',
   'client.waitingList.dashboardBanner': 'أنت رقم #{position} في قائمة الانتظار',
+  // «نشطة» صفة لعدد الطلبات في القائمة: واحدة، مثنى بلا رقم، ثم جمع 3–10.
   'client.waitingList.entriesCount': '{count} نشطة',
+  'client.waitingList.entriesCount.one': 'نشطة واحدة',
+  'client.waitingList.entriesCount.two': 'نشطتان',
+  'client.waitingList.entriesCount.few': '{n} نشطات',
   'barber.calendar.waitingList': 'قائمة الانتظار',
   'barber.calendar.waitingListSub': 'عملاء بانتظار موعد في هذا اليوم',
   'barber.calendar.waitingEmpty': 'لا أحد ينتظر لهذا اليوم',

@@ -22,6 +22,7 @@ import {
 } from '@/components/icons';
 import { localTodayStr } from '@/lib/dates';
 import { formatMoney } from '@/lib/money';
+import { formatDuration } from '@/lib/duration';
 import BookingModal from '@/components/BookingModal';
 import ProposalNotice, { isLiveProposal, useProposalClock } from '@/components/RescheduleProposal';
 
@@ -160,7 +161,7 @@ const UpcomingAppointment = ({ appointment, onConfirm, onAnswerProposal, answeri
         <div className="flex flex-col sm:flex-row sm:items-center gap-5 mt-5">
           <div className="text-center sm:text-left">
             <p className="text-4xl font-light tracking-tight">{appointment.time}</p>
-            <p className="text-xs text-gray-400 mt-1">{appointment.duration_minutes || 30} min</p>
+            <p className="text-xs text-gray-400 mt-1">{formatDuration(t, appointment.duration_minutes || 30)}</p>
           </div>
           <div className="w-px h-12 bg-white/10 hidden sm:block" />
           <div>
@@ -213,9 +214,12 @@ const BarberProfileModal = ({ visible, barber, onClose, onBook }: any) => {
 
   if (!visible || !barber) return null;
 
+  // A barber the shop has not filled in yet has no specialties, so the modal
+  // names the three the shop actually does — read from the dictionary, since
+  // naming them in English is the same defect as an English "min".
   const specialties = Array.isArray(barber.specialties)
     ? barber.specialties
-    : barber.specialties?.split(',') || ['Haircut', 'Beard', 'Shave'];
+    : barber.specialties?.split(',') || [t('service.haircut'), t('service.beard'), t('service.shave')];
 
   const avatarUrl = barber?.avatar_url ? getAvatarUrl(barber.avatar_url, cacheBust) : null;
 
@@ -264,7 +268,7 @@ const BarberProfileModal = ({ visible, barber, onClose, onBook }: any) => {
           <div className="flex items-center justify-center gap-4 mt-4 text-sm text-gray-500">
             <span className="flex items-center gap-1.5">
               <IconClockMini />
-              {barber.since || 'New'}
+              {barber.since || t('client.profile.newBarber')}
             </span>
             <span className="w-1 h-1 rounded-full bg-gray-300" />
             <span className="flex items-center gap-1.5 text-emerald-600 font-medium">
@@ -429,7 +433,9 @@ export default function ClientDashboardPage() {
         date,
         time,
         service: service.name,
-        barber: barber?.name || 'Barber',
+        // The role label doubles as the placeholder name when the API sends
+        // none, so the toast never says an English "Barber" to a French reader.
+        barber: barber?.name || t('auth.barber'),
         price: formatMoney(service.price, locale),
       }),
     });

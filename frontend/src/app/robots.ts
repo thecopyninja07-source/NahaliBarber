@@ -19,9 +19,11 @@ export default function robots(): MetadataRoute.Robots {
     rules: [
       {
         userAgent: "*",
-        // Public pages are indexable; the API is not a page.
+        // Public pages are indexable; the API is not a page, and neither is the
+        // /dev review tool (app/dev/locales) — a translation workbench has no
+        // business in a search result.
         allow: "/",
-        disallow: "/api/",
+        disallow: ["/api/", "/dev/"],
       },
     ],
     sitemap: `${SITE_URL}/sitemap.xml`,

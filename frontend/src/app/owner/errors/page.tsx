@@ -10,6 +10,7 @@ import { useI18n } from '@/lib/i18n';
 import { fetchWithRetry } from '@/lib/fetchWithRetry';
 import ConfirmDialog from '@/components/ConfirmDialog';
 import { bucketByHour, type TimelineBucket } from '@/lib/errorTimeline';
+import { counted, formatDays, formatTimeAgo, formatWindow } from '@/lib/duration';
 import {
   IconRefresh,
   IconAlert,
@@ -85,10 +86,13 @@ interface ErrorStats {
 }
 
 // ── Severity config ──────────────────────────────────────
-const SEVERITY_CONFIG: Record<string, { color: string; bg: string; label: string }> = {
-  fatal:   { color: '#DC2626', bg: 'bg-red-100 text-red-700',    label: 'Fatal' },
-  error:   { color: '#EA580C', bg: 'bg-orange-100 text-orange-700', label: 'Error' },
-  warning: { color: '#CA8A04', bg: 'bg-yellow-100 text-yellow-700', label: 'Warning' },
+// The word is a dictionary key, like the source and environment chips below.
+// Those two were already translated; severity was the last chip on the row
+// still printing English inside a French or Arabic page.
+const SEVERITY_CONFIG: Record<string, { color: string; bg: string; i18nKey: string }> = {
+  fatal:   { color: '#DC2626', bg: 'bg-red-100 text-red-700',    i18nKey: 'owner.errors.severityFatal' },
+  error:   { color: '#EA580C', bg: 'bg-orange-100 text-orange-700', i18nKey: 'owner.errors.severityError' },
+  warning: { color: '#CA8A04', bg: 'bg-yellow-100 text-yellow-700', i18nKey: 'owner.errors.severityWarning' },
 };
 
 // What failed — the page itself, a request it made, or the backend behind it.
@@ -113,6 +117,18 @@ const ENV_CONFIG: Record<string, { i18nKey: string; bg: string; dot: string }> =
   unknown:     { i18nKey: 'owner.errors.envUnknown',     bg: 'bg-gray-100 text-gray-500',       dot: '#9CA3AF' },
 };
 const ENV_KEYS = ['production', 'development', 'unknown'] as const;
+
+// WHO hit it. The API aggregates the `user_role` column, so these arrive as the
+// account slugs the whole app is keyed on ('client', 'barber', 'owner') and the
+// row printed them as-is — the last raw English on it. Each slug resolves to the
+// same word the portals use for that account type. An unknown slug is shown
+// verbatim rather than swallowed: a role this map has never heard of is a fact
+// worth seeing, and printing it beats printing an empty string.
+const ROLE_KEYS: Record<string, string> = {
+  client: 'auth.client',
+  barber: 'auth.barber',
+  owner: 'auth.owner',
+};
 
 // ── Summary stat card ────────────────────────────────────
 const StatCard = ({
@@ -179,10 +195,10 @@ const TimelineChart = ({ buckets }: { buckets: TimelineBucket[] }) => {
               {h.count > 0 && (
                 <div className="absolute -top-5 left-1/2 -translate-x-1/2 hidden group-hover:block z-10">
                   <span className="text-[10px] font-semibold bg-gray-900 text-white px-1.5 py-0.5 rounded whitespace-nowrap">
-                    {t(
-                      h.count === 1 ? 'owner.errors.hourCountOne' : 'owner.errors.hourCount',
-                      { count: h.count }
-                    )}
+                    {/* A count, not just a number: Arabic writes 1 error as
+                        «خطأ واحد», 2 as «خطأان» and 11+ as «{n} خطأً», so the
+                        hour is counted rather than glued to one fixed noun. */}
+                    {counted(t, 'owner.errors.hourCount', h.count)}
                   </span>
                 </div>
               )}
@@ -234,7 +250,11 @@ const ErrorRow = ({
   const sev = SEVERITY_CONFIG[error.severity] || SEVERITY_CONFIG.error;
   const source = SOURCE_CONFIG[error.source || 'client'] || SOURCE_CONFIG.client;
   const env = ENV_CONFIG[error.environment || 'unknown'] || ENV_CONFIG.unknown;
-  const timeAgo = getTimeAgo(error.lastSeen);
+  // The compact age: "5 min", "2 h", "3 أيام" — its unit comes out of the
+  // dictionary, so it reads in the same language as the sentence around it,
+  // and a day count also agrees with its own number (Arabic: 3–10 → أيام,
+  // 2 → يومين).
+  const timeAgo = formatTimeAgo(t, error.lastSeen);
 
   return (
     <div className="border-b border-gray-100 last:border-0">
@@ -253,7 +273,7 @@ const ErrorRow = ({
           </p>
           <div className="flex items-center gap-2 mt-1 flex-wrap">
             <span className={`text-[10px] sm:text-xs font-semibold px-1.5 py-0.5 rounded ${sev.bg}`}>
-              {sev.label}
+              {t(sev.i18nKey)}
             </span>
             <span className={`text-[10px] sm:text-xs font-semibold px-1.5 py-0.5 rounded ${source.bg}`}>
               {t(source.i18nKey)}
@@ -274,11 +294,14 @@ const ErrorRow = ({
             </span>
             <span className="text-[10px] sm:text-xs text-gray-400">·</span>
             <span className="text-[10px] sm:text-xs text-gray-400">{timeAgo}</span>
-            {error.affectedRoles?.length > 0 && (
+            {(error.affectedRoles || []).filter(Boolean).length > 0 && (
               <>
                 <span className="text-[10px] sm:text-xs text-gray-400">·</span>
                 <span className="text-[10px] sm:text-xs text-gray-400">
-                  {error.affectedRoles.filter(Boolean).join(', ')}
+                  {(error.affectedRoles || [])
+                    .filter(Boolean)
+                    .map((role) => (ROLE_KEYS[role] ? t(ROLE_KEYS[role]) : role))
+                    .join(t('common.listSeparator'))}
                 </span>
               </>
             )}
@@ -303,18 +326,23 @@ const ErrorRow = ({
         <div className="px-3 sm:px-4 pb-3 sm:pb-4 ml-5 sm:ml-6">
           {error.digest && (
             <div className="mb-2 px-2.5 py-1.5 rounded-lg bg-gray-100 text-[10px] sm:text-xs font-mono text-gray-500 break-all">
-              Digest: {error.digest}
+              {t('owner.errors.digest')}{' '}
+              {/* The hash is an LTR run: left to the bidi algorithm inside an
+                  Arabic sentence, its leading characters drift to the wrong
+                  end of the string. */}
+              <span className="ltr-run">{error.digest}</span>
             </div>
           )}
           <p className="text-[10px] sm:text-xs text-gray-500">
-            {t('owner.errors.lastSeenAgo', {
-              time: getTimeAgo(error.lastSeen),
-              count: error.count,
+            {/* How many times this fault fired — the count Arabic spells
+                differently at 1, at 2 and at 5: «مرة واحدة» · «مرتين» · «{n} مرات». */}
+            {counted(t, 'owner.errors.lastSeenAgo', error.count, {
+              time: formatTimeAgo(t, error.lastSeen),
             })}
           </p>
           {error.firstSeen && (
             <p className="text-[10px] sm:text-xs text-gray-400 mt-1">
-              {t('owner.errors.firstSeen', { time: getTimeAgo(error.firstSeen) })}
+              {t('owner.errors.firstSeen', { time: formatTimeAgo(t, error.firstSeen) })}
             </p>
           )}
           {onClearGroup && (
@@ -354,31 +382,17 @@ const UrlRow = ({ url, count, max }: { url: string; count: number; max: number }
   );
 };
 
-// ── Helpers ──────────────────────────────────────────────
-function getTimeAgo(iso: string): string {
-  if (!iso) return '';
-  const diff = Date.now() - new Date(iso).getTime();
-  const mins = Math.floor(diff / 60_000);
-  if (mins < 1) return 'just now';
-  if (mins < 60) return `${mins}m`;
-  const hrs = Math.floor(mins / 60);
-  if (hrs < 24) return `${hrs}h`;
-  const days = Math.floor(hrs / 24);
-  return `${days}d`;
-}
-
-/** "24h" / "90m" / "3d" — how long a quiet error stays on the active list. */
-function formatWindow(ms?: number): string {
-  if (!ms || !Number.isFinite(ms) || ms <= 0) return '24h';
-  const hours = ms / 3_600_000;
-  if (hours < 1) return `${Math.max(1, Math.round(ms / 60_000))}m`;
-  if (hours < 48) return `${Number.isInteger(hours) ? hours : hours.toFixed(1)}h`;
-  return `${Math.round(hours / 24)}d`;
-}
+// Both time helpers that used to live here — the compact age (`just now`,
+// `5m`, `2h`, `3d`) and the window (`24h`, `90m`, `3d`) — glued an English
+// unit onto a number and dropped the result into a translated sentence:
+// "il y a 5m", "منذ 2h", and the outright nonsense of "il y a just now".
+// They are now formatTimeAgo() / formatWindow() in lib/duration, which read
+// every unit out of the dictionary, so nothing on this page decides a unit by
+// hand. See scripts/duration-units.test.js.
 
 // ── Main page ────────────────────────────────────────────
 export default function OwnerErrorsPage() {
-  const { t } = useI18n();
+  const { t, dateLocale } = useI18n();
   const router = useRouter();
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -469,10 +483,9 @@ export default function OwnerErrorsPage() {
       if (data?.success) {
         const deleted = data.data?.deleted ?? 0;
         setClearNote({
-          text:
-            deleted === 1
-              ? t('owner.errors.clearedOne')
-              : t('owner.errors.cleared', { count: deleted }),
+          // "1 report deleted" / "2 تقريران" / "{n} تقارير" — the note counts
+          // what went, so its noun follows the number too.
+          text: counted(t, 'owner.errors.cleared', deleted),
           ok: true,
         });
         setExpandedIndex(null);
@@ -548,7 +561,7 @@ export default function OwnerErrorsPage() {
                     : 'text-gray-600 hover:bg-gray-100'
                 }`}
               >
-                {d}d
+                {formatDays(t, d)}
               </button>
             ))}
           </div>
@@ -595,8 +608,9 @@ export default function OwnerErrorsPage() {
       {/* Scheduler health — reminders and expiries are swept by one job that
           an external trigger owns in production. When the trigger dies, no
           error is filed anywhere (nothing threw), so this card has to say it
-          out loud. Labels are English for now: translating them is a separate
-          i18n pass. */}
+          out loud. Its labels now come from the dictionary like everything else
+          on the page; the mode chip reads the API's own slug, so a mode this
+          page has never heard of shows its slug instead of a wrong word. */}
       {schedulerHealth && (
         <div className="card p-3 sm:p-5 animate-fade-up">
           <div className="flex items-center justify-between gap-2 flex-wrap">
@@ -606,43 +620,52 @@ export default function OwnerErrorsPage() {
               </span>
               <h3 className="section-title text-sm sm:text-base">
                 {!schedulerHealth.running
-                  ? 'Scheduler stopped'
+                  ? t('owner.errors.scheduler.stopped')
                   : schedulerHealth.lastError
-                    ? 'Scheduler running — last sweep failed'
-                    : 'Scheduler running'}
+                    ? t('owner.errors.scheduler.runningFailed')
+                    : t('owner.errors.scheduler.running')}
               </h3>
               <span className="badge-gray text-[10px] sm:text-xs px-2 py-0.5">
-                {schedulerHealth.mode === 'external' ? 'External trigger' : 'In-process'}
+                {schedulerHealth.mode === 'external'
+                  ? t('owner.errors.scheduler.modeExternal')
+                  : t('owner.errors.scheduler.modeInProcess')}
               </span>
             </div>
             <p className="text-[10px] sm:text-xs text-gray-500">
-              Last successful run:{' '}
+              {t('owner.errors.scheduler.lastSuccess')}{' '}
               <span className="font-semibold text-gray-700">
                 {schedulerHealth.lastSuccessAt
-                  ? new Date(schedulerHealth.lastSuccessAt).toLocaleString()
-                  : 'never since server start'}
+                  ? new Date(schedulerHealth.lastSuccessAt).toLocaleString(dateLocale, {
+                      dateStyle: 'short',
+                      timeStyle: 'short',
+                    })
+                  : t('owner.errors.scheduler.never')}
               </span>
             </p>
           </div>
 
           {schedulerHealth.mode === 'external' && schedulerHealth.externalRuns === 0 && (
             <p className="mt-2 text-[10px] sm:text-xs font-medium text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5">
-              ⚠️ The external trigger has not fired since the server started
-              {schedulerHealth.watchdogRuns > 0
-                ? ' — sweeps are only running via the watchdog fallback.'
-                : '.'}{' '}
-              Check the cron job that calls /api/v1/cron/run.
+              {t(
+                schedulerHealth.watchdogRuns > 0
+                  ? 'owner.errors.scheduler.staleExternalWatchdog'
+                  : 'owner.errors.scheduler.staleExternal'
+              )}
             </p>
           )}
 
           {schedulerHealth.lastError && (
             <p className="mt-2 text-[10px] sm:text-xs text-red-700">
-              Last sweep error: <span className="font-mono">{schedulerHealth.lastError}</span>
+              {t('owner.errors.scheduler.lastError')}{' '}
+              <span className="font-mono">{schedulerHealth.lastError}</span>
             </p>
           )}
 
           <p className="mt-2 text-[10px] sm:text-xs text-gray-400">
-            Runs since server start: {schedulerHealth.runs} · failures: {schedulerHealth.failures}
+            {t('owner.errors.scheduler.runs', {
+              runs: schedulerHealth.runs,
+              failures: schedulerHealth.failures,
+            })}
           </p>
         </div>
       )}
@@ -719,7 +742,7 @@ export default function OwnerErrorsPage() {
               </span>
             </div>
             <p className="text-[10px] sm:text-xs text-gray-400 mb-2">
-              {t('owner.errors.activeWindowNote', { window: formatWindow(stats.activeWindowMs) })}
+              {t('owner.errors.activeWindowNote', { window: formatWindow(t, stats.activeWindowMs) })}
             </p>
             <div className="flex items-center gap-2">
               {/* Search */}
@@ -763,7 +786,7 @@ export default function OwnerErrorsPage() {
                       className="inline-block w-1.5 h-1.5 rounded-full mr-1"
                       style={{ backgroundColor: SEVERITY_CONFIG[s]?.color }}
                     />
-                    {SEVERITY_CONFIG[s]?.label}
+                    {t(SEVERITY_CONFIG[s]?.i18nKey ?? '')}
                   </button>
                 ))}
               </div>
@@ -899,7 +922,7 @@ export default function OwnerErrorsPage() {
             : clearTarget?.scope === 'group'
               ? t('owner.errors.confirmClearGroup', { message: clearTarget?.message ?? '' })
               : t('owner.errors.confirmClearResolved', {
-                  window: formatWindow(stats.activeWindowMs),
+                  window: formatWindow(t, stats.activeWindowMs),
                 })
         }
         confirmLabel={t('common.delete')}

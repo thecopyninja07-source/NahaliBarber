@@ -15,6 +15,9 @@
 
 import { useEffect, useState } from 'react';
 import { useI18n } from '@/lib/i18n';
+// The retry countdown is a count of seconds, and Arabic changes the word with
+// it (ثانية واحدة · ثانيتان · ثوانٍ), so it goes through the ladder.
+import { counted } from '@/lib/duration';
 import { translateApiError } from '@/lib/translateError';
 import {
   useWriteNotices,
@@ -183,7 +186,7 @@ function Card({ notice }: { notice: WriteNotice }) {
                   {notice.retrying
                     ? t('api.retrying')
                     : waitLocked
-                      ? t('api.tryIn', { s: secondsLeft })
+                      ? counted(t, 'api.tryIn', secondsLeft)
                       : t('api.retry')}
                 </span>
               </button>

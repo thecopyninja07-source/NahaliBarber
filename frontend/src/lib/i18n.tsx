@@ -4,17 +4,34 @@
 
 'use client';
 
-import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { translations, LOCALES, type Locale } from './i18n/translations';
 
 const STORAGE_KEY = 'yourshop-lang';
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000';
 
+/**
+ * `t`, with one extra question attached: does THIS locale define the key
+ * itself?
+ *
+ * It matters because t() falls back to English, which makes "absent here"
+ * indistinguishable from "the English word" — and a counted noun needs the
+ * difference. Arabic says "7 أيام" but "30 يوم", so a duration has to know
+ * whether the form its count asks for really exists in the reader's language
+ * before printing it. See countForm()/counted() in lib/duration.ts.
+ */
+type Translate = ((key: string, vars?: Record<string, string | number>) => string) & {
+  has: (key: string) => boolean;
+};
+
 type I18nContextType = {
   locale: Locale;
   setLocale: (l: Locale) => void;
-  t: (key: string, vars?: Record<string, string | number>) => string;
+  /** The same function as `t`, so helpers that receive nothing but `t` (the
+   *  duration formatters) can still ask about a form. */
+  t: Translate;
+  has: (key: string) => boolean;
   dir: 'ltr' | 'rtl';
   /** BCP-47 tag for Intl date/number formatting, kept in step with the UI locale.
    * Centralised so no page re-derives it (or forgets to) and ships an en-US date
@@ -23,6 +40,38 @@ type I18nContextType = {
 };
 
 const I18nContext = createContext<I18nContextType | null>(null);
+
+/**
+ * Build a `t` for ONE locale — the provider's own lookup, with the English
+ * fallback, the brand placeholders, `{var}` substitution and `has` attached.
+ *
+ * Exported because one consumer needs a language that is not the reader's: the
+ * count review page (app/dev/locales) renders the same counted string in all
+ * three dictionaries at once, and it must do that through the SAME lookup the
+ * app ships — a second, hand-rolled t() there would show the reviewer strings
+ * no reader ever sees.
+ */
+export function createTranslate(locale: Locale): Translate {
+  const dict = translations[locale] || translations.en;
+  const translate = ((key: string, vars?: Record<string, string | number>) => {
+    let str = dict[key] ?? translations.en[key] ?? key;
+    // Auto-replace BRAND placeholders in every translation
+    for (const [k, v] of Object.entries(BRAND_VARS)) {
+      str = str.replaceAll(`{${k}}`, String(v));
+    }
+    if (vars) {
+      for (const [k, v] of Object.entries(vars)) {
+        str = str.replaceAll(`{${k}}`, String(v));
+      }
+    }
+    return str;
+  }) as Translate;
+  // Answers for this one locale only — the English fallback is deliberately not
+  // consulted, because that fallback is exactly what `has` exists to tell apart
+  // from "this language defines it".
+  translate.has = (key: string) => Object.prototype.hasOwnProperty.call(dict, key);
+  return translate;
+}
 
 // Read the saved locale before hydration so the document direction is correct
 // on first paint (avoids an LTR flash for Arabic users).
@@ -90,29 +139,21 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
-  const t = useCallback(
-    (key: string, vars?: Record<string, string | number>) => {
-      const dict = translations[locale] || translations.en;
-      let str = dict[key] ?? translations.en[key] ?? key;
-      // Auto-replace BRAND placeholders in every translation
-      for (const [k, v] of Object.entries(BRAND_VARS)) {
-        str = str.replaceAll(`{${k}}`, String(v));
-      }
-      if (vars) {
-        for (const [k, v] of Object.entries(vars)) {
-          str = str.replaceAll(`{${k}}`, String(v));
-        }
-      }
-      return str;
-    },
+  // Answers for the active locale only — the English fallback is deliberately
+  // not consulted, because that fallback is exactly what `has` exists to
+  // distinguish itself from.
+  const has = useCallback(
+    (key: string) => Object.prototype.hasOwnProperty.call(translations[locale] || {}, key),
     [locale]
   );
+
+  const t = useMemo<Translate>(() => createTranslate(locale), [locale]);
 
   const dateLocale = locale === 'fr' ? 'fr-FR' : locale === 'ar' ? 'ar' : 'en-US';
 
   return (
     <I18nContext.Provider
-      value={{ locale, setLocale, t, dir: locale === 'ar' ? 'rtl' : 'ltr', dateLocale }}
+      value={{ locale, setLocale, t, has, dir: locale === 'ar' ? 'rtl' : 'ltr', dateLocale }}
     >
       {children}
     </I18nContext.Provider>

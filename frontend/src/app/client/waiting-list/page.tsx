@@ -20,10 +20,22 @@ import {
   IconBell,
 } from '@/components/icons';
 import { localTodayStr } from '@/lib/dates';
+// counted: seconds and minutes are counted nouns in Arabic — ثانية/ثانيتان/
+// ثوانٍ, دقيقة/دقيقتان/دقائق — so the countdowns and the offer's window go
+// through the ladder instead of a fixed "{s} ثانية".
+import { counted, formatDuration } from '@/lib/duration';
 import { fetchWithRetry } from '@/lib/fetchWithRetry';
 import ConfirmDialog from '@/components/ConfirmDialog';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000';
+
+// How long a waiting-list offer stays open. The server owns the real value
+// (OFFER_WINDOW_MIN in src/services/waitingListService.js, default 5, and it
+// puts the same number in the push notification), and the status endpoint does
+// not send it back — so this page has to state it, and the two have to agree.
+// It is minutes, which Arabic inflects (دقيقة · دقيقتان · دقائق), so the number
+// goes through counted() instead of sitting inside the sentence.
+const OFFER_WINDOW_MINUTES = 5;
 
 export default function ClientWaitingListPage() {
   const { t, dateLocale } = useI18n();
@@ -293,7 +305,7 @@ export default function ClientWaitingListPage() {
                   <span className="badge bg-white/15 text-white">{t('client.waitingList.expired')}</span>
                 ) : (
                   <span className="badge bg-white text-gold-700 font-bold tabular-nums">
-                    {t('client.waitingList.secondsLeft', { s })}
+                    {counted(t, 'client.waitingList.secondsLeft', s)}
                   </span>
                 );
               })()}
@@ -309,11 +321,10 @@ export default function ClientWaitingListPage() {
                   {offered.offer_service} · {fmtDate(offered.preferred_date)}
                 </p>
                 <p className="text-xs text-gold-100/80 mt-1">
-                  {t('client.waitingList.offerBody', {
+                  {counted(t, 'client.waitingList.offerBody', OFFER_WINDOW_MINUTES, {
                     time: offered.offer_time,
                     date: fmtDate(offered.preferred_date),
                     service: offered.offer_service || '—',
-                    window: '5',
                   })}
                 </p>
               </div>
@@ -349,7 +360,7 @@ export default function ClientWaitingListPage() {
             {t('client.waitingList.title')}
           </h3>
           {entries.length > 0 && (
-            <span className="badge badge-amber">{t('client.waitingList.entriesCount', { count: entries.length })}</span>
+            <span className="badge badge-amber">{counted(t, 'client.waitingList.entriesCount', entries.length)}</span>
           )}
         </div>
 
@@ -396,7 +407,7 @@ export default function ClientWaitingListPage() {
                   {isOffered ? (
                     <span className="badge badge-amber shrink-0">
                       {s !== null && s > 0
-                        ? t('client.waitingList.secondsLeft', { s })
+                        ? counted(t, 'client.waitingList.secondsLeft', s)
                         : t('client.waitingList.waitingReply')}
                     </span>
                   ) : (
@@ -464,7 +475,7 @@ export default function ClientWaitingListPage() {
               <option value="">—</option>
               {services.map((s) => (
                 <option key={s.id} value={s.id}>
-                  {s.name} — {s.duration_minutes || 30} min
+                  {s.name} — {formatDuration(t, s.duration_minutes || 30)}
                 </option>
               ))}
             </select>

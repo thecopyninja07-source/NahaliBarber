@@ -315,10 +315,10 @@ export default function PortalShell({ role, roleLabel, navItems, accent, classNa
                     <IconScissors width={16} height={16} />
                   </span>
                   <div className="hidden sm:block leading-tight">
-                    <span className="font-[var(--font-display)] text-lg font-bold text-gray-900 block">
+                    <span className="font-display text-lg font-bold text-gray-900 block">
                       {BRAND.shortName}
                     </span>
-                    <span className="font-[var(--font-display)] text-sm font-semibold text-gold-600 block -mt-0.5">
+                    <span className="font-display text-sm font-semibold text-gold-600 block -mt-0.5">
                       {BRAND.name.split(' ').slice(1).join(' ')}
                     </span>
                   </div>
@@ -474,10 +474,10 @@ export default function PortalShell({ role, roleLabel, navItems, accent, classNa
               </span>
               {sidebarOpen && (
                 <div className="leading-tight">
-                  <span className="font-[var(--font-display)] text-lg font-bold text-gray-900 block">
+                  <span className="font-display text-lg font-bold text-gray-900 block">
                     {BRAND.shortName}
                   </span>
-                  <span className="font-[var(--font-display)] text-sm font-semibold text-gold-600 block -mt-0.5">
+                  <span className="font-display text-sm font-semibold text-gold-600 block -mt-0.5">
                     {BRAND.name.split(' ').slice(1).join(' ')}
                   </span>
                 </div>

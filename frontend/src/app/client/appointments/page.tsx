@@ -22,6 +22,9 @@ import {
 } from '@/components/icons';
 import { formatDisplayDate, localTodayStr } from '@/lib/dates';
 import { formatMoney } from '@/lib/money';
+// counted: a star rating counts STARS — نجمة واحدة · نجمتان · 3 نجوم — and the
+// aria-label of every star is read out in the reader's own language.
+import { counted, formatDuration } from '@/lib/duration';
 import ProposalNotice, { isLiveProposal, useProposalClock } from '@/components/RescheduleProposal';
 import { fetchWithRetry } from '@/lib/fetchWithRetry';
 import BookingModal from '@/components/BookingModal';
@@ -56,7 +59,7 @@ const StarPicker = ({ value, onChange }: { value: number; onChange: (v: number) 
   return (
     <div className="flex gap-1">
       {[1, 2, 3, 4, 5].map((n) => (
-        <button key={n} onClick={() => onChange(n)} className="transition-transform hover:scale-110" aria-label={t('client.reviewStars', { count: n })}>
+        <button key={n} onClick={() => onChange(n)} className="transition-transform hover:scale-110" aria-label={counted(t, 'client.reviewStars', n)}>
           <IconStar width={26} height={26} className={n <= value ? 'text-amber-400' : 'text-gray-200'} />
         </button>
       ))}
@@ -70,6 +73,7 @@ const StarPicker = ({ value, onChange }: { value: number; onChange: (v: number) 
 // The first step of booking, which the dashboard gets for free from its barber
 // cards. Booking from this page needs the same "who cuts?" decision.
 const BarberPickerRow = ({ barber, onSelect }: { barber: any; onSelect: (b: any) => void }) => {
+  const { t } = useI18n();
   const [imageError, setImageError] = useState(false);
   const avatarUrl = barber?.avatar_url ? getAvatarUrl(barber.avatar_url) : null;
   const specialties = Array.isArray(barber?.specialties)
@@ -86,7 +90,7 @@ const BarberPickerRow = ({ barber, onSelect }: { barber: any; onSelect: (b: any)
         {avatarUrl && !imageError ? (
           <img
             src={avatarUrl}
-            alt={barber.name || 'Barber'}
+            alt={barber.name || t('auth.barber')}
             className="w-full h-full object-cover"
             style={{ objectFit: 'cover', width: '100%', height: '100%', display: 'block' }}
             onError={() => setImageError(true)}
@@ -516,7 +520,7 @@ export default function ClientAppointmentsPage() {
         date,
         time,
         service: service.name,
-        barber: barber?.name || 'Barber',
+        barber: barber?.name || t('auth.barber'),
         price: formatMoney(service.price, locale),
       }),
     });
@@ -680,7 +684,7 @@ export default function ClientAppointmentsPage() {
                     {showImage ? (
                       <img 
                         src={avatarUrl} 
-                        alt={appt.barber_name || 'Barber'} 
+                        alt={appt.barber_name || t('auth.barber')} 
                         className="w-full h-full object-cover"
                         style={{ 
                           objectFit: 'cover',
@@ -698,7 +702,7 @@ export default function ClientAppointmentsPage() {
                     <p className="font-semibold text-gray-900 text-xs sm:text-base truncate">{appt.service_name}</p>
                     <p className="text-[10px] sm:text-sm text-gray-500 flex items-center gap-1.5">
                       <IconScissors width={10} height={10} className="sm:w-[13px] sm:h-[13px] text-gold-600" />
-                      <span className="truncate">{appt.barber_name || 'Barber'}</span>
+                      <span className="truncate">{appt.barber_name || t('auth.barber')}</span>
                     </p>
                   </div>
                   <div className="flex flex-col items-end gap-0.5 shrink-0">
@@ -709,7 +713,7 @@ export default function ClientAppointmentsPage() {
                     )}
                     <div className="flex items-center gap-1 text-[10px] sm:text-xs text-gray-400">
                       <IconClock width={10} height={10} className="sm:w-[12px] sm:h-[12px]" />
-                      <span>{appt.duration_minutes || 30}m</span>
+                      <span>{formatDuration(t, appt.duration_minutes || 30)}</span>
                     </div>
                   </div>
                 </div>

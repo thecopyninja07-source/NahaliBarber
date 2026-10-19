@@ -602,9 +602,9 @@ img, svg, video, canvas, audio, iframe, embed, object {
   .badge-gray { @apply inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-gray-100 text-gray-500; }
 
   /* Typography */
-  .page-title { @apply font-[var(--font-display)] text-2xl sm:text-3xl font-bold text-gray-900 tracking-tight; }
+  .page-title { @apply font-display text-2xl sm:text-3xl font-bold text-gray-900 tracking-tight; }
   .page-subtitle { @apply text-sm text-gray-500 mt-1; }
-  .section-title { @apply font-[var(--font-display)] text-lg font-bold text-gray-900; }
+  .section-title { @apply font-display text-lg font-bold text-gray-900; }
   .gradient-text { @apply bg-clip-text text-transparent; }
 }
 
@@ -1319,6 +1319,19 @@ html.light .hero-stage .bg-white\/5 { background-color: rgb(255 255 255 / 0.5); 
 
 .word-mask > span {
   display: inline-block;
+}
+
+/* The mask is exactly one line box tall, so whatever a glyph draws outside that
+   box is cut off — and Arabic draws a lot outside it. Its marks climb above the
+   ascender and its tails hang below the baseline: the font's own box measures
+   about 1.3em (48.3px above the baseline and 14.1px below it at 48px), while
+   the tight leading a Latin headline wants gives the mask only 1.02em.
+   The Arabic headline therefore loses the tops of its letters — worse on the
+   gradient line, whose ink outside the span's box is not painted at all.
+   So in Arabic the mask gets a box tall enough to hold the font's own ink, and
+   the headline picks up Arabic's own, larger leading with it. */
+[dir='rtl'] .word-mask {
+  line-height: 1.4;
 }
 
 .reveal-ready .word-mask > span {
@@ -2987,6 +3000,111 @@ html.dark .btn-shine::after {
 [dir='rtl'] .ltr-run {
   direction: ltr;
   unicode-bidi: isolate;
+}
+
+/* ── Arabic typefaces ──
+   Geist and Playfair carry no Arabic glyphs, so every Arabic word in this app
+   was being drawn by whatever face the reader's system happened to install — a
+   different app on every phone, and never the one the interface was designed
+   around. The two Arabic faces the layout loads are wired in HERE rather than
+   on each component, because every heading and body style already reads these
+   two variables: the hero's h1, the `.page-title` and `.section-title`
+   utilities, the portal brands, the console's tables and the auth screens all
+   change hands together, and a screen added later inherits them for free.
+
+   Order is the whole trick, and it is NOT the Greek/Latin order: font fallback
+   is resolved glyph by glyph, so the Latin face stays first and every Arabic
+   glyph — which Geist does not have — falls to Cairo and El Messiri. An Arabic
+   page is therefore set in the same Latin type as the English and French ones
+   (a price, a time and a count are literally the same glyphs, tabular figures
+   included) and in Arabic script only where Arabic is written. It also keeps
+   the payload honest: a Google Fonts response carries the family's Latin chunks
+   beside its Arabic one, and nothing ever falls through to them here, so they
+   are never fetched.
+
+   Why the family NAMES below instead of just var(--font-geist-sans): Next puts
+   a metric-adjusted twin next to every face it loads — "Geist Fallback", whose
+   own @font-face declares `unicode-range: U+0-10FFFF`. It therefore answers for
+   Arabic too, and any Arabic face placed AFTER the variable is unreachable —
+   the browser paints Arabic in the system font while believing it tried. The
+   real faces are named first instead, and the twins follow the Arabic face.
+   The cost of that is one coupling: if the Latin faces in layout.tsx are ever
+   swapped, these two lines have to be renamed with them.
+
+   `html[lang='ar']` (0,1,1) outranks `:root` (0,1,0) whatever the order, which
+   is how `html.dark` overrides the palette above. Keyed on `lang` rather than
+   `dir`: direction is a layout fact, this is a language one. */
+html[lang='ar'] {
+  --font-sans: "Geist", var(--font-arabic-body), "Geist Fallback", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Playfair Display", var(--font-arabic-display), "Playfair Display Fallback", Georgia, serif;
+}
+
+/* ── Arabic cells on the count review page ──
+   /dev/locales prints the same string in three languages inside ONE table, so
+   `html[lang='ar']` never matches and an Arabic cell would be drawn in
+   whatever face the reviewer's system supplies — while comparing the very
+   glyphs that carry the forms (مرة / مرتين / مرات). The cell marks itself
+   lang="ar" for the bidi algorithm; this gives it the app's Arabic face as
+   well. Deliberately narrow: it is keyed on `.ar-cell`, a class only that page
+   sets, not on `[lang='ar']`, which would reach into any element that merely
+   declares a language. */
+.ar-cell {
+  font-family: "Geist", var(--font-arabic-body), "Geist Fallback", ui-sans-serif, system-ui, sans-serif;
+}
+
+/* ── Arabic leading ──
+   The headline leading this app was tuned with is a Latin measurement: the
+   hero's h1 is set at 1.02 and the section titles land near 1.1, which Geist
+   and Playfair carry comfortably — a Latin line has nothing above the cap
+   height and nothing below the descender. An Arabic line does: the space above
+   the letters holds their teeth and dots, and ج ح خ hang below the baseline. At
+   1.02 the descenders of one line land on the ascenders of the next.
+
+   Measured on the hero itself: El Messiri's ink across that headline is 46.2px
+   inside a 48.96px line box — about 3px of daylight between two lines of 48px
+   type — while the face's own font box asks for 1.56×. 1.25 is the tight end of
+   the 1.25–1.4 range Arabic display type wants. It is keyed on the display
+   face rather than on a list of tags (plus the two title utilities, which reach
+   the same face through `@apply`), so a heading added later inherits it simply
+   by carrying the class. Where a size utility is marked important — the
+   console's `!text-xl` page title — that utility's line-height is the one that
+   stands; it is 1.4 there, which Arabic is comfortable with anyway.
+
+   Body copy is deliberately left alone: Arabic text is already set at 1.6 here
+   — inside the 1.6–1.8 range Arabic text needs, and Cairo's own font box is
+   roomier still.
+
+   Latin is untouched: this is keyed on `lang`, not on `[dir='rtl']`, so a
+   French or English page keeps the leading it was designed with. */
+html[lang='ar'] .font-display,
+html[lang='ar'] .page-title,
+html[lang='ar'] .section-title {
+  line-height: 1.25;
+}
+
+/* ── Arabic letter-spacing ──
+   Arabic is cursive: the letters inside a word join, and the join is drawn as
+   part of the glyph. Tracking therefore does the opposite of what it does in
+   Latin. A wide positive value — the small uppercase label, the eyebrow and
+   the scroll cue carry 0.1em to 0.3em — pulls those joins apart until the word
+   reads as a row of disconnected letters; a negative value — the tightened
+   headline — collides them. Neither is a style choice in Arabic, so inside an
+   RTL document every tracking utility (matched by class substring, which also
+   covers the responsive `sm:`/`lg:` variants and any value added later) and the
+   two label classes that carry their own tracking go back to normal spacing.
+   Latin is untouched. (The same cursive joins are why the Arabic faces above
+   are never given a faux-bold or obliqued weight: emphasis stays weight, colour
+   and size.) */
+[dir='rtl'] [class*='tracking-'],
+[dir='rtl'] .eyebrow,
+[dir='rtl'] .scroll-cue-label,
+/* …and the two title utilities, whose tracking is inlined by their own
+   `@apply` rather than carried as a class on the element — the selector above
+   cannot see it, which is how an Arabic console title was still being squeezed
+   to -0.5px after everything else had been let go. */
+[dir='rtl'] .page-title,
+[dir='rtl'] .section-title {
+  letter-spacing: normal;
 }
 
 /* ── Input focus glow — the form's answer to the spotlight cards: the

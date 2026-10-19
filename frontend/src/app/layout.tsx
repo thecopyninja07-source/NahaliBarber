@@ -2,7 +2,7 @@
 // Root Layout - Wraps the entire app with PWA support
 
 import type { Metadata, Viewport } from "next";
-import { Geist, Geist_Mono, Playfair_Display } from "next/font/google";
+import { Cairo, El_Messiri, Geist, Geist_Mono, Playfair_Display } from "next/font/google";
 import { LanguageProvider } from "@/lib/i18n";
 import { ThemeProvider } from "@/lib/theme";
 import ServiceWorkerRegistration from "@/components/ServiceWorkerRegistration";
@@ -24,6 +24,45 @@ const geistMono = Geist_Mono({
 const playfair = Playfair_Display({
   variable: "--font-playfair",
   subsets: ["latin"],
+});
+
+// ── Arabic ────────────────────────────────────────────────────────────────
+// Geist and Playfair carry no Arabic glyphs, so until now every Arabic word in
+// the UI was drawn by whatever the reader's system happened to install — a
+// different face on Android, iOS and Windows, and never the one the app was
+// designed around. These two finish the pair:
+//
+//   El Messiri (display) — the headings, where Playfair sets the Latin voice.
+//   Cairo (body/UI)      — everything Arabic that is read rather than admired.
+//
+// Both are asked for their `arabic` subset, and both sit SECOND in the font
+// stacks globals.css swaps in for `html[lang='ar']` — behind Geist and
+// Playfair, not in front of them. Fallback resolves glyph by glyph, so Latin
+// words, the brand's lettering and every digit keep the faces the app is set in
+// everywhere else, and the Arabic glyphs Geist does not have are what reaches
+// these two. Digging into the emitted CSS is worth it: a Google Fonts response
+// ships the family's Latin chunks as well as its Arabic one, and because
+// nothing ever falls through to them here, they are never fetched.
+//
+// Both variable (`weight: 'variable'`), so every weight the UI uses — 400 for
+// body text, 500/600 for the labels and buttons, 700 for the bold headings —
+// comes out of ONE file each instead of four static weights.
+// `preload: false` on purpose: Next preloads a font for the whole route, and
+// these two are only ever used by `html[lang='ar']` (see globals.css) — a
+// preload would make every English and French reader download Arabic glyphs
+// they will never paint. They are still self-hosted and arrive on demand.
+const arabicBody = Cairo({
+  variable: "--font-arabic-body",
+  subsets: ["arabic"],
+  weight: "variable",
+  preload: false,
+});
+
+const arabicDisplay = El_Messiri({
+  variable: "--font-arabic-display",
+  subsets: ["arabic"],
+  weight: "variable",
+  preload: false,
 });
 
 export const metadata: Metadata = {
@@ -125,7 +164,7 @@ export default function RootLayout({
       lang="en"
       suppressHydrationWarning
       data-scroll-behavior="smooth"
-      className={`${geistSans.variable} ${geistMono.variable} ${playfair.variable} h-full antialiased`}
+      className={`${geistSans.variable} ${geistMono.variable} ${playfair.variable} ${arabicBody.variable} ${arabicDisplay.variable} h-full antialiased`}
     >
       <head>
         <meta name="apple-mobile-web-app-capable" content="yes" />

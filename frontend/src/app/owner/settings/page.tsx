@@ -11,6 +11,9 @@ import { BRAND } from '@/lib/brand';
 import AvatarUpload from '@/components/AvatarUpload';
 import ConfirmDialog from '@/components/ConfirmDialog';
 import { fetchWithRetry } from '@/lib/fetchWithRetry';
+// counted: the rewards list is a count of REWARDS, which Arabic inflects —
+// مكافأة · مكافأتان · مكافآت · مكافأة.
+import { counted } from '@/lib/duration';
 import { writeRequest } from '@/lib/writeFeedback';
 import { clearSessionCookie } from '@/lib/sessionCookie';
 import {
@@ -87,7 +90,7 @@ const SettingsSection = ({ title, icon, badge, children }: any) => {
         <span className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-gold-100 text-gold-700 flex items-center justify-center">
           <Icon width={15} height={15} className="sm:w-[17px] sm:h-[17px]" />
         </span>
-        <h3 className="font-[var(--font-display)] text-sm sm:text-base font-bold text-gray-900">{title}</h3>
+        <h3 className="font-display text-sm sm:text-base font-bold text-gray-900">{title}</h3>
         {badge && <span className="badge-gray ml-auto text-[10px] sm:text-xs">{badge}</span>}
       </div>
       <div className="p-3 sm:p-4">{children}</div>
@@ -1136,7 +1139,7 @@ export default function OwnerSettingsPage() {
           />
 
           <div className="flex items-center justify-between px-3 sm:px-4 py-2 sm:py-3">
-            <span className="text-xs sm:text-sm text-gray-500 font-medium">{t('owner.settings.rewardsCount', { count: rewards.length })}</span>
+            <span className="text-xs sm:text-sm text-gray-500 font-medium">{counted(t, 'owner.settings.rewardsCount', rewards.length)}</span>
             <button
               onClick={() => {
                 setEditingReward(null);

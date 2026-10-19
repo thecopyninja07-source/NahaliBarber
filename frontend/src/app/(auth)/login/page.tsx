@@ -199,13 +199,13 @@ export default function LoginPage() {
           <span className="brand-mark w-9 h-9 rounded-xl bg-gradient-to-br from-blue-400 to-blue-600 flex items-center justify-center shadow-lg">
             <IconScissors width={17} height={17} />
           </span>
-          <span className="font-[var(--font-display)] text-2xl font-bold tracking-tight">
+          <span className="font-display text-2xl font-bold tracking-tight">
             {BRAND.shortName} <span className="text-blue-400">{BRAND.name.split(' ').slice(1).join(' ')}</span>
           </span>
         </Link>
 
         <div className="relative">
-          <h2 className="font-[var(--font-display)] text-4xl font-bold leading-tight tracking-tight">
+          <h2 className="font-display text-4xl font-bold leading-tight tracking-tight">
             {t('login.brandTitle1')}
             <br />
             <span className="text-blue-400">{t('login.brandTitle2')}</span>
@@ -243,13 +243,13 @@ export default function LoginPage() {
             <span className="brand-mark w-9 h-9 rounded-xl bg-gradient-to-br from-blue-500 to-blue-700 flex items-center justify-center text-white">
               <IconScissors width={17} height={17} />
             </span>
-            <span className="font-[var(--font-display)] text-2xl font-bold text-gray-900 dark:text-gray-100">
+            <span className="font-display text-2xl font-bold text-gray-900 dark:text-gray-100">
               {BRAND.shortName} <span className="gradient-text">{BRAND.name.split(' ').slice(1).join(' ')}</span>
             </span>
           </div>
 
           <div className="text-center lg:text-left">
-            <h1 className="font-[var(--font-display)] text-4xl font-bold tracking-tight text-gray-950 dark:text-gray-50">
+            <h1 className="font-display text-4xl font-bold tracking-tight text-gray-950 dark:text-gray-50">
               {t('auth.welcomeBack')}
             </h1>
             <p className="mt-2 text-gray-500 dark:text-gray-400">{t('auth.subtitle')}</p>

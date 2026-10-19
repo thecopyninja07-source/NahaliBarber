@@ -8,6 +8,7 @@ import { useRouter } from 'next/navigation';
 import { useTheme } from '@/lib/theme';
 import { useI18n } from '@/lib/i18n';
 import { formatMoney } from '@/lib/money';
+import { formatDuration } from '@/lib/duration';
 import AvatarUpload from '@/components/AvatarUpload';
 import ConfirmDialog from '@/components/ConfirmDialog';
 import { fetchWithRetry } from '@/lib/fetchWithRetry';
@@ -554,7 +555,7 @@ export default function BarberSettingsPage() {
                 <div className={`flex items-center gap-2 sm:gap-3 shrink-0 ${isRTL ? 'flex-row-reverse' : ''}`}>
                   <span className="text-sm font-bold" style={{ color: T.accentLight }}>{formatMoney(svc.price, locale)}</span>
                   <span className="text-xs flex items-center gap-1" style={{ color: T.textMuted }}>
-                    <IconClock width={12} height={12} />{svc.duration_minutes}min
+                    <IconClock width={12} height={12} />{formatDuration(t, svc.duration_minutes)}
                   </span>
                   <button onClick={() => openEditService(svc)} className="p-1.5 rounded-lg transition-colors" style={{ color: T.textMuted }}
                     onMouseEnter={(e) => { e.currentTarget.style.color = T.accentLight; e.currentTarget.style.background = T.accentSubtle; }}

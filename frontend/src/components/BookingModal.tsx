@@ -12,6 +12,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useI18n } from '@/lib/i18n';
 import { formatMoney } from '@/lib/money';
+import { formatDuration } from '@/lib/duration';
 import { translateApiError } from '@/lib/translateError';
 import { fetchWithRetry } from '@/lib/fetchWithRetry';
 import { IconCheck, IconClock, IconUsers, IconX } from '@/components/icons';
@@ -328,7 +329,7 @@ const BookingModal = ({ visible, onClose, onConfirm, onNotice, selectedBarber, t
               <option value="">{t('client.selectService')}</option>
               {services.map((s) => (
                 <option key={s.id} value={s.id}>
-                  {s.name} - {s.duration_minutes || s.duration}min - {formatMoney(s.price, locale)}
+                  {s.name} - {formatDuration(t, s.duration_minutes || s.duration)} - {formatMoney(s.price, locale)}
                 </option>
               ))}
             </select>
