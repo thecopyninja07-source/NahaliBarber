@@ -321,25 +321,50 @@ export default function Home() {
   }, [checkingSession]);
 
   // Arm the reveal — but only once we can prove this document is actually
-  // rendering. A background tab or an off-screen webview freezes the animation
-  // timeline, so a transition started there never advances; arming the hidden
-  // state in that situation would leave a page that looks blank the moment it
-  // is finally looked at, with no way back. Waiting a tick and checking that
-  // the animation clock moved costs one load its entrance animation and
-  // nothing else. Reduced motion opts out for its usual reason.
+  // PAINTING. A webview that is not being composited (embedded, occluded,
+  // throttled) freezes the rendering lifecycle, so a transition started there
+  // never advances; arming the hidden state in that situation leaves a page of
+  // empty section headings and star rows with no way back, because the clock
+  // keeps running and nothing else ever retries.
+  //
+  // The animation clock is not proof of the second one: it advances with wall
+  // time even while the view is not being rendered, which is how the page got
+  // armed in exactly the state it was supposed to refuse. Frames are the
+  // proof, so ask for two of them. A load that cannot produce them keeps its
+  // entrance animation unspent and simply renders the page; reduced motion
+  // opts out for its usual reason.
+  //
+  // The class goes on <html>, and it does not wait for the session check.
+  // Both matter, and for the same reason: the landing content only mounts once
+  // that check has answered. A class added to the page's own root afterwards
+  // can only hide what the user has already seen — a flash, never an entrance
+  // — so the hero and its headline would have to open unanimated, which is
+  // exactly what the reveal exists to do. Armed on the document element while
+  // the loader is still on screen, the sections are born in the hidden state
+  // and the first sweep has something to animate from.
   useEffect(() => {
-    if (checkingSession) return;
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
 
-    const clock = () => Number(document.timeline?.currentTime ?? 0);
-    const before = clock();
-    const id = window.setTimeout(() => {
-      const rendering = document.visibilityState === 'visible' && clock() !== before;
-      if (rendering) rootRef.current?.classList.add('reveal-ready');
-    }, 120);
+    let raf = 0;
+    let frames = 0;
+    const tick = () => {
+      frames += 1;
+      if (frames >= 2 && document.visibilityState === 'visible') {
+        document.documentElement.classList.add('reveal-ready');
+        return;
+      }
+      // A view that keeps reporting itself hidden while frames arrive would
+      // otherwise spin here for the life of the page; past ~2s the page is
+      // simply left unarmed (and therefore visible).
+      if (frames < 120) raf = window.requestAnimationFrame(tick);
+    };
+    raf = window.requestAnimationFrame(tick);
 
-    return () => window.clearTimeout(id);
-  }, [checkingSession]);
+    return () => {
+      window.cancelAnimationFrame(raf);
+      document.documentElement.classList.remove('reveal-ready');
+    };
+  }, []);
 
   // Reveal on scroll. The hidden state is opted into by the `reveal-ready`
   // class armed above; this only decides *when* each element comes in.
@@ -360,6 +385,62 @@ export default function Home() {
     let lastY = window.scrollY;
     let lastH = window.innerHeight;
 
+    // Every reveal is a promise that the element is readable a moment later,
+    // and a frozen document breaks it. Frames can stop AFTER the page has been
+    // armed — an occluded or embedded view stops being rendered while the tab
+    // still reports itself visible — and from then on a transition starts and
+    // never advances: whatever was coming in stays at opacity 0 for good.
+    //
+    // So each reveal is followed by a look, and the whole reveal is shown
+    // outright (`.reveal-failsafe` in globals.css) when the look finds a
+    // promise this page cannot keep — instead of leaving empty headings and
+    // star rows behind until an event the frozen view will never deliver.
+    //
+    // The first test is the promise itself: a reveal that ran is opaque by the
+    // time the look happens, so an element still reading zero long after its
+    // transition should have finished was never painted.
+    //
+    // The second covers what is INSIDE such an element — the headline's word
+    // masks, the review stars — because those animate on their own clocks and
+    // can be left mid-flight even once the block around them has landed. It
+    // has to be proved, not guessed: an animation that has not started reports
+    // `null` rather than zero, and one that started in this very frame
+    // legitimately reads zero, so a single glance would rescue healthy pages at
+    // the first hover. The clock is therefore read twice, a quarter second
+    // apart, and only one that did not move between the two counts as frozen.
+    const checks = new Set<number>();
+    const wait = (fn: () => void, ms: number) => {
+      const id = window.setTimeout(() => {
+        checks.delete(id);
+        fn();
+      }, ms);
+      checks.add(id);
+    };
+    const rescue = () => {
+      rootRef.current?.classList.add('reveal-failsafe');
+      stop();
+    };
+    const verify = (el: HTMLElement) => {
+      wait(() => {
+        // Only a page that is ON SCREEN needs rescuing: a background tab is
+        // expected to stall, and it resumes its animations when it comes back.
+        if (document.visibilityState !== 'visible') return;
+        if (Number.parseFloat(getComputedStyle(el).opacity) < 1) {
+          rescue();
+          return;
+        }
+        const stalled = el
+          .getAnimations({ subtree: true })
+          .filter((a) => a.playState === 'running' && a.currentTime === 0);
+        if (!stalled.length) return;
+        wait(() => {
+          if (document.visibilityState !== 'visible') return;
+          if (!stalled.some((a) => a.currentTime === 0)) return;
+          rescue();
+        }, 250);
+      }, 1500);
+    };
+
     const inViewport = (el: HTMLElement) => {
       const rect = el.getBoundingClientRect();
       // A bottom margin, so an element starts rising just before it is fully
@@ -372,12 +453,21 @@ export default function Home() {
       window.removeEventListener('resize', onScroll);
     };
 
+    const stop = () => {
+      detach();
+      checks.forEach((id) => window.clearTimeout(id));
+      checks.clear();
+    };
+
     const sweep = () => {
       pending = pending.filter((el) => {
         if (!inViewport(el)) return true;
         el.classList.add('is-revealed');
+        verify(el);
         return false;
       });
+      // Nothing left to come in: the scroll listeners go. The reveal checks
+      // stay armed — they clear themselves once they have looked.
       if (!pending.length) detach();
     };
 
@@ -396,16 +486,21 @@ export default function Home() {
       window.addEventListener('resize', onScroll, { passive: true });
     }
 
-    return detach;
+    return stop;
   }, [checkingSession]);
 
   // ============================================
   // GET SHOP NAME WITH FALLBACK
   // ============================================
+  // The fallbacks are the shop's OWN identity from brand.ts, not a second copy
+  // of it: they used to be English sample data ("123 Barber Street, Tunis" and
+  // "contact@yourshop.com"), which is what a customer saw whenever the settings
+  // request had not answered yet — a different address and a different email
+  // from the ones this deployment is configured with.
   const shopName = shopSettings?.shop_name || BRAND.shortName;
-  const shopAddress = shopSettings?.address || '123 Barber Street, Tunis, Tunisia';
-  const shopPhone = shopSettings?.phone || '+216 12 345 678';
-  const shopEmail = shopSettings?.email || 'contact@yourshop.com';
+  const shopAddress = shopSettings?.address || BRAND.streetAddress;
+  const shopPhone = shopSettings?.phone || BRAND.phone;
+  const shopEmail = shopSettings?.email || BRAND.email;
 
   // ============================================
   // GET TODAY'S HOURS
@@ -492,7 +587,7 @@ export default function Home() {
             <span className="brand-mark w-9 h-9 rounded-xl bg-gradient-to-br from-gold-500 to-gold-700 flex items-center justify-center text-white shadow-[var(--shadow-gold)] group-hover:scale-105 transition-transform flex-shrink-0">
               <IconScissors width={18} height={18} />
             </span>
-            <span className="landing-brand font-[var(--font-display)] text-xl font-bold tracking-tight max-[420px]:hidden">
+            <span className="landing-brand font-display text-xl font-bold tracking-tight max-[420px]:hidden">
               {shopName} <span className="gradient-text">{t('home.barberShop')}</span>
             </span>
           </Link>
@@ -557,7 +652,7 @@ export default function Home() {
               {t('home.heroBadge')}
             </span>
 
-            <h1 className="mt-6 font-[var(--font-display)] text-5xl sm:text-7xl lg:text-7xl xl:text-[5.5rem] font-bold leading-[1.02] tracking-[-0.03em] text-white">
+            <h1 className="mt-6 font-display text-5xl sm:text-7xl lg:text-7xl xl:text-[5.5rem] font-bold leading-[1.02] tracking-[-0.03em] text-white">
               <KineticWords text={t('home.heroTitle1')} />
               <br />
               <KineticWords text={t('home.heroTitle2')} className="gradient-text gradient-text-pan" startAt={2} />
@@ -594,7 +689,7 @@ export default function Home() {
         <div className="max-w-6xl mx-auto px-5 sm:px-8 relative">
           <div className="text-center max-w-xl mx-auto" data-reveal>
             <span className="eyebrow">{t('home.theMenu')}</span>
-            <h2 className="mt-3 font-[var(--font-display)] text-4xl sm:text-5xl font-bold tracking-tight text-gray-950 dark:text-gray-50">
+            <h2 className="mt-3 font-display text-4xl sm:text-5xl font-bold tracking-tight text-gray-950 dark:text-gray-50">
               {t('home.craftedServices')}
             </h2>
             <span className="section-accent" aria-hidden="true" />
@@ -616,7 +711,7 @@ export default function Home() {
                 <p className="mt-2 text-sm text-gray-500 dark:text-gray-400 leading-relaxed flex-1">{t(s.descKey)}</p>
                 <div className="mt-5 flex items-center justify-between pt-4 border-t border-gray-100 dark:border-gray-200/30">
                   <span className="text-xl font-bold text-gray-900 dark:text-gray-100">{formatMoney(s.price, locale)}</span>
-                  <span className="text-xs text-gray-400 dark:text-gray-500">{t('home.minutesShort', { n: s.minutes })}</span>
+                  <span className="text-xs text-gray-400 dark:text-gray-500">{t('units.min', { n: s.minutes })}</span>
                 </div>
               </div>
             ))}
@@ -630,7 +725,7 @@ export default function Home() {
         <div className="max-w-6xl mx-auto px-5 sm:px-8 relative">
           <div className="text-center max-w-xl mx-auto" data-reveal>
             <span className="eyebrow">{t('home.whyUs')}</span>
-            <h2 className="mt-3 font-[var(--font-display)] text-3xl sm:text-5xl font-bold tracking-tight text-gray-950 dark:text-gray-50">
+            <h2 className="mt-3 font-display text-3xl sm:text-5xl font-bold tracking-tight text-gray-950 dark:text-gray-50">
               {t('home.everythingOnePlace')}
             </h2>
             <span className="section-accent" aria-hidden="true" />
@@ -666,7 +761,7 @@ export default function Home() {
         <div className="max-w-6xl mx-auto px-5 sm:px-8 relative">
           <div className="text-center max-w-xl mx-auto" data-reveal>
             <span className="eyebrow">{t('home.testimonials')}</span>
-            <h2 className="mt-3 font-[var(--font-display)] text-4xl sm:text-5xl font-bold tracking-tight text-gray-950 dark:text-gray-50">
+            <h2 className="mt-3 font-display text-4xl sm:text-5xl font-bold tracking-tight text-gray-950 dark:text-gray-50">
               {t('home.lovedByClients')}
             </h2>
             <span className="section-accent" aria-hidden="true" />
@@ -706,7 +801,7 @@ export default function Home() {
         <div className="max-w-6xl mx-auto px-5 sm:px-8 relative">
           <div className="text-center max-w-xl mx-auto" data-reveal>
             <span className="eyebrow">{t('home.visitUs')}</span>
-            <h2 className="mt-3 font-[var(--font-display)] text-4xl sm:text-5xl font-bold tracking-tight text-gray-950 dark:text-gray-50">
+            <h2 className="mt-3 font-display text-4xl sm:text-5xl font-bold tracking-tight text-gray-950 dark:text-gray-50">
               {t('home.getInTouch')}
             </h2>
             <span className="section-accent" aria-hidden="true" />
@@ -769,7 +864,7 @@ export default function Home() {
       <section className="py-16 sm:py-24">
         <div className="max-w-3xl mx-auto px-5 sm:px-8" data-reveal>
           <div className="card p-8 sm:p-12 text-center">
-            <h2 className="font-[var(--font-display)] text-3xl sm:text-5xl font-bold tracking-tight text-gray-950 dark:text-gray-50">
+            <h2 className="font-display text-3xl sm:text-5xl font-bold tracking-tight text-gray-950 dark:text-gray-50">
               {t('home.readyCut')}
             </h2>
             <span className="section-accent" aria-hidden="true" />
@@ -800,7 +895,7 @@ export default function Home() {
               <span className="brand-mark w-8 h-8 rounded-lg bg-gradient-to-br from-gold-500 to-gold-700 flex items-center justify-center text-white">
                 <IconScissors width={15} height={15} />
               </span>
-              <span className="font-[var(--font-display)] font-bold text-gray-900 dark:text-gray-100">
+              <span className="font-display font-bold text-gray-900 dark:text-gray-100">
                 {shopName} <span className="gradient-text">{t('home.barberShop')}</span>
               </span>
             </div>

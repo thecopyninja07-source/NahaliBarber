@@ -11,9 +11,17 @@
  * lockstep. All of it is CSS `stroke-dashoffset`: there is no canvas and
  * no per-frame JavaScript, only a one-time length measurement.
  *
- * Two gates keep it honest: the strokes freeze whenever the hero is off
- * screen or the tab is hidden (a CSS animation still ticks otherwise),
- * and `globals.css` shows the finished drawing to reduced-motion users.
+ * Three gates keep it honest, and they are not the same gate. Off screen, the
+ * strokes stop — a CSS animation still ticks otherwise, with nobody looking —
+ * and the illustration resolves to its FINISHED drawing rather than being held
+ * where it stood. A held frame is a tool stopped mid-stroke: scroll back and
+ * that half-drawn tool sits on screen until the observer notices the hero is
+ * there, which is exactly what a reader should never be shown.
+ *
+ * Where the page is not painting at all (a background tab, or a view that
+ * never composites and so holds every animation at its first frame) the
+ * finished drawing is the same answer, reached the same way, and kept for the
+ * rest of the visit. `globals.css` shows it to reduced-motion users too.
  */
 
 import { useEffect, useRef, type CSSProperties } from 'react';
@@ -72,8 +80,14 @@ const ART: Record<PropName, string[]> = {
   ],
 };
 
-/* Weighted to the stage edges: the copy column and the live card keep
-   their middle ground, and the two centre tools stay the faintest. */
+/* Weighted to the stage edges: the copy column and the centre keep their
+   middle ground, and the two centre tools stay the faintest.
+
+   The percentages are a place to sit, not a licence to hang off the edge: on
+   a narrow phone the tool that hugs 9% has half its box outside the stage, and
+   the hero's `overflow: hidden` cut it in two. Each tool is therefore clamped
+   to a range where its whole box fits — `clamp(half, place, 100% - half)` —
+   which changes nothing at any width where the art already fitted. */
 const PLACEMENT: Array<[PropName, number, number, number, number]> = [
   // [tool, top %, left %, size px, tilt deg]
   ['pole', 15, 9, 106, -7],
@@ -110,28 +124,122 @@ export default function BarberLineArt({ className = '' }: { className?: string }
       });
     });
 
-    // A CSS animation keeps ticking off screen, so freeze the strokes
-    // whenever the hero is not visible or the tab is hidden.
+    // ── Away, or not painting ──────────────────────────────────────────
+    // Off screen the hero is simply not on stage: the strokes stop
+    // (`data-paused`) and the illustration resolves to its finished form. The
+    // hold is not a frozen frame but the whole drawing, so the way back can
+    // never land on a tool stopped mid-stroke; `animation: none` also costs
+    // nothing while nobody is looking, and leaves each stroke free to begin its
+    // own trace again once the hero is on stage.
+    //
+    // A page that is not painting at all is a different thing, and it gets the
+    // same drawing. A CSS animation keeps its own clock whether or not a frame
+    // is ever produced, so a background tab, or an embedded view that is never
+    // composited, stops every stroke where it stood — and the hero is left
+    // showing whatever was half-drawn when the frames stopped. There the
+    // finished drawing is kept (`data-static`, see the line-art block in
+    // globals.css), so a stalled view can only ever show the whole illustration.
+    // The difference between the two is what clears them: the off-screen hold
+    // hands the drawing back the moment the hero returns, while a view that has
+    // proved it cannot paint keeps it for the rest of the visit.
+    //
+    // "Not painting" is proved rather than assumed: a visible document whose
+    // animation clock has not moved between two readings a quarter of a second
+    // apart is not producing frames — the same proof the reveal makes in
+    // page.tsx. A hero that is away is excluded from the reading rather than
+    // counted as stalled, because its strokes are resolved precisely because
+    // nobody can see them.
+    //
+    // Once a view has proved it, it is not asked again: otherwise the
+    // illustration would flap between finished and half-drawn as the clock came
+    // and went.
     let onScreen = true;
-    const sync = () => {
-      root.dataset.paused = onScreen && !document.hidden ? 'false' : 'true';
+    let provedStatic = false;
+    const looks = new Set<number>();
+
+    // One reading: how many strokes are running, and how far along they are.
+    // The total is enough to see a clock move — the strokes never share a
+    // phase, so it is monotonic while anything is being drawn.
+    const clock = () => {
+      let running = 0;
+      let sum = 0;
+      for (const a of root.getAnimations({ subtree: true })) {
+        if (a.playState !== 'running') continue;
+        running += 1;
+        if (typeof a.currentTime === 'number') sum += a.currentTime;
+      }
+      return { running, sum };
     };
+
+    // The two states are mutually exclusive, and each attribute keeps one
+    // meaning: `data-static` — the page is not painting, so keep the finished
+    // drawing for good; `data-paused` — the page is painting but the hero is
+    // off stage, so show that same finished drawing for as long as that lasts.
+    // Both present it (globals.css); only what clears them differs.
+    const sync = () => {
+      const finished = document.hidden || provedStatic;
+      root.dataset.static = finished ? 'true' : 'false';
+      root.dataset.paused = !finished && !onScreen ? 'true' : 'false';
+    };
+
+    const proveStalled = () => {
+      if (provedStatic || document.hidden) return;
+      const before = clock();
+      // Nothing running to read: the strokes are resolved because the hero is
+      // away, or motion is off altogether. Neither says anything about the
+      // page.
+      if (!before.running) return;
+      const id = window.setTimeout(() => {
+        looks.delete(id);
+        if (provedStatic || document.hidden) return;
+        const after = clock();
+        if (!after.running || after.sum !== before.sum) return;
+        provedStatic = true;
+        sync();
+      }, 250);
+      looks.add(id);
+    };
+
     const io = new IntersectionObserver(([entry]) => {
       onScreen = !!entry?.isIntersecting;
       sync();
+      // A page that could not draw the hero while it was away gets one look
+      // once the hero is on stage and the page has been asked to paint it.
+      if (onScreen) proveStalled();
     });
     io.observe(root);
-    document.addEventListener('visibilitychange', sync);
+
+    const onVisibility = () => {
+      sync();
+      if (!document.hidden) proveStalled();
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+
     sync();
+    // The strokes only exist once the measurements above have been applied, so
+    // the first reading waits for them; the second catches a page that was
+    // still starting up at the first.
+    const firstLook = window.setTimeout(proveStalled, 600);
+    const secondLook = window.setTimeout(proveStalled, 2200);
+    looks.add(firstLook);
+    looks.add(secondLook);
 
     return () => {
       io.disconnect();
-      document.removeEventListener('visibilitychange', sync);
+      document.removeEventListener('visibilitychange', onVisibility);
+      looks.forEach((id) => window.clearTimeout(id));
+      looks.clear();
     };
   }, []);
 
   return (
-    <div ref={rootRef} className={`lineart ${className}`} data-paused="false" aria-hidden="true">
+    <div
+      ref={rootRef}
+      className={`lineart ${className}`}
+      data-paused="false"
+      data-static="false"
+      aria-hidden="true"
+    >
       {PLACEMENT.map(([name, top, left, size, tilt]) => (
         <svg
           key={name}
@@ -140,8 +248,8 @@ export default function BarberLineArt({ className = '' }: { className?: string }
           height={size}
           style={
             {
-              top: `${top}%`,
-              left: `${left}%`,
+              top: `clamp(${size / 2}px, ${top}%, calc(100% - ${size / 2}px))`,
+              left: `clamp(${size / 2}px, ${left}%, calc(100% - ${size / 2}px))`,
               marginLeft: -size / 2,
               marginTop: -size / 2,
               '--tilt': `${tilt}deg`,

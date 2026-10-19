@@ -2000,8 +2000,11 @@ html.light .flow-field::after {
    each measure themselves and then draw on, hold, unwind and start again
    on their own clock. There is no canvas and no per-frame JavaScript:
    this is `stroke-dashoffset`. It sits at the depth the flow field held,
-   and the component's IntersectionObserver sets `data-paused` so nothing
-   keeps animating while the hero is off screen or the tab is hidden. */
+   and the component sets two states on it: `data-paused` while the hero is
+   off screen, so nothing keeps animating where nobody is looking, and
+   `data-static` wherever the page is not painting at all. Both resolve the
+   drawing to its finished form (see below) — a held frame is the one thing
+   neither of them may show. */
 .lineart {
   position: absolute;
   inset: 0;
@@ -2028,9 +2031,42 @@ html.light .flow-field::after {
   animation: art-trace var(--dur, 13s) cubic-bezier(0.55, 0, 0.45, 1) var(--delay, 0s) infinite;
 }
 
+/* ── The finished drawing ──
+   Every away-state presents this, and for one reason: a held frame is a tool
+   stopped mid-stroke, and a reader must never be shown one.
+
+   A page that is not painting at all is the louder case — a document whose
+   animations never advance parks whatever was half-drawn in front of the
+   reader for good, a comb at a third of itself, permanently. The component
+   proves that state (a background tab, or a visible document whose animation
+   clock has stopped) and keeps this drawing for the rest of the visit.
+
+   The hero being off screen is the quieter one, and it is the same answer.
+   Pausing the strokes there stills the clock where nobody is looking, but it
+   also freezes every one of them at whatever fraction it had reached — and
+   scrolling back puts that fraction on screen for as long as the observer
+   takes to notice, so the reader's return lands on a tool stopped mid-stroke.
+   So the hold resolves instead: `animation: none` costs less while nobody is
+   looking than a paused animation does, leaves nothing to freeze, and lets
+   each stroke begin its own trace again when the hero is on stage — drawing,
+   not parked. The float stops with it either way, holding each tool at its own
+   tilt — the composition the placement asks for. */
 .lineart[data-paused='true'] svg,
-.lineart[data-paused='true'] path {
-  animation-play-state: paused;
+.lineart[data-paused='true'] path,
+.lineart[data-static='true'] svg,
+.lineart[data-static='true'] path {
+  animation: none;
+}
+
+.lineart[data-paused='true'] svg,
+.lineart[data-static='true'] svg {
+  transform: rotate(var(--tilt, 0deg));
+}
+
+.lineart[data-paused='true'] path,
+.lineart[data-static='true'] path {
+  stroke-dashoffset: 0;
+  opacity: 1;
 }
 
 @keyframes art-trace {
@@ -2048,7 +2084,9 @@ html.light .flow-field::after {
 }
 
 /* The app already refuses to animate for reduced-motion users; the line
-   art is shown as a finished drawing instead. */
+   art is shown as a finished drawing instead — the very drawing both away-
+   states resolve to, for a view that cannot paint and for a hero that is off
+   screen. */
 @media (prefers-reduced-motion: reduce) {
   .lineart svg,
   .lineart path {
@@ -3327,6 +3365,46 @@ html.dark {
   transition:
     opacity 0.7s cubic-bezier(0.22, 1, 0.36, 1) var(--reveal-delay, 0ms),
     translate 0.7s cubic-bezier(0.22, 1, 0.36, 1) var(--reveal-delay, 0ms);
+}
+
+/* ── The failsafe — every reveal state resolved to its finished form.
+
+   A document can be on screen and still not be painted: an occluded or
+   embedded view freezes the rendering lifecycle while `visibilityState` still
+   reads "visible". A transition that starts in that state never advances, so
+   anything the reveal was bringing in sits at opacity 0 for good — headings
+   with no text, a review card with no stars, a section accent stuck at zero
+   width. When JS can prove the page is in that state (see the reveal effect in
+   page.tsx) it puts `.reveal-failsafe` on the root, and each of the reveal's
+   hidden states below resolves at once.
+
+   These mirror the four rules the reveal owns — the block itself, the word
+   masks, the review stars and the section accent — rather than blanket-setting
+   opacity on descendants, which would flatten deliberate ones (a faded
+   caption, a translucent tile) along with them. Order matters: this block sits
+   after every one of those rules and wins its ties. */
+.reveal-failsafe [data-reveal],
+.reveal-failsafe [data-reveal].is-revealed {
+  opacity: 1;
+  translate: none;
+  transition: none;
+}
+
+.reveal-failsafe .word-mask > span,
+.reveal-failsafe [data-reveal] .word-mask > span {
+  transform: none;
+  transition: none;
+}
+
+.reveal-failsafe figure[data-reveal] .text-gold-500 svg {
+  opacity: 1;
+  transform: none;
+  transition: none;
+}
+
+.reveal-failsafe [data-reveal] .section-accent {
+  transform: scaleX(1);
+  transition: none;
 }
 
 /* ============================================================
