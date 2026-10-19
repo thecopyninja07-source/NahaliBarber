@@ -242,7 +242,7 @@ const AppointmentCard = ({ appointment, onStatusUpdate, onContact }: any) => {
             {showBarberImage ? (
               <img 
                 src={barberAvatarUrl} 
-                alt={appointment.barber_name || t('auth.barber')} 
+                alt={appointment.barber_name || t('auth.barber')}
                 className="w-full h-full object-cover"
                 style={{ 
                   objectFit: 'cover',

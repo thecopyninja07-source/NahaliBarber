@@ -684,7 +684,7 @@ export default function ClientAppointmentsPage() {
                     {showImage ? (
                       <img 
                         src={avatarUrl} 
-                        alt={appt.barber_name || t('auth.barber')} 
+                        alt={appt.barber_name || t('auth.barber')}
                         className="w-full h-full object-cover"
                         style={{ 
                           objectFit: 'cover',
