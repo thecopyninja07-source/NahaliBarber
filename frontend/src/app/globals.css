@@ -2533,8 +2533,8 @@ html.dark .barber-portal {
    no !important is needed. */
 html.dark .barber-portal { background-color: #0a0908; }
 html.dark .barber-portal .bg-white { background-color: rgba(27, 21, 19, 0.6); }
-html.dark .barber-portal .bg-white\/85 { background-color: rgba(15, 26, 20, 0.85); }
-html.dark .barber-portal .bg-white\/95 { background-color: rgba(15, 26, 20, 0.95); }
+html.dark .barber-portal .bg-white\/85 { background-color: rgba(27, 21, 19, 0.85); }
+html.dark .barber-portal .bg-white\/95 { background-color: rgba(27, 21, 19, 0.95); }
 html.dark .barber-portal .bg-gray-50 { background-color: #0a0908; }
 html.dark .barber-portal .bg-gray-50\/80 { background-color: rgba(10, 9, 8, 0.8); }
 html.dark .barber-portal .bg-gray-50\/95 { background-color: rgba(10, 9, 8, 0.95); }
@@ -3679,6 +3679,45 @@ html.dark body:has(.client-portal) {
   --select-ink: #fff5e1;
 }
 
+/* ── The customer portal's surfaces ──
+   The client portal now wears the brand identity, so `bg-white` panels become
+   warm paper instead of pure white slabs on the cream ground — the same
+   decision `.card` makes on the landing. The dark half is separate because
+   several shared dark rules are literals (`.dark .bg-gray-950` is a navy hex,
+   for instance), so a token cannot reach them; they are restated warm here.
+   Status colours — red, emerald, amber — are deliberately left alone. */
+.client-portal .bg-white,
+body:has(.client-portal) .bg-white {
+  background-color: var(--surface-card);
+}
+
+html.dark .client-portal .bg-gray-50,
+html.dark .client-portal .bg-gray-900,
+html.dark .client-portal .bg-gray-950 { background-color: #0b0a09; }
+html.dark .client-portal .bg-gray-50\/50,
+html.dark .client-portal .bg-gray-950\/50 { background-color: rgb(11 10 9 / 0.5); }
+html.dark .client-portal .bg-gray-900\/80,
+html.dark .client-portal .bg-gray-950\/80 { background-color: rgb(11 10 9 / 0.8); }
+html.dark .client-portal .bg-gray-950\/90 { background-color: rgb(11 10 9 / 0.9); }
+/* The dashboard's "next appointment" panel is a `from-gray-950 via-gray-900
+   to-gray-950` gradient with white text. In dark mode `--color-gray-950` is
+   the *ink* (cream), so the panel came out cream-on-cream. The ramp reads the
+   surface steps here instead. */
+html.dark .client-portal .from-gray-950 { --tw-gradient-from: #0b0a09; }
+html.dark .client-portal .via-gray-900 { --tw-gradient-via: #141210; }
+html.dark .client-portal .to-gray-950 { --tw-gradient-to: #0b0a09; }
+html.dark .client-portal .bg-gray-100 { background-color: rgb(27 24 21 / 0.6); }
+html.dark .client-portal .bg-gray-100\/85 { background-color: rgb(20 18 16 / 0.85); }
+html.dark .client-portal .bg-gray-200 { background-color: rgb(32 29 25 / 0.8); }
+html.dark .client-portal .bg-gray-300 { background-color: rgb(42 37 31 / 0.8); }
+html.dark .client-portal .bg-white\/85 { background-color: rgb(27 24 21 / 0.85); }
+html.dark .client-portal .bg-white\/95 { background-color: rgb(27 24 21 / 0.95); }
+html.dark .client-portal .border-gray-100,
+html.dark .client-portal .border-gray-200,
+html.dark .client-portal .border-gray-200\/10,
+html.dark .client-portal .border-gray-700\/60 { border-color: rgb(255 245 225 / 0.12); }
+html.dark .client-portal .border-gray-300 { border-color: rgb(255 245 225 / 0.18); }
+
 /* ── The landing's bands ──
    The alternating full-width bands are `bg-white` in the markup, which in light
    mode made a section one cold white slab — with the cards on it invisible,
@@ -3734,42 +3773,3 @@ html.dark:has(:is(.landing, .brand-theme, .client-portal)) {
   --scroll-thumb-hover: #3a3327;
   background-color: var(--page-root-bg);
 }
-/* ── The customer portal's surfaces ──
-   The client portal now wears the brand identity, so `bg-white` panels become
-   warm paper instead of pure white slabs on the cream ground — the same
-   decision `.card` makes on the landing. The dark half is separate because
-   several shared dark rules are literals (`.dark .bg-gray-950` is a navy hex,
-   for instance), so a token cannot reach them; they are restated warm here.
-   Status colours — red, emerald, amber — are deliberately left alone. */
-.client-portal .bg-white,
-body:has(.client-portal) .bg-white {
-  background-color: var(--surface-card);
-}
-
-html.dark .client-portal .bg-gray-50,
-html.dark .client-portal .bg-gray-900,
-html.dark .client-portal .bg-gray-950 { background-color: #0b0a09; }
-html.dark .client-portal .bg-gray-50\/50,
-html.dark .client-portal .bg-gray-950\/50 { background-color: rgb(11 10 9 / 0.5); }
-html.dark .client-portal .bg-gray-900\/80,
-html.dark .client-portal .bg-gray-950\/80 { background-color: rgb(11 10 9 / 0.8); }
-html.dark .client-portal .bg-gray-950\/90 { background-color: rgb(11 10 9 / 0.9); }
-/* The dashboard's "next appointment" panel is a `from-gray-950 via-gray-900
-   to-gray-950` gradient with white text. In dark mode `--color-gray-950` is
-   the *ink* (cream), so the panel came out cream-on-cream. The ramp reads the
-   surface steps here instead. */
-html.dark .client-portal .from-gray-950 { --tw-gradient-from: #0b0a09; }
-html.dark .client-portal .via-gray-900 { --tw-gradient-via: #141210; }
-html.dark .client-portal .to-gray-950 { --tw-gradient-to: #0b0a09; }
-html.dark .client-portal .bg-gray-100 { background-color: rgb(27 24 21 / 0.6); }
-html.dark .client-portal .bg-gray-100\/85 { background-color: rgb(20 18 16 / 0.85); }
-html.dark .client-portal .bg-gray-200 { background-color: rgb(32 29 25 / 0.8); }
-html.dark .client-portal .bg-gray-300 { background-color: rgb(42 37 31 / 0.8); }
-html.dark .client-portal .bg-white\/85 { background-color: rgb(27 24 21 / 0.85); }
-html.dark .client-portal .bg-white\/95 { background-color: rgb(27 24 21 / 0.95); }
-html.dark .client-portal .border-gray-100,
-html.dark .client-portal .border-gray-200,
-html.dark .client-portal .border-gray-200\/10,
-html.dark .client-portal .border-gray-700\/60 { border-color: rgb(255 245 225 / 0.12); }
-html.dark .client-portal .border-gray-300 { border-color: rgb(255 245 225 / 0.18); }
-
