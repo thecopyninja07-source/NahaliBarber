@@ -14,7 +14,7 @@ import useSceneCamera from "@/components/useSceneCamera";
 import CursorGlow from "@/components/CursorGlow";
 import { useI18n } from "@/lib/i18n";
 import { formatMoney } from "@/lib/money";
-import { clearSessionCookie } from "@/lib/sessionCookie";
+import { clearSessionCookie, SESSION_COOKIE } from "@/lib/sessionCookie";
 import { BRAND } from "@/lib/brand";
 import {
   IconScissors,
@@ -96,19 +96,25 @@ export default function Home() {
   const { t, locale } = useI18n();
   const router = useRouter();
   const [shopSettings, setShopSettings] = useState<ShopSettings | null>(null);
-  const [checkingSession, setCheckingSession] = useState(true);
   const [now, setNow] = useState<Date | null>(null);
   const [heroVisible, setHeroVisible] = useState(true);
   const rootRef = useRef<HTMLDivElement>(null);
   const heroRef = useRef<HTMLElement>(null);
 
   // ============================================
-  // SESSION LIFECYCLE: remember-me + auto-open account
+  // SESSION LIFECYCLE: remember-me erase + a rescue redirect
   // ============================================
-  // - "Remember me" unchecked → the session lives only until the app closes.
-  //   A fresh launch has empty sessionStorage, so clear it exactly once per
-  //   launch (never on ordinary client-side navigation back to "/").
-  // - Logged in → skip the landing page and open straight into the dashboard.
+  // The signed-in redirect is now decided by src/proxy.ts BEFORE this page is
+  // sent: the server reads the session cookie and answers with the dashboard.
+  // It used to run here, in an effect, which meant the whole landing page had
+  // to wait behind a spinner until React hydrated — the first thing a phone
+  // painted was a loading screen, not the hero.
+  //
+  // What is left is the launch-time cleanup for "remember me" off, and a
+  // fallback for the one case the server cannot see: a token in localStorage
+  // whose cookie mirror is gone (a browser that dropped cookies, or a session
+  // that predates the mirror). That fallback runs after the page is on screen,
+  // so it can never hold the hero back.
   useEffect(() => {
     try {
       if (
@@ -122,23 +128,23 @@ export default function Home() {
       }
 
       const token = localStorage.getItem('token');
-      if (token) {
-        let user: { role?: string } | null = null;
-        const storedUser = localStorage.getItem('user');
-        if (storedUser) {
-          try {
-            user = JSON.parse(storedUser);
-          } catch {}
-        }
-        if (user?.role === 'client') router.replace('/client/dashboard');
-        else if (user?.role === 'barber') router.replace('/barber/dashboard');
-        else if (user?.role === 'owner') router.replace('/owner/dashboard');
-        else setCheckingSession(false);
-        return;
+      if (!token) return;
+      const mirrored = document.cookie
+        .split('; ')
+        .some((entry) => entry.startsWith(`${SESSION_COOKIE}=`));
+      if (mirrored) return; // proxy.ts already routed a signed-in visit
+
+      let role: string | undefined;
+      try {
+        role = (JSON.parse(localStorage.getItem('user') || 'null') as { role?: string } | null)?.role;
+      } catch {
+        // Unreadable user blob — fall through to the landing page.
       }
-      setCheckingSession(false);
+      if (role === 'client') router.replace('/client/dashboard');
+      else if (role === 'barber') router.replace('/barber/dashboard');
+      else if (role === 'owner') router.replace('/owner/dashboard');
     } catch {
-      setCheckingSession(false);
+      // Private mode or blocked storage: the landing page is still valid.
     }
   }, [router]);
 
@@ -173,63 +179,201 @@ export default function Home() {
   }, []);
 
   // ============================================
-  // NAV STATE: transparent over the hero stage
+  // SCROLL — one listener, one frame, no layout thrash
   // ============================================
-  // The header starts out sitting on the navy hero, where a frosted cream
-  // bar reads as a smudge — so it is transparent with light text there, and
-  // frosts into the page theme once the body sections scroll under it. The
-  // flip point is the hero's bottom edge (minus the header's own height),
-  // not a fixed offset, so the transparent state lasts exactly as long as
-  // there is navy behind it. Styling lives in globals.css under .landing-nav.
+  // Everything that reacts to scrolling used to be its own listener: the nav
+  // state, the hero fade, the stage parallax and the reveal sweep. Each one
+  // read layout after another had written a style, and two of them ran per
+  // scroll EVENT rather than per frame — so a phone spent the whole gesture
+  // forcing synchronous layouts on a page full of promoted layers.
+  //
+  // Now there is one passive listener and one rAF. A frame reads `scrollY` and
+  // `innerHeight` (both cheap) and then writes. Everything that depends on
+  // layout — the hero's height, the document's scrollable height, where each
+  // reveal target sits — is measured on mount, on resize and once the fonts
+  // land, then cached. Nothing in the scroll path calls getBoundingClientRect,
+  // offsetHeight or scrollHeight.
+  //
+  // The progress hairline is written straight onto its own bar instead of a
+  // custom property on the page root. A custom property on the root is
+  // inherited by every descendant, so each write invalidated style for the
+  // whole page; the bar is a single scaleX, which is a composited transform.
   useEffect(() => {
-    const onScroll = () => {
-      const heroH = heroRef.current?.offsetHeight ?? 600;
-      setHeroVisible(window.scrollY < heroH - 64);
-    };
-    onScroll();
-    window.addEventListener('scroll', onScroll, { passive: true });
-    window.addEventListener('resize', onScroll);
-    return () => {
-      window.removeEventListener('scroll', onScroll);
-      window.removeEventListener('resize', onScroll);
-    };
-  }, []);
+    const root = rootRef.current;
+    const hero = heroRef.current;
+    if (!root || !hero) return;
 
-  // ============================================
-  // CINEMATIC FADE: the hero copy sinks back as you scroll away
-  // ============================================
-  // A light-touch depth cue that costs one style write per frame and stops
-  // paying the moment the stage is gone. The kanji-free sibling of parallax:
-  // content recedes while the backdrop holds, so the exit reads as camera
-  // pull-back rather than a flat page sliding up.
-  useEffect(() => {
-    if (checkingSession) return;
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    const content = document.querySelector<HTMLElement>('[data-hero-fade]');
-    if (!content) return;
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const progress = root.querySelector<HTMLElement>('.scroll-progress');
+    const fade = root.querySelector<HTMLElement>('[data-hero-fade]');
+    const layers = [
+      { el: hero.querySelector<HTMLElement>('.aurora'), rate: 0.12 },
+      { el: hero.querySelector<HTMLElement>('.grid-floor'), rate: 0.22 },
+      { el: hero.querySelector<HTMLElement>('.hero-content'), rate: -0.06 },
+    ].filter((l): l is { el: HTMLElement; rate: number } => !!l.el);
 
+    // ── Cached geometry ────────────────────────────────────────────────
+    let heroHeight = hero.offsetHeight;
+    let maxScroll = Math.max(document.documentElement.scrollHeight - window.innerHeight, 0);
+
+    const geometry = Array.from(root.querySelectorAll<HTMLElement>('[data-reveal]')).map(
+      (el) => ({ el, top: 0, height: 0, done: false })
+    );
+
+    // ── Reveal safety net ──────────────────────────────────────────────
+    // Every reveal is a promise that the element is readable a moment later,
+    // and a frozen document breaks it. Frames can stop AFTER the page has been
+    // armed — an occluded or embedded view stops being rendered while the tab
+    // still reports itself visible — and from then on a transition starts and
+    // never advances: whatever was coming in stays at opacity 0 for good.
+    //
+    // So each reveal is followed by a look, and the whole reveal is shown
+    // outright (`.reveal-failsafe` in globals.css) when the look finds a
+    // promise this page cannot keep.
+    //
+    // The first test is the promise itself: a reveal that ran is opaque by the
+    // time the look happens, so an element still reading zero long after its
+    // transition should have finished was never painted.
+    //
+    // The second covers what is INSIDE such an element — the headline's word
+    // masks, the review stars — because those animate on their own clocks and
+    // can be left mid-flight even once the block around them has landed. It
+    // has to be proved, not guessed: an animation that has not started reports
+    // `null` rather than zero, and one that started in this very frame
+    // legitimately reads zero, so a single glance would rescue healthy pages at
+    // the first hover. The clock is therefore read twice, a quarter second
+    // apart, and only one that did not move between the two counts as frozen.
+    const checks = new Set<number>();
+    const wait = (fn: () => void, ms: number) => {
+      const id = window.setTimeout(() => {
+        checks.delete(id);
+        fn();
+      }, ms);
+      checks.add(id);
+    };
+    const rescue = () => {
+      root.classList.add('reveal-failsafe');
+      checks.forEach((id) => window.clearTimeout(id));
+      checks.clear();
+    };
+    const verify = (el: HTMLElement) => {
+      wait(() => {
+        // Only a page that is ON SCREEN needs rescuing: a background tab is
+        // expected to stall, and it resumes its animations when it comes back.
+        if (document.visibilityState !== 'visible') return;
+        if (Number.parseFloat(getComputedStyle(el).opacity) < 1) {
+          rescue();
+          return;
+        }
+        const stalled = el
+          .getAnimations({ subtree: true })
+          .filter((a) => a.playState === 'running' && a.currentTime === 0);
+        if (!stalled.length) return;
+        wait(() => {
+          if (document.visibilityState !== 'visible') return;
+          if (!stalled.some((a) => a.currentTime === 0)) return;
+          rescue();
+        }, 250);
+      }, 1500);
+    };
+
+    // One round of layout reads, kept out of the scroll path entirely.
+    const measure = () => {
+      heroHeight = hero.offsetHeight;
+      maxScroll = Math.max(document.documentElement.scrollHeight - window.innerHeight, 0);
+      const y = window.scrollY;
+      for (const g of geometry) {
+        if (g.done) continue;
+        const rect = g.el.getBoundingClientRect();
+        g.top = rect.top + y;
+        g.height = rect.height;
+      }
+    };
+
+    let lastHeroState: boolean | null = null;
     let raf = 0;
+
     const apply = () => {
       raf = 0;
-      const p = Math.min(Math.max(window.scrollY / (window.innerHeight * 0.85), 0), 1);
-      content.style.opacity = (1 - p * 0.85).toFixed(3);
-      content.style.transform = `translateY(${(p * 36).toFixed(1)}px) scale(${(1 - p * 0.04).toFixed(4)})`;
+      const y = window.scrollY;
+      const vh = window.innerHeight;
+
+      // 1. The nav's transparent-over-the-stage state. Set only when it flips,
+      //    so React re-renders the landing twice per visit rather than per
+      //    scroll event.
+      const overStage = y < heroHeight - 64;
+      if (overStage !== lastHeroState) {
+        lastHeroState = overStage;
+        setHeroVisible(overStage);
+      }
+
+      // 2. The progress hairline, on the bar itself.
+      if (progress) {
+        progress.style.transform = `scaleX(${maxScroll > 0 ? Math.min(y / maxScroll, 1).toFixed(4) : '0'})`;
+      }
+
+      // 3. Reveal — arithmetic against cached positions, no measurement.
+      //    A bottom margin starts the rise just before the element is fully on
+      //    screen rather than animating up from behind the fold.
+      for (const g of geometry) {
+        if (g.done) continue;
+        if (g.top < y + vh * 0.92 && g.top + g.height > y) {
+          g.done = true;
+          g.el.classList.add('is-revealed');
+          verify(g.el);
+        }
+      }
+
+      // 4. The hero's own motion. Once the stage has scrolled away there is
+      //    nothing here anyone can see, so the frame stops writing.
+      if (reduced || y > heroHeight) return;
+
+      if (fade) {
+        const p = Math.min(Math.max(y / (vh * 0.85), 0), 1);
+        fade.style.opacity = (1 - p * 0.85).toFixed(3);
+        fade.style.transform = `translateY(${(p * 36).toFixed(1)}px) scale(${(1 - p * 0.04).toFixed(4)})`;
+      }
+      for (const { el, rate } of layers) {
+        el.style.translate = `0 ${(-y * rate).toFixed(1)}px`;
+      }
     };
+
     const onScroll = () => {
       if (!raf) raf = requestAnimationFrame(apply);
     };
+    const onResize = () => {
+      measure();
+      onScroll();
+    };
 
+    measure();
     apply();
+
     window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('resize', onResize);
+
+    // Web fonts and the shop settings both land after mount and can make the
+    // document taller, which moves every reveal target and changes the amount
+    // of scrolling there is to measure progress against. A stale document
+    // height is not cosmetic: the progress hairline reaches the end early and
+    // then sits there. The observer turns those late resizes into one
+    // measurement each, and keeps the scroll path free of layout reads.
+    const resizeObserver = new ResizeObserver(() => onResize());
+    resizeObserver.observe(document.body);
+
     return () => {
       window.removeEventListener('scroll', onScroll);
+      window.removeEventListener('resize', onResize);
+      resizeObserver.disconnect();
       if (raf) cancelAnimationFrame(raf);
+      checks.forEach((id) => window.clearTimeout(id));
+      checks.clear();
     };
-  }, [checkingSession]);
+  }, []);
 
   // The pointer camera for every `.scene-3d` on the page (the hero and the
   // closing CTA) lives in the shared hook — same behaviour the auth pages use.
-  useSceneCamera(!checkingSession);
+  useSceneCamera();
 
   // ============================================
   // BODY CARDS: no pointer tilt, no cursor spotlight
@@ -239,51 +383,6 @@ export default function Home() {
   // button, three answers to a single pointer read as noise, so the cards keep
   // only the lift: `.card-hover` in globals.css. (The auth pages' form card
   // still carries its spotlight through `.spot-card`.)
-
-  // ============================================
-  // SCROLL PARALLAX: the stage layers recede at different depths
-  // ============================================
-  // Each hero layer gets a scroll-driven `translate` at its own rate, so the
-  // stage reads as a real 3D scene while it scrolls away. `translate` is the
-  // independent property — it composes with (never fights) the CSS keyframe
-  // animations, which all run on `transform`. rAF-coalesced, and skipped
-  // entirely for reduced-motion users.
-  useEffect(() => {
-    if (checkingSession) return;
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    if (!heroRef.current) return;
-    const hero = heroRef.current;
-    const layers = [
-      { el: hero.querySelector<HTMLElement>('.aurora'), rate: 0.12 },
-      { el: hero.querySelector<HTMLElement>('.grid-floor'), rate: 0.22 },
-      { el: hero.querySelector<HTMLElement>('.hero-content'), rate: -0.06 },
-    ].filter((l): l is { el: HTMLElement; rate: number } => !!l.el);
-    if (!layers.length) return;
-
-    let raf = 0;
-    const apply = () => {
-      raf = 0;
-      const y = window.scrollY;
-      // Scroll-progress hairline rides the same rAF tick — one listener,
-      // two cues (parallax depth + nav progress).
-      const max = document.documentElement.scrollHeight - window.innerHeight;
-      rootRef.current?.style.setProperty('--scroll-progress', max > 0 ? (y / max).toFixed(4) : '0');
-      if (y > window.innerHeight) return; // the stage is long gone — stop paying
-      for (const { el, rate } of layers) {
-        el.style.translate = `0 ${(-y * rate).toFixed(1)}px`;
-      }
-    };
-    const onScroll = () => {
-      if (!raf) raf = requestAnimationFrame(apply);
-    };
-
-    apply();
-    window.addEventListener('scroll', onScroll, { passive: true });
-    return () => {
-      window.removeEventListener('scroll', onScroll);
-      if (raf) cancelAnimationFrame(raf);
-    };
-  }, [checkingSession]);
 
   // ============================================
   // MAGNETIC CTA: the hero buttons lean toward a nearby pointer
@@ -318,7 +417,7 @@ export default function Home() {
 
     window.addEventListener('pointermove', onMove, { passive: true });
     return () => window.removeEventListener('pointermove', onMove);
-  }, [checkingSession]);
+  }, []);
 
   // Arm the reveal — but only once we can prove this document is actually
   // PAINTING. A webview that is not being composited (embedded, occluded,
@@ -365,129 +464,6 @@ export default function Home() {
       document.documentElement.classList.remove('reveal-ready');
     };
   }, []);
-
-  // Reveal on scroll. The hidden state is opted into by the `reveal-ready`
-  // class armed above; this only decides *when* each element comes in.
-  //
-  // Deliberately a scroll sweep rather than an IntersectionObserver. A landing
-  // page must never need an event to arrive in order to become readable, and
-  // both IO callbacks and animation frames are suspended while a document is
-  // not being rendered (a background tab, an embedded webview) — which would
-  // leave the whole page invisible. This reveals whatever is on screen
-  // synchronously, then measures directly on scroll, and the listener detaches
-  // itself once every element is in.
-  useEffect(() => {
-    if (checkingSession) return;
-    const targets = Array.from(document.querySelectorAll<HTMLElement>('[data-reveal]'));
-    if (!targets.length) return;
-
-    let pending = targets;
-    let lastY = window.scrollY;
-    let lastH = window.innerHeight;
-
-    // Every reveal is a promise that the element is readable a moment later,
-    // and a frozen document breaks it. Frames can stop AFTER the page has been
-    // armed — an occluded or embedded view stops being rendered while the tab
-    // still reports itself visible — and from then on a transition starts and
-    // never advances: whatever was coming in stays at opacity 0 for good.
-    //
-    // So each reveal is followed by a look, and the whole reveal is shown
-    // outright (`.reveal-failsafe` in globals.css) when the look finds a
-    // promise this page cannot keep — instead of leaving empty headings and
-    // star rows behind until an event the frozen view will never deliver.
-    //
-    // The first test is the promise itself: a reveal that ran is opaque by the
-    // time the look happens, so an element still reading zero long after its
-    // transition should have finished was never painted.
-    //
-    // The second covers what is INSIDE such an element — the headline's word
-    // masks, the review stars — because those animate on their own clocks and
-    // can be left mid-flight even once the block around them has landed. It
-    // has to be proved, not guessed: an animation that has not started reports
-    // `null` rather than zero, and one that started in this very frame
-    // legitimately reads zero, so a single glance would rescue healthy pages at
-    // the first hover. The clock is therefore read twice, a quarter second
-    // apart, and only one that did not move between the two counts as frozen.
-    const checks = new Set<number>();
-    const wait = (fn: () => void, ms: number) => {
-      const id = window.setTimeout(() => {
-        checks.delete(id);
-        fn();
-      }, ms);
-      checks.add(id);
-    };
-    const rescue = () => {
-      rootRef.current?.classList.add('reveal-failsafe');
-      stop();
-    };
-    const verify = (el: HTMLElement) => {
-      wait(() => {
-        // Only a page that is ON SCREEN needs rescuing: a background tab is
-        // expected to stall, and it resumes its animations when it comes back.
-        if (document.visibilityState !== 'visible') return;
-        if (Number.parseFloat(getComputedStyle(el).opacity) < 1) {
-          rescue();
-          return;
-        }
-        const stalled = el
-          .getAnimations({ subtree: true })
-          .filter((a) => a.playState === 'running' && a.currentTime === 0);
-        if (!stalled.length) return;
-        wait(() => {
-          if (document.visibilityState !== 'visible') return;
-          if (!stalled.some((a) => a.currentTime === 0)) return;
-          rescue();
-        }, 250);
-      }, 1500);
-    };
-
-    const inViewport = (el: HTMLElement) => {
-      const rect = el.getBoundingClientRect();
-      // A bottom margin, so an element starts rising just before it is fully
-      // on screen rather than animating up from behind the fold.
-      return rect.top < window.innerHeight * 0.92 && rect.bottom > 0;
-    };
-
-    const detach = () => {
-      window.removeEventListener('scroll', onScroll);
-      window.removeEventListener('resize', onScroll);
-    };
-
-    const stop = () => {
-      detach();
-      checks.forEach((id) => window.clearTimeout(id));
-      checks.clear();
-    };
-
-    const sweep = () => {
-      pending = pending.filter((el) => {
-        if (!inViewport(el)) return true;
-        el.classList.add('is-revealed');
-        verify(el);
-        return false;
-      });
-      // Nothing left to come in: the scroll listeners go. The reveal checks
-      // stay armed — they clear themselves once they have looked.
-      if (!pending.length) detach();
-    };
-
-    function onScroll() {
-      // Only re-measure when the viewport actually moved. Cheap, and it means
-      // the handler does no work at all during a rubber-band scroll.
-      if (window.scrollY === lastY && window.innerHeight === lastH) return;
-      lastY = window.scrollY;
-      lastH = window.innerHeight;
-      sweep();
-    }
-
-    sweep();
-    if (pending.length) {
-      window.addEventListener('scroll', onScroll, { passive: true });
-      window.addEventListener('resize', onScroll, { passive: true });
-    }
-
-    return stop;
-  }, [checkingSession]);
 
   // ============================================
   // GET SHOP NAME WITH FALLBACK
@@ -562,21 +538,15 @@ export default function Home() {
         ? t('home.closed')
         : t('home.checkHours');
 
-  // While the session check runs, show a loading screen instead of flashing
-  // the landing content at a user who is about to be redirected.
-  if (checkingSession) {
-    return (
-      <div className="min-h-dvh bg-gray-50 flex items-center justify-center">
-        <div className="text-center">
-          <div className="w-12 h-12 border-4 border-gold-200 border-t-gold-600 rounded-full animate-spin mx-auto" />
-          <p className="text-gray-500 dark:text-gray-400 mt-4 font-medium">{t('common.loading')}</p>
-        </div>
-      </div>
-    );
-  }
-
+  // There is no loading gate here any more. A signed-in visitor is answered by
+  // a redirect from src/proxy.ts before this page is ever sent, so the markup
+  // below is the first paint — server-rendered, with the hero already in it.
   return (
-    <div ref={rootRef} className="cool-portal landing min-h-dvh bg-gray-50 text-gray-900 dark:text-gray-100 font-sans">
+    <div
+      ref={rootRef}
+      data-stage={heroVisible ? 'on' : 'away'}
+      className="cool-portal landing min-h-dvh bg-gray-50 text-gray-900 dark:text-gray-100 font-sans"
+    >
       <CursorGlow />
       {/* ---------- NAV ---------- */}
       {/* -mb-16 lets the navy hero slide underneath the bar, so the

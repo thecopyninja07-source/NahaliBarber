@@ -48,27 +48,36 @@ const ART: Record<PropName, string[]> = {
     'M78 70 a7 7 0 1 1 -0.01 0',
     'M44 50 a3 3 0 1 1 -0.01 0',
   ],
+  // Teeth end on one line. They used to alternate 22/26/22/26/22/24, which is
+  // what a comb does not do: the uneven tips read as a drawing mistake rather
+  // than as a comb, and they were the only staggered edge in the whole set.
   comb: [
     'M18 40 h64 a5 5 0 0 1 0 10 h-64 a5 5 0 0 1 0 -10 z',
     'M26 50 v22',
-    'M36 50 v26',
+    'M36 50 v22',
     'M46 50 v22',
-    'M56 50 v26',
+    'M56 50 v22',
     'M66 50 v22',
-    'M76 50 v24',
+    'M76 50 v22',
   ],
   razor: [
     'M20 44 h34 l10 -6 v24 l-10 -6 h-34 a4 4 0 0 1 0 -12 z',
     'M64 44 l16 -8 a4 4 0 0 1 4 3 l2 12 a4 4 0 0 1 -4 4 l-18 -1',
     'M78 62 a3 3 0 1 1 -0.01 0',
   ],
+  // A shaving brush, redrawn. The old paths put the handle block off to the
+  // right of the head and floated two "bristle" ticks in empty space twelve
+  // units above it, detached from every other stroke — the thing read as a
+  // bottle with two antennae. Now it is one continuous object: a flared
+  // bristle mass, the collar band, and a handle with a rounded base, with the
+  // bristle lines inside the mass where they belong.
   brush: [
-    'M56 22 h22 a5 5 0 0 1 0 10 h-22 z',
-    'M56 32 c-12 4 -16 14 -14 26 h28 c2 -12 -2 -22 -14 -26 z',
-    'M38 62 a16 7 0 0 1 32 0 v10 a16 7 0 0 1 -32 0 z',
-    'M38 72 a16 7 0 0 0 32 0',
-    'M46 20 v-6',
-    'M66 20 v-6',
+    'M32 24 a6 6 0 0 1 6 -6 h24 a6 6 0 0 1 6 6 v18 l-6 8 h-24 l-6 -8 z',
+    'M36 50 h28 v7 a2 2 0 0 1 -2 2 h-24 a2 2 0 0 1 -2 -2 z',
+    'M41 59 h18 v22 a5 5 0 0 1 -5 5 h-8 a5 5 0 0 1 -5 -5 z',
+    'M42 24 v14',
+    'M50 22 v16',
+    'M58 24 v14',
   ],
   dryer: [
     'M26 44 l30 -14 a6 6 0 0 1 8 5 l2 22 a6 6 0 0 1 -8 5 l-30 -14 a4 4 0 0 1 0 -4 z',

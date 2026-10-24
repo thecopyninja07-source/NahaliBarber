@@ -16,6 +16,10 @@
 //   · expired token                → /login?expired=1 (cookie cleared)
 //   · wrong role                   → that role's own portal home
 //   · correct role                 → the page renders
+//
+// It also owns the landing page's one redirect: a signed-in visitor at / goes
+// to their dashboard. Doing it here is what lets / be served as real HTML
+// instead of a spinner waiting on the client to check localStorage.
 
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
@@ -50,7 +54,32 @@ function bounce(request: NextRequest, target: string) {
 }
 
 export function proxy(request: NextRequest) {
-  const requiredRole = request.nextUrl.pathname.split('/')[1];
+  const { pathname } = request.nextUrl;
+
+  // ── The landing page ───────────────────────────────────────────────────
+  // A signed-in visitor is sent straight to their dashboard here, before the
+  // page is sent. This used to be a client effect on the landing page itself,
+  // which meant the page had to render a spinner and wait for hydration before
+  // it could decide — the first paint on a phone was a loading screen rather
+  // than the hero.
+  //
+  // The two refusals are deliberately different from the portal ones: a dead
+  // or expired session is NOT bounced to /login, because / is a public page.
+  // It is shown the landing page with the stale cookie cleared.
+  if (pathname === '/') {
+    const session = readSession(request.cookies.get(SESSION_COOKIE)?.value);
+    if (session.role && HOME[session.role]) {
+      return NextResponse.redirect(new URL(HOME[session.role], request.url));
+    }
+    if (session.expired) {
+      const response = NextResponse.next();
+      response.cookies.delete(SESSION_COOKIE);
+      return response;
+    }
+    return NextResponse.next();
+  }
+
+  const requiredRole = pathname.split('/')[1];
   if (!(requiredRole in HOME)) return NextResponse.next();
 
   const session = readSession(request.cookies.get(SESSION_COOKIE)?.value);
@@ -66,5 +95,5 @@ export function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ['/client/:path*', '/barber/:path*', '/owner/:path*'],
+  matcher: ['/', '/client/:path*', '/barber/:path*', '/owner/:path*'],
 };

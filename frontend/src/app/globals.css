@@ -1346,11 +1346,28 @@ html.light .hero-stage .bg-white\/5 { background-color: rgb(255 255 255 / 0.5); 
 }
 
 /* ── Scroll parallax — the stage layers recede at different depths.
-   JS writes transform directly (rAF-coalesced); these rules only set
-   the will-change hint. */
-.hero-stage .aurora,
-.hero-stage .grid-floor {
-  will-change: transform;
+   JS writes `translate` directly from the one scroll rAF in page.tsx.
+
+   No `will-change` here on purpose: promoting both layers for the life of
+   the page costs two large textures on a phone, and the browser already
+   promotes an element while it is being transformed. On a 2 GB Android that
+   permanent promotion is what pushes the compositor into evicting and
+   re-rasterising mid-scroll. */
+
+/* ── OFF-STAGE: stop the show, don't hide it ─────────────────────────────
+   These four keep animating for as long as the document is open, whether or
+   not the hero is anywhere near the screen — a drifting floor, a sweeping
+   beam, a panning headline and a falling cue dot all competing with the
+   scroll gesture for main-thread time. page.tsx already knows when the stage
+   is out of view (it is the same boolean that un-frosts the nav), so the
+   decorations are paused there rather than deleted: scrolling back up finds
+   them exactly where they were, mid-motion. */
+.landing[data-stage='away'] .aurora > span,
+.landing[data-stage='away'] .grid-floor::before,
+.landing[data-stage='away'] .beam::before,
+.landing[data-stage='away'] .scroll-cue-dot,
+.landing[data-stage='away'] .gradient-text-pan {
+  animation-play-state: paused;
 }
 
 /* ── Magnetic CTA — the button leans toward a nearby pointer. JS
@@ -1502,6 +1519,24 @@ html.dark .landing-nav[data-hero='true'] button:hover {
   color: #fff5e1;
 }
 
+/* ── TOUCH DEVICES: no frosted glass on the sticky bar ────────────────────
+   `backdrop-filter` on a position: sticky element is the most expensive
+   thing a phone can be asked to do while scrolling: the browser re-reads the
+   backdrop and re-blurs a full-width strip on every frame. A solid bar of the
+   page's own ground colour is indistinguishable at arm's length and costs
+   nothing.
+
+   Scoped with `:not([data-hero='true'])` so the over-the-stage state keeps its
+   transparency — that one is already `backdrop-filter: none` and is what lets
+   the hero run under the header. */
+@media (pointer: coarse) {
+  .landing .landing-nav:not([data-hero='true']) {
+    background-color: var(--color-gray-50);
+    -webkit-backdrop-filter: none;
+            backdrop-filter: none;
+  }
+}
+
 /* The hover underline is painted from the global (blue) button gradient,
    which reads as a foreign accent over either stage; on the hero it is
    the same brass as the CTA. */
@@ -1563,10 +1598,14 @@ html.light .landing-nav[data-hero='true'] .brand-mark {
 .halo::before {
   content: '';
   position: absolute;
-  width: 560px;
-  height: 560px;
+  width: 620px;
+  height: 620px;
   border-radius: 9999px;
-  filter: blur(90px);
+  /* No blur filter. The wash was ALREADY a radial gradient fading to
+     transparent (`--halo-brand` / `--halo-neutral`), so blurring it again
+     bought nothing a reader could see and cost a 620px blurred texture per
+     section — four of them on the landing page. A gradient is rasterised as
+     part of the paint it belongs to. */
 }
 
 /* One rule each, tinted by a token: the wash is part of a page's palette, so
@@ -2025,7 +2064,21 @@ html.light .flow-field::after {
   stroke-width: 2.2;
   stroke-linecap: round;
   stroke-linejoin: round;
-  vector-effect: non-scaling-stroke;
+  /* NO `vector-effect: non-scaling-stroke` HERE — and this is load-bearing.
+
+     The draw-in is a single dash as long as the path (`--len`, measured with
+     getTotalLength() in USER units). `non-scaling-stroke` moves the stroke
+     geometry into the outer, SCREEN coordinate system, dash pattern included.
+     So the dash was being compared against a path that had been scaled by the
+     icon's own size: at 106px the 182.9-unit pole was 194 screen units long
+     but its dash was still 182.9, leaving a 10-unit hole in the outline at the
+     seam — the two icons wider than their 100-unit box (the pole and the
+     scissors) drew as broken shapes, while the four smaller ones were fine.
+
+     Without it, dash lengths and path geometry share the user coordinate
+     system, so the dash covers exactly the path at every size. Stroke weight
+     now scales with the box (2.2 units, roughly 1.7–2.3px across the six),
+     which is how the art was drawn. */
   stroke-dasharray: var(--len, 400px);
   stroke-dashoffset: var(--len, 400px);
   animation: art-trace var(--dur, 13s) cubic-bezier(0.55, 0, 0.45, 1) var(--delay, 0s) infinite;
@@ -2988,7 +3041,10 @@ html.dark .barber-portal ::selection { background: #c8325c; color: #fff5e1; }
   width: 100%;
   transform-origin: left;
   background: var(--grad-primary);
-  transform: scaleX(var(--scroll-progress, 0));
+  /* JS writes this one bar's transform directly. It used to read a custom
+     property written on the page root, and an inherited property on the root
+     invalidates style for the whole page — every frame of scrolling. */
+  transform: scaleX(0);
   pointer-events: none;
   z-index: 1;
 }
@@ -3322,6 +3378,28 @@ html.dark {
 /* Phones get a cheaper blur: the same wash at a fraction of the raster cost. */
 @media (max-width: 640px) {
   .aurora > span { filter: blur(38px); }
+}
+
+/* ── TOUCH DEVICES: the same wash, drawn without a filter ────────────────
+   A `filter: blur()` lobe is a large offscreen texture the compositor has to
+   hold and blend; three of them, plus the hero's other promoted layers, is
+   what makes cheap Android phones stutter once the GPU has to evict one.
+   The lobes are solid ellipses, so a radial gradient fades them the same way
+   the blur did — with no filter, no offscreen pass and nothing to evict.
+
+   Desktop keeps the blur exactly as it was: this is a phone budget rule, not
+   a redesign. */
+@media (pointer: coarse) {
+  .aurora > span { filter: none; }
+  .aurora > span:nth-child(1) {
+    background: radial-gradient(closest-side, var(--aurora-1) 0%, var(--aurora-1) 42%, transparent 78%);
+  }
+  .aurora > span:nth-child(2) {
+    background: radial-gradient(closest-side, var(--aurora-2) 0%, var(--aurora-2) 42%, transparent 78%);
+  }
+  .aurora > span:nth-child(3) {
+    background: radial-gradient(closest-side, var(--aurora-3) 0%, var(--aurora-3) 42%, transparent 78%);
+  }
 }
 
 /* ============================================================
