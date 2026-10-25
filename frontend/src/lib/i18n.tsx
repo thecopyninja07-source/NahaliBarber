@@ -6,7 +6,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { translations, LOCALES, type Locale } from './i18n/translations';
+import { english, isLocale, loadLocale, LOCALES, type Dict, type Locale } from './i18n/translations';
 
 const STORAGE_KEY = 'yourshop-lang';
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000';
@@ -42,19 +42,22 @@ type I18nContextType = {
 const I18nContext = createContext<I18nContextType | null>(null);
 
 /**
- * Build a `t` for ONE locale — the provider's own lookup, with the English
+ * Build a `t` for ONE dictionary — the provider's own lookup, with the English
  * fallback, the brand placeholders, `{var}` substitution and `has` attached.
  *
- * Exported because one consumer needs a language that is not the reader's: the
+ * It takes the dictionary rather than the locale because the non-English ones
+ * arrive on demand (see translations/index.ts), so "the dictionary for fr" is
+ * not something this module can reach at any moment it likes.
+ *
+ * Exported because one consumer needs languages that are not the reader's: the
  * count review page (app/dev/locales) renders the same counted string in all
  * three dictionaries at once, and it must do that through the SAME lookup the
  * app ships — a second, hand-rolled t() there would show the reviewer strings
  * no reader ever sees.
  */
-export function createTranslate(locale: Locale): Translate {
-  const dict = translations[locale] || translations.en;
+export function createTranslate(dict: Dict): Translate {
   const translate = ((key: string, vars?: Record<string, string | number>) => {
-    let str = dict[key] ?? translations.en[key] ?? key;
+    let str = dict[key] ?? english[key] ?? key;
     // Auto-replace BRAND placeholders in every translation
     for (const [k, v] of Object.entries(BRAND_VARS)) {
       str = str.replaceAll(`{${k}}`, String(v));
@@ -78,8 +81,8 @@ export function createTranslate(locale: Locale): Translate {
 function getInitialLocale(): Locale {
   if (typeof window === 'undefined') return 'en';
   try {
-    const saved = window.localStorage.getItem(STORAGE_KEY) as Locale | null;
-    if (saved && translations[saved]) return saved;
+    const saved = window.localStorage.getItem(STORAGE_KEY);
+    if (isLocale(saved)) return saved;
   } catch {
     // ignore
   }
@@ -88,7 +91,14 @@ function getInitialLocale(): Locale {
 
 export function LanguageProvider({ children }: { children: ReactNode }) {
   const [locale, setLocaleState] = useState<Locale>('en');
+  // Only the languages that had to be fetched. English is not in here: it is
+  // the module constant the app ships with.
+  const [loaded, setLoaded] = useState<Partial<Record<Locale, Dict>>>({});
   const [ready, setReady] = useState(false);
+
+  // A stable reference per language, so `t` is memoised on the dictionary and
+  // not rebuilt on every render.
+  const dict = loaded[locale] ?? english;
 
   // Layout effects run BEFORE the browser's first paint, so the saved language
   // (from localStorage) is applied instantly — no pre-hydration <script> needed
@@ -96,10 +106,34 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
   // suppressHydrationWarning on <html> in layout.tsx).
   useLayoutEffect(() => {
     const initial = getInitialLocale();
-    document.documentElement.lang = initial;
-    document.documentElement.dir = initial === 'ar' ? 'rtl' : 'ltr';
-    setLocaleState(initial);
-    setReady(true);
+    let cancelled = false;
+
+    const apply = (next: Locale) => {
+      document.documentElement.lang = next;
+      document.documentElement.dir = next === 'ar' ? 'rtl' : 'ltr';
+      setLocaleState(next);
+      setReady(true);
+    };
+
+    if (initial === 'en') {
+      apply('en');
+      return;
+    }
+
+    // The reader's language is not in the bundle, so the page waits for it and
+    // the English the server already painted stays on screen meanwhile — no
+    // blank frame, and never a half-translated one. The chunk is small and
+    // cached after the first visit, so this is a same-frame hop for a returning
+    // reader and one small request for a new one.
+    loadLocale(initial).then((dictionary) => {
+      if (cancelled) return;
+      setLoaded((all) => ({ ...all, [initial]: dictionary }));
+      apply(initial);
+    });
+
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   useLayoutEffect(() => {
@@ -130,24 +164,37 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
     }
   }, [locale, ready]);
 
-  const setLocale = useCallback((l: Locale) => {
-    setLocaleState(l);
-    try {
-      window.localStorage.setItem(STORAGE_KEY, l);
-    } catch {
-      // ignore
-    }
-  }, []);
+  const setLocale = useCallback(
+    (l: Locale) => {
+      try {
+        window.localStorage.setItem(STORAGE_KEY, l);
+      } catch {
+        // ignore
+      }
+      if (l === 'en' || loaded[l]) {
+        setLocaleState(l);
+        return;
+      }
+      // Switching to a language that has not been fetched yet: fetch first, so
+      // the switch is one render of the new words rather than a flash of the
+      // old ones.
+      loadLocale(l).then((dictionary) => {
+        setLoaded((all) => ({ ...all, [l]: dictionary }));
+        setLocaleState(l);
+      });
+    },
+    [loaded]
+  );
 
   // Answers for the active locale only — the English fallback is deliberately
   // not consulted, because that fallback is exactly what `has` exists to
   // distinguish itself from.
   const has = useCallback(
-    (key: string) => Object.prototype.hasOwnProperty.call(translations[locale] || {}, key),
-    [locale]
+    (key: string) => Object.prototype.hasOwnProperty.call(dict, key),
+    [dict]
   );
 
-  const t = useMemo<Translate>(() => createTranslate(locale), [locale]);
+  const t = useMemo<Translate>(() => createTranslate(dict), [dict]);
 
   const dateLocale = locale === 'fr' ? 'fr-FR' : locale === 'ar' ? 'ar' : 'en-US';
 

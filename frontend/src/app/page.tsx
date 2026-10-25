@@ -92,11 +92,74 @@ const KineticWords = ({ text, className, startAt = 0 }: { text: string; classNam
   </>
 );
 
+const toMinutes = (value?: string) => {
+  if (!value) return null;
+  const [h, m] = value.split(':').map(Number);
+  return Number.isFinite(h) && Number.isFinite(m) ? h * 60 + m : null;
+};
+
+/**
+ * The live open/closed line under the phone number — the only thing on the
+ * landing page that reads the clock.
+ *
+ * It owns its own clock so that ticking does not re-render the page: the whole
+ * landing used to re-render every thirty seconds, and twice more as it loaded
+ * (once for the first tick, once when the settings request answered), to move
+ * one sentence. The work is the same; the subject is now a single line.
+ *
+ * The time is null until mount, so a server-rendered pass can never disagree
+ * with the client about the time.
+ */
+function OpenStatus({ today }: { today: { enabled: boolean; open: string; close: string } | null }) {
+  const { t } = useI18n();
+  const [now, setNow] = useState<Date | null>(null);
+
+  useEffect(() => {
+    setNow(new Date());
+    const id = window.setInterval(() => setNow(new Date()), 30000);
+    return () => window.clearInterval(id);
+  }, []);
+
+  // Derived from the hours the owner actually configured, so the card states
+  // something true instead of a decorative "open" badge that is right twice a
+  // day.
+  const openMins = toMinutes(today?.open);
+  const closeMins = toMinutes(today?.close);
+  const nowMins = now ? now.getHours() * 60 + now.getMinutes() : null;
+
+  const isOpenNow = !!(
+    today?.enabled &&
+    openMins != null &&
+    closeMins != null &&
+    nowMins != null &&
+    nowMins >= openMins &&
+    nowMins < closeMins
+  );
+
+  const label =
+    today?.enabled && isOpenNow
+      ? `${t('home.openNow')} · ${today.open}–${today.close}`
+      : today?.enabled
+        ? t('home.closed')
+        : t('home.checkHours');
+
+  return (
+    <p
+      className={`mt-0.5 sm:mt-1 text-[7px] sm:text-xs ${
+        isOpenNow
+          ? 'font-semibold text-emerald-600 dark:text-emerald-400'
+          : 'text-gray-400 dark:text-gray-500'
+      }`}
+    >
+      {label}
+    </p>
+  );
+}
+
 export default function Home() {
   const { t, locale } = useI18n();
   const router = useRouter();
   const [shopSettings, setShopSettings] = useState<ShopSettings | null>(null);
-  const [now, setNow] = useState<Date | null>(null);
   const [heroVisible, setHeroVisible] = useState(true);
   const rootRef = useRef<HTMLDivElement>(null);
   const heroRef = useRef<HTMLElement>(null);
@@ -168,17 +231,6 @@ export default function Home() {
   }, []);
 
   // ============================================
-  // LIVE CLOCK + SCROLL REVEAL
-  // ============================================
-  // Ticking clock for the shop card. Null until mount, so a server-rendered
-  // pass can never disagree with the client about the time.
-  useEffect(() => {
-    setNow(new Date());
-    const id = window.setInterval(() => setNow(new Date()), 30000);
-    return () => window.clearInterval(id);
-  }, []);
-
-  // ============================================
   // SCROLL — one listener, one frame, no layout thrash
   // ============================================
   // Everything that reacts to scrolling used to be its own listener: the nav
@@ -216,10 +268,6 @@ export default function Home() {
     let heroHeight = hero.offsetHeight;
     let maxScroll = Math.max(document.documentElement.scrollHeight - window.innerHeight, 0);
 
-    const geometry = Array.from(root.querySelectorAll<HTMLElement>('[data-reveal]')).map(
-      (el) => ({ el, top: 0, height: 0, done: false })
-    );
-
     // ── Reveal safety net ──────────────────────────────────────────────
     // Every reveal is a promise that the element is readable a moment later,
     // and a frozen document breaks it. Frames can stop AFTER the page has been
@@ -251,43 +299,198 @@ export default function Home() {
       }, ms);
       checks.add(id);
     };
+
+    // What the entrance still owes a look, and when that look is due for each
+    // element. Collected rather than each buying its own timer: a phone revealed
+    // ~20 of them, so hydration was followed by twenty separate timers, twenty
+    // `getComputedStyle` reads and twenty animation-tree walks, spread over the
+    // second in which the reader starts scrolling.
+    //
+    // The deadline stays per element (LOOK_AFTER from when THAT element was
+    // revealed). One batch clock for all of them was measurably wrong: the
+    // later ones were looked at before their 0.7s rise had finished, read as
+    // still faded, and rescued the whole page into `.reveal-failsafe` — the
+    // entrance switching itself off on a load that was working perfectly.
+    const LOOK_AFTER = 1500;
+    const pendingLook = new Map<HTMLElement, number>();
+
     const rescue = () => {
       root.classList.add('reveal-failsafe');
       checks.forEach((id) => window.clearTimeout(id));
       checks.clear();
+      pendingLook.clear();
     };
-    const verify = (el: HTMLElement) => {
-      wait(() => {
-        // Only a page that is ON SCREEN needs rescuing: a background tab is
-        // expected to stall, and it resumes its animations when it comes back.
-        if (document.visibilityState !== 'visible') return;
-        if (Number.parseFloat(getComputedStyle(el).opacity) < 1) {
-          rescue();
-          return;
+
+    const opacityOf = (el: HTMLElement) => Number.parseFloat(getComputedStyle(el).opacity);
+
+    let lookAt = 0;
+    const scheduleLook = (ms: number) => {
+      if (lookAt) window.clearTimeout(lookAt);
+      lookAt = window.setTimeout(look, Math.max(0, Math.ceil(ms)));
+    };
+
+    // The look after the entrance. Nothing is written between these reads, so
+    // the browser resolves style once for the whole due batch instead of once
+    // per card.
+    const look = () => {
+      lookAt = 0;
+      const now = performance.now();
+      const due: HTMLElement[] = [];
+      let soonest = Infinity;
+
+      for (const [el, revealedAt] of pendingLook) {
+        const age = now - revealedAt;
+        if (age >= LOOK_AFTER) {
+          due.push(el);
+          pendingLook.delete(el);
+        } else {
+          soonest = Math.min(soonest, LOOK_AFTER - age);
         }
-        const stalled = el
-          .getAnimations({ subtree: true })
-          .filter((a) => a.playState === 'running' && a.currentTime === 0);
-        if (!stalled.length) return;
+      }
+      if (soonest !== Infinity) scheduleLook(soonest);
+      if (!due.length) return;
+
+      // Only a page that is ON SCREEN needs rescuing: a background tab is
+      // expected to stall, and it resumes its animations when it comes back.
+      if (document.visibilityState !== 'visible') return;
+
+      const faded = due.filter((el) => opacityOf(el) < 1);
+      if (faded.length) {
+        // Mid-rise is not a broken rise. A transition that is running moves its
+        // opacity within a few frames; one on a document that stopped rendering
+        // does not move at all. So read again shortly, and only an opacity that
+        // has not budged counts as frozen.
+        const before = faded.map(opacityOf);
         wait(() => {
           if (document.visibilityState !== 'visible') return;
-          if (!stalled.some((a) => a.currentTime === 0)) return;
-          rescue();
-        }, 250);
-      }, 1500);
+          const stuck = faded.some((el, i) => opacityOf(el) < 1 && opacityOf(el) === before[i]);
+          if (stuck) rescue();
+        }, 400);
+        return;
+      }
+
+      const stalled = due.flatMap((el) =>
+        el
+          .getAnimations({ subtree: true })
+          .filter((a) => a.playState === 'running' && a.currentTime === 0)
+      );
+      if (!stalled.length) return;
+      wait(() => {
+        if (document.visibilityState !== 'visible') return;
+        if (!stalled.some((a) => a.currentTime === 0)) return;
+        rescue();
+      }, 250);
     };
+    const verify = (el: HTMLElement) => {
+      pendingLook.set(el, performance.now());
+      if (!lookAt) scheduleLook(LOOK_AFTER);
+    };
+
+    // ── Reveal — observed, not computed ────────────────────────────────
+    // This used to be arithmetic against offsets taken once at mount. That is
+    // only correct while every target has a real box, and on a phone the body
+    // sections are now `content-visibility: auto` (see globals.css): their
+    // boxes are estimates until the browser lays them out, and an estimate
+    // fires the reveal at the wrong scroll position.
+    //
+    // The observer asks the same question — is this about to be on screen? —
+    // from the browser's own layout, still off the scroll path, and it asks
+    // again whenever a skipped section is built. The margin is the 8% the
+    // frame used: the rise begins just before the element is fully on screen
+    // rather than animating up from behind the fold.
+    const revealer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (!entry.isIntersecting) continue;
+          const el = entry.target as HTMLElement;
+          revealer.unobserve(el);
+          el.classList.add('is-revealed');
+          verify(el);
+        }
+      },
+      { rootMargin: '0px 0px -8% 0px' }
+    );
+    root.querySelectorAll<HTMLElement>('[data-reveal]').forEach((el) => revealer.observe(el));
+
+    // A target inside a skipped section is never reported as intersecting:
+    // the browser has not built its box, so there is nothing to intersect. The
+    // sections are therefore watched as well, and a section that comes near
+    // resolves everything inside it. Only where the skip is actually in play
+    // (the same 900px the stylesheet uses) — on a desktop the element-level
+    // observer is exact and each card keeps its own entrance.
+    let bandObserver: IntersectionObserver | null = null;
+    if (window.matchMedia('(max-width: 900px)').matches) {
+      bandObserver = new IntersectionObserver(
+        (entries) => {
+          for (const entry of entries) {
+            if (!entry.isIntersecting) continue;
+            bandObserver?.unobserve(entry.target);
+            entry.target.querySelectorAll<HTMLElement>('[data-reveal]').forEach((el) => {
+              if (el.classList.contains('is-revealed')) return;
+              revealer.unobserve(el);
+              el.classList.add('is-revealed');
+              verify(el);
+            });
+          }
+        },
+        { rootMargin: '0px 0px -8% 0px' }
+      );
+      root.querySelectorAll<HTMLElement>('.lazy-band').forEach((el) => bandObserver?.observe(el));
+    }
+
+    // ── The entrance's own last look ───────────────────────────────────
+    // Everything above assumes an observer reports. A browser that will not
+    // build a skipped section before answering — or a view that stops painting
+    // altogether — would keep the hidden state for good, and the failure mode
+    // is a page of empty cards. So the page looks at itself twice, a second
+    // apart, and if a reveal that is ON SCREEN is still unrevealed it gives up
+    // on the entrance entirely: `.reveal-failsafe` resolves every section to
+    // its finished form. A page that is merely slow never trips this, because
+    // an element whose transition has started is already `is-revealed`.
+    let settling = false;
+    const hiddenInView = () =>
+      Array.from(root.querySelectorAll<HTMLElement>('[data-reveal]')).filter((el) => {
+        if (el.classList.contains('is-revealed')) return false;
+        const rect = el.getBoundingClientRect();
+        return (
+          rect.top < window.innerHeight &&
+          rect.bottom > 0 &&
+          Number.parseFloat(getComputedStyle(el).opacity) < 1
+        );
+      });
+
+    const settle = () => {
+      if (document.visibilityState !== 'visible') return;
+      if (root.classList.contains('reveal-failsafe') || settling) return;
+      if (!hiddenInView().length) return;
+      // Ask twice, a quarter second apart, the way the reveal's own check does:
+      // a page that is merely between two frames — or a section that is still
+      // being laid out — answers the second time. Only a promise the page
+      // cannot keep is rescued.
+      settling = true;
+      wait(() => {
+        settling = false;
+        if (root.classList.contains('reveal-failsafe')) return;
+        if (hiddenInView().length) rescue();
+      }, 250);
+    };
+    wait(settle, 1200);
+    wait(settle, 2600);
+
+    // …and once more whenever a scroll comes to rest, because a section that
+    // only reaches the screen later gets its boxes later. It costs one pass per
+    // gesture, and nothing at all once the page has resolved.
+    let settleTimer = 0;
+    const onScrollEnd = () => {
+      if (settleTimer) window.clearTimeout(settleTimer);
+      settleTimer = window.setTimeout(settle, 400);
+    };
+    window.addEventListener('scroll', onScrollEnd, { passive: true });
 
     // One round of layout reads, kept out of the scroll path entirely.
     const measure = () => {
       heroHeight = hero.offsetHeight;
       maxScroll = Math.max(document.documentElement.scrollHeight - window.innerHeight, 0);
-      const y = window.scrollY;
-      for (const g of geometry) {
-        if (g.done) continue;
-        const rect = g.el.getBoundingClientRect();
-        g.top = rect.top + y;
-        g.height = rect.height;
-      }
     };
 
     let lastHeroState: boolean | null = null;
@@ -312,17 +515,8 @@ export default function Home() {
         progress.style.transform = `scaleX(${maxScroll > 0 ? Math.min(y / maxScroll, 1).toFixed(4) : '0'})`;
       }
 
-      // 3. Reveal — arithmetic against cached positions, no measurement.
-      //    A bottom margin starts the rise just before the element is fully on
-      //    screen rather than animating up from behind the fold.
-      for (const g of geometry) {
-        if (g.done) continue;
-        if (g.top < y + vh * 0.92 && g.top + g.height > y) {
-          g.done = true;
-          g.el.classList.add('is-revealed');
-          verify(g.el);
-        }
-      }
+      // 3. Reveal is not this frame's business any more — the observer above
+      //    owns it, so nothing here depends on a cached offset.
 
       // 4. The hero's own motion. Once the stage has scrolled away there is
       //    nothing here anyone can see, so the frame stops writing.
@@ -363,9 +557,14 @@ export default function Home() {
 
     return () => {
       window.removeEventListener('scroll', onScroll);
+      window.removeEventListener('scroll', onScrollEnd);
       window.removeEventListener('resize', onResize);
+      if (settleTimer) window.clearTimeout(settleTimer);
       resizeObserver.disconnect();
+      revealer.disconnect();
+      bandObserver?.disconnect();
       if (raf) cancelAnimationFrame(raf);
+      if (lookAt) window.clearTimeout(lookAt);
       checks.forEach((id) => window.clearTimeout(id));
       checks.clear();
     };
@@ -504,39 +703,6 @@ export default function Home() {
   };
 
   const todayHours = getTodayHours();
-  const isOpenToday = todayHours?.enabled;
-
-  // ---- live status ----------------------------------------------------
-  // Everything below is derived from the hours the owner actually
-  // configured, so the card states something true instead of showing a
-  // decorative "open" badge that is right twice a day.
-  const toMinutes = (value?: string) => {
-    if (!value) return null;
-    const [h, m] = value.split(':').map(Number);
-    return Number.isFinite(h) && Number.isFinite(m) ? h * 60 + m : null;
-  };
-  const openMins = toMinutes(todayHours?.open);
-  const closeMins = toMinutes(todayHours?.close);
-  const nowMins = now ? now.getHours() * 60 + now.getMinutes() : null;
-
-  const isOpenNow = !!(
-    isOpenToday &&
-    openMins != null &&
-    closeMins != null &&
-    nowMins != null &&
-    nowMins >= openMins &&
-    nowMins < closeMins
-  );
-
-  // The live open/closed line that used to ride the hero's card, now read by
-  // the phone card in the Contact section. Same two sources as before: the
-  // clock comparison above and today's configured hours.
-  const hoursLabel =
-    isOpenToday && isOpenNow && todayHours
-      ? `${t('home.openNow')} · ${todayHours.open}–${todayHours.close}`
-      : todayHours?.enabled
-        ? t('home.closed')
-        : t('home.checkHours');
 
   // There is no loading gate here any more. A signed-in visitor is answered by
   // a redirect from src/proxy.ts before this page is ever sent, so the markup
@@ -551,7 +717,7 @@ export default function Home() {
       {/* ---------- NAV ---------- */}
       {/* -mb-16 lets the navy hero slide underneath the bar, so the
           transparent over-hero state actually has the hero behind it. */}
-      <header data-hero={heroVisible} className="landing-nav -mb-16 sticky top-0 z-40 backdrop-blur-xl bg-gray-50/80 border-b border-gray-200/70 dark:border-gray-200/10">
+      <header data-hero={heroVisible} className="landing-nav -mb-16 sticky top-0 z-40 bg-gray-50/80 border-b border-gray-200/70 dark:border-gray-200/10">
         <div className="max-w-6xl mx-auto px-5 sm:px-8 h-16 flex items-center justify-between">
           <Link href="/" className="flex items-center gap-2.5 group min-w-0">
             <span className="brand-mark w-9 h-9 rounded-xl bg-gradient-to-br from-gold-500 to-gold-700 flex items-center justify-center text-white shadow-[var(--shadow-gold)] group-hover:scale-105 transition-transform flex-shrink-0">
@@ -618,7 +784,7 @@ export default function Home() {
               moved there with it (today's state, on the phone card). */}
           <div className="hero-3d hero-content" data-hero-fade>
           <div className="max-w-2xl" data-reveal>
-            <span className="inline-flex items-center px-3.5 py-1.5 rounded-full border border-white/15 bg-white/5 text-blue-200 text-xs font-semibold uppercase tracking-widest backdrop-blur-sm">
+            <span className="inline-flex items-center px-3.5 py-1.5 rounded-full border border-white/15 bg-white/5 text-blue-200 text-xs font-semibold uppercase tracking-widest">
               {t('home.heroBadge')}
             </span>
 
@@ -654,7 +820,7 @@ export default function Home() {
       </section>
 
       {/* ---------- SERVICES ---------- */}
-      <section id="services" className="band relative overflow-hidden py-16 sm:py-24 bg-white border-y border-gray-200/70 dark:border-gray-200/30">
+      <section id="services" className="lazy-band band relative overflow-hidden py-16 sm:py-24 bg-white border-y border-gray-200/70 dark:border-gray-200/30">
         <div className="halo halo-blue" aria-hidden="true" />
         <div className="max-w-6xl mx-auto px-5 sm:px-8 relative">
           <div className="text-center max-w-xl mx-auto" data-reveal>
@@ -690,7 +856,7 @@ export default function Home() {
       </section>
 
       {/* ---------- FEATURES ---------- */}
-      <section id="features" className="relative overflow-hidden py-16 sm:py-24 bg-gray-100/60 dark:bg-transparent">
+      <section id="features" className="lazy-band relative overflow-hidden py-16 sm:py-24 bg-gray-100/60 dark:bg-transparent">
         <div className="halo halo-gold" aria-hidden="true" />
         <div className="max-w-6xl mx-auto px-5 sm:px-8 relative">
           <div className="text-center max-w-xl mx-auto" data-reveal>
@@ -726,7 +892,7 @@ export default function Home() {
       </section>
 
       {/* ---------- REVIEWS ---------- */}
-      <section id="reviews" className="band relative overflow-hidden py-16 sm:py-24 bg-white border-y border-gray-200/70 dark:border-gray-200/30">
+      <section id="reviews" className="lazy-band band relative overflow-hidden py-16 sm:py-24 bg-white border-y border-gray-200/70 dark:border-gray-200/30">
         <div className="halo halo-gold" aria-hidden="true" />
         <div className="max-w-6xl mx-auto px-5 sm:px-8 relative">
           <div className="text-center max-w-xl mx-auto" data-reveal>
@@ -766,7 +932,7 @@ export default function Home() {
       </section>
 
       {/* ---------- CONTACT SECTION ---------- */}
-      <section id="contact" className="band relative overflow-hidden py-16 sm:py-24 bg-white border-y border-gray-200/70 dark:border-gray-200/30">
+      <section id="contact" className="lazy-band band relative overflow-hidden py-16 sm:py-24 bg-white border-y border-gray-200/70 dark:border-gray-200/30">
         <div className="halo halo-blue" aria-hidden="true" />
         <div className="max-w-6xl mx-auto px-5 sm:px-8 relative">
           <div className="text-center max-w-xl mx-auto" data-reveal>
@@ -803,9 +969,7 @@ export default function Home() {
               {/* The live open/closed state came down here with the shop card.
                   “Are you open?” is a question you ask the number you would
                   call, and the hero no longer has room for it. */}
-              <p className={`mt-0.5 sm:mt-1 text-[7px] sm:text-xs ${isOpenNow ? 'font-semibold text-emerald-600 dark:text-emerald-400' : 'text-gray-400 dark:text-gray-500'}`}>
-                {hoursLabel}
-              </p>
+              <OpenStatus today={todayHours} />
             </div>
 
             {/* Email */}

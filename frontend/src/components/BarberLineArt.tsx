@@ -29,8 +29,16 @@ import { useEffect, useRef, type CSSProperties } from 'react';
 type PropName = 'pole' | 'scissors' | 'brush' | 'comb' | 'razor' | 'dryer';
 
 /* Original monoline art — every shape is a path in the same 100×100 box,
-   so one renderer can place and draw them at any size. */
-const ART: Record<PropName, string[]> = {
+   so one renderer can place and draw them at any size.
+
+   ONE path per tool, built from several subpaths. It used to be one <path> per
+   stroke: 35 of them across the six tools, and every one carried its own
+   `stroke-dashoffset` animation — 35 animations that each repaint their SVG on
+   every frame, for as long as the hero is on screen. The drawing is identical
+   (a subpath draws after the one before it, which is the same assemble order
+   the per-stroke delays used to give) and the finished art is the same pixels;
+   the phone just has six animations to advance instead of 35. */
+const ART: Record<PropName, string> = {
   pole: [
     'M40 16 h20 a3 3 0 0 1 3 3 v62 a3 3 0 0 1 -3 3 h-20 a3 3 0 0 1 -3 -3 v-62 a3 3 0 0 1 3 -3 z',
     'M28 24 h44',
@@ -38,7 +46,7 @@ const ART: Record<PropName, string[]> = {
     'M43 26 L57 40',
     'M43 48 L57 62',
     'M43 70 L55 80',
-  ],
+  ].join(' '),
   scissors: [
     'M26 32 L60 60',
     'M26 68 L60 40',
@@ -47,7 +55,7 @@ const ART: Record<PropName, string[]> = {
     'M78 30 a7 7 0 1 1 -0.01 0',
     'M78 70 a7 7 0 1 1 -0.01 0',
     'M44 50 a3 3 0 1 1 -0.01 0',
-  ],
+  ].join(' '),
   // Teeth end on one line. They used to alternate 22/26/22/26/22/24, which is
   // what a comb does not do: the uneven tips read as a drawing mistake rather
   // than as a comb, and they were the only staggered edge in the whole set.
@@ -59,12 +67,12 @@ const ART: Record<PropName, string[]> = {
     'M56 50 v22',
     'M66 50 v22',
     'M76 50 v22',
-  ],
+  ].join(' '),
   razor: [
     'M20 44 h34 l10 -6 v24 l-10 -6 h-34 a4 4 0 0 1 0 -12 z',
     'M64 44 l16 -8 a4 4 0 0 1 4 3 l2 12 a4 4 0 0 1 -4 4 l-18 -1',
     'M78 62 a3 3 0 1 1 -0.01 0',
-  ],
+  ].join(' '),
   // A shaving brush, redrawn. The old paths put the handle block off to the
   // right of the head and floated two "bristle" ticks in empty space twelve
   // units above it, detached from every other stroke — the thing read as a
@@ -78,7 +86,7 @@ const ART: Record<PropName, string[]> = {
     'M42 24 v14',
     'M50 22 v16',
     'M58 24 v14',
-  ],
+  ].join(' '),
   dryer: [
     'M26 44 l30 -14 a6 6 0 0 1 8 5 l2 22 a6 6 0 0 1 -8 5 l-30 -14 a4 4 0 0 1 0 -4 z',
     'M66 34 l14 -6 a4 4 0 0 1 5 3 l1 8 a4 4 0 0 1 -5 3 l-14 -4',
@@ -86,7 +94,7 @@ const ART: Record<PropName, string[]> = {
     'M14 40 l6 -6',
     'M10 50 l8 -2',
     'M14 60 l6 -2',
-  ],
+  ].join(' '),
 };
 
 /* Weighted to the stage edges: the copy column and the centre keep their
@@ -265,9 +273,7 @@ export default function BarberLineArt({ className = '' }: { className?: string }
             } as CSSProperties
           }
         >
-          {ART[name].map((d, i) => (
-            <path key={i} d={d} />
-          ))}
+          <path d={ART[name]} />
         </svg>
       ))}
     </div>

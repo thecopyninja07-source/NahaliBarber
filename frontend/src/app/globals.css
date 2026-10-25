@@ -757,7 +757,23 @@ img, svg, video, canvas, audio, iframe, embed, object {
 .dark .card {
   background-color: var(--surface-card);
   border-color: var(--card-line);
-  backdrop-filter: blur(12px);
+  /* The frost used to be `backdrop-filter: blur(12px)`, and that was the most
+     expensive thing this app ever asked a phone for: every card re-read and
+     re-blurred whatever was behind it on every frame of a scroll — seventeen
+     of them on the landing alone, and only in dark mode, which is why some
+     phones froze and others were fine.
+
+     What sits behind a card is always the same thing: a section colour and one
+     soft halo. Blurring a smooth gradient returns the same smooth gradient, so
+     the frost is BAKED here instead of computed. Same glass, painted once. */
+}
+
+/* What the blur was actually contributing, kept for free: a little light
+   caught along the top edge of the pane. A gradient, not a filter pass. */
+html.dark .landing .card {
+  background-image:
+    linear-gradient(160deg, rgb(255 245 225 / 0.045), transparent 44%),
+    radial-gradient(120% 85% at 18% 0%, rgb(212 184 94 / 0.06), transparent 62%);
 }
 .dark .card-hover:hover {
   border-color: var(--card-hover-line);
@@ -1372,6 +1388,27 @@ html.light .hero-stage .bg-white\/5 { background-color: rgb(255 255 255 / 0.5); 
 
 /* ── Magnetic CTA — the button leans toward a nearby pointer. JS
    writes --mag-x/y; the transition makes the return springy. */
+/* ── BELOW THE FOLD: don't build what nobody can see ────────────────────
+   The four body sections are ~3,300px of cards, halos, shadows and type on a
+   phone, all laid out and painted before the hero has finished appearing.
+   `content-visibility: auto` lets the browser skip that work until a section
+   comes near the viewport, then do it once.
+
+   The intrinsic sizes are the measured phone heights, so the scrollbar does
+   not jump on the way in; `auto` keeps the real size from the first render on.
+   Phones only: a desktop has the budget for the truth, and this is the one
+   rule that can change where a page ends.
+
+   It is safe because the reveals are observed rather than computed from
+   offsets taken at mount — see the scroll effect in page.tsx. */
+@media (max-width: 900px) {
+  .landing .lazy-band { content-visibility: auto; }
+  .landing #services.lazy-band { contain-intrinsic-size: auto 1370px; }
+  .landing #features.lazy-band { contain-intrinsic-size: auto 550px; }
+  .landing #reviews.lazy-band { contain-intrinsic-size: auto 930px; }
+  .landing #contact.lazy-band { contain-intrinsic-size: auto 480px; }
+}
+
 .magnetic {
   transform: translate3d(var(--mag-x, 0px), var(--mag-y, 0px), 0);
   transition: transform 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
@@ -1470,6 +1507,13 @@ html.light .hero-stage .bg-white\/5 { background-color: rgb(255 255 255 / 0.5); 
    position on the landing page only.
    ============================================================ */
 .landing-nav {
+  /* The frost lives HERE, not on a `backdrop-blur-xl` utility. A utility lands
+     in `@layer utilities`, and layer order beats specificity: `utilities` comes
+     after `components`, so the over-the-hero state could say
+     `backdrop-filter: none` as loudly as it liked and the bar stayed blurred on
+     a phone. Kept in the component, the two states are the only thing deciding. */
+  -webkit-backdrop-filter: blur(24px);
+          backdrop-filter: blur(24px);
   transition:
     background-color 0.35s cubic-bezier(0.22, 1, 0.36, 1),
     border-color 0.35s cubic-bezier(0.22, 1, 0.36, 1);
@@ -1478,8 +1522,13 @@ html.light .hero-stage .bg-white\/5 { background-color: rgb(255 255 255 / 0.5); 
 .landing-nav[data-hero='true'] {
   background-color: transparent;
   border-color: transparent;
-  backdrop-filter: none;
+  /* Prefixed first, unprefixed last, and that order is load-bearing: the
+     minifier collapses this pair and keeps whichever comes second. With the
+     order reversed it kept only the prefixed declaration, Chrome's computed
+     `backdrop-filter` stayed `blur(24px)`, and the bar was frosted over the
+     hero on every phone. */
   -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }
 
 /* The transparent nav sits ON the stage, so its ink must match the
@@ -3320,10 +3369,10 @@ html.dark {
    AURORA — the drifting backdrop behind the landing hero, the auth
    brand panel, and the closing CTA.
 
-   Only `transform` animates. The 64px blur is the expensive part, so it is
-   rasterised once per lobe and the lobe is then moved as its own layer
-   (`translate3d` keeps it on the compositor). Animating the blur or the
-   background position instead would re-rasterise every frame.
+   Only `transform` animates, and each lobe is a radial gradient rather than a
+   blurred solid: a blur is an offscreen pass over the whole lobe, and three of
+   them per frame was the page's most expensive paint. The gradient is the same
+   wash, rasterised as part of the paint it belongs to.
    ============================================================ */
 @keyframes aurora-drift {
   from { transform: translate3d(0, 0, 0) scale(1); }
@@ -3341,26 +3390,26 @@ html.dark {
   position: absolute;
   display: block;
   border-radius: 9999px;
-  filter: blur(64px);
   will-change: transform;
   animation: aurora-drift 22s cubic-bezier(0.45, 0, 0.55, 1) infinite alternate;
 }
 
 /* Three offset orbits. The negative delays start each lobe mid-drift, so the
-   wash is already uneven on the first frame instead of pulsing in unison. */
+   wash is already uneven on the first frame instead of pulsing in unison.
+   The stops are the blur's own: solid to 42%, gone by 78%. */
 .aurora > span:nth-child(1) {
   width: 38rem;
   height: 24rem;
   top: -9rem;
   inset-inline-start: 6%;
-  background: var(--aurora-1);
+  background: radial-gradient(closest-side, var(--aurora-1) 0%, var(--aurora-1) 42%, transparent 78%);
 }
 .aurora > span:nth-child(2) {
   width: 26rem;
   height: 26rem;
   top: 1rem;
   inset-inline-end: -5rem;
-  background: var(--aurora-2);
+  background: radial-gradient(closest-side, var(--aurora-2) 0%, var(--aurora-2) 42%, transparent 78%);
   animation-duration: 28s;
   animation-delay: -6s;
 }
@@ -3369,37 +3418,10 @@ html.dark {
   height: 22rem;
   bottom: -9rem;
   inset-inline-start: 30%;
-  background: var(--aurora-3);
+  background: radial-gradient(closest-side, var(--aurora-3) 0%, var(--aurora-3) 42%, transparent 78%);
   animation-duration: 34s;
   animation-delay: -15s;
   animation-direction: alternate-reverse;
-}
-
-/* Phones get a cheaper blur: the same wash at a fraction of the raster cost. */
-@media (max-width: 640px) {
-  .aurora > span { filter: blur(38px); }
-}
-
-/* ── TOUCH DEVICES: the same wash, drawn without a filter ────────────────
-   A `filter: blur()` lobe is a large offscreen texture the compositor has to
-   hold and blend; three of them, plus the hero's other promoted layers, is
-   what makes cheap Android phones stutter once the GPU has to evict one.
-   The lobes are solid ellipses, so a radial gradient fades them the same way
-   the blur did — with no filter, no offscreen pass and nothing to evict.
-
-   Desktop keeps the blur exactly as it was: this is a phone budget rule, not
-   a redesign. */
-@media (pointer: coarse) {
-  .aurora > span { filter: none; }
-  .aurora > span:nth-child(1) {
-    background: radial-gradient(closest-side, var(--aurora-1) 0%, var(--aurora-1) 42%, transparent 78%);
-  }
-  .aurora > span:nth-child(2) {
-    background: radial-gradient(closest-side, var(--aurora-2) 0%, var(--aurora-2) 42%, transparent 78%);
-  }
-  .aurora > span:nth-child(3) {
-    background: radial-gradient(closest-side, var(--aurora-3) 0%, var(--aurora-3) 42%, transparent 78%);
-  }
 }
 
 /* ============================================================

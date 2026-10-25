@@ -28,7 +28,8 @@
 
 import { Fragment, useMemo, useState } from 'react';
 import { createTranslate } from '@/lib/i18n';
-import { translations, type Locale } from '@/lib/i18n/translations';
+import { allTranslations } from '@/lib/i18n/translations/all';
+import type { Locale } from '@/lib/i18n/translations';
 import { countForm } from '@/lib/duration';
 import {
   countGaps,
@@ -151,20 +152,20 @@ export default function CountReviewPage() {
 
   const tFor = useMemo(
     () => ({
-      en: createTranslate('en'),
-      fr: createTranslate('fr'),
-      ar: createTranslate('ar'),
+      en: createTranslate(allTranslations.en),
+      fr: createTranslate(allTranslations.fr),
+      ar: createTranslate(allTranslations.ar),
     }),
     []
   );
 
   const inventory: Inventory = useMemo(
-    () => countInventory(translations, tFor, PREVIEW_COUNTS, SAMPLE_NOW),
+    () => countInventory(allTranslations, tFor, PREVIEW_COUNTS, SAMPLE_NOW),
     [tFor]
   );
 
   const arabicGaps = useMemo(() => countGaps(inventory, 'ar'), [inventory]);
-  const audit = useMemo(() => placeholderAudit(translations), []);
+  const audit = useMemo(() => placeholderAudit(allTranslations), []);
   const unclassified = audit.filter((slot) => slot.role === 'unknown');
   const textSlots = audit.filter((slot) => slot.role === 'text');
   const visible = gapsOnly ? arabicGaps : inventory.rows;
