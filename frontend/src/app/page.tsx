@@ -4,12 +4,13 @@
 'use client';
 
 import Link from "next/link";
-import { Fragment, useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import LanguageSwitcher from "@/components/LanguageSwitcher";
 import ThemeToggle from "@/components/ThemeToggle";
 import InstallAppButton from "@/components/InstallAppButton";
 import BarberLineArt from "@/components/BarberLineArt";
+import KineticWords from "@/components/KineticWords";
 import useSceneCamera from "@/components/useSceneCamera";
 import CursorGlow from "@/components/CursorGlow";
 import { useI18n } from "@/lib/i18n";
@@ -74,23 +75,6 @@ const reviews = [
   { name: "Karim B.", textKey: "home.review2", rating: 5 },
   { name: "Omar T.", textKey: "home.review3", rating: 5 },
 ];
-
-// Kinetic headline helper: splits a title into per-word overflow masks so
-// each word can rise into place on the hero reveal (staggered by --word-i).
-// `startAt` offsets the stagger for the second line so the whole headline
-// reads as one continuous phrase. Purely presentational — text unchanged.
-const KineticWords = ({ text, className, startAt = 0 }: { text: string; className?: string; startAt?: number }) => (
-  <>
-    {text.split(' ').map((word, i, arr) => (
-      <Fragment key={`${i}-${word}`}>
-        <span className="word-mask" style={{ '--word-i': startAt + i } as React.CSSProperties}>
-          <span className={className}>{word}</span>
-        </span>
-        {i < arr.length - 1 ? ' ' : ''}
-      </Fragment>
-    ))}
-  </>
-);
 
 const toMinutes = (value?: string) => {
   if (!value) return null;

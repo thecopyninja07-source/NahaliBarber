@@ -9,8 +9,11 @@ import { useRouter } from 'next/navigation';
 import LanguageSwitcher from '@/components/LanguageSwitcher';
 import ThemeToggle from '@/components/ThemeToggle';
 import FlowField from '@/components/FlowField';
+import BarberLineArt from '@/components/BarberLineArt';
 import useSceneCamera from '@/components/useSceneCamera';
 import CursorGlow from '@/components/CursorGlow';
+import KineticWords from '@/components/KineticWords';
+import usePageReveal from '@/components/usePageReveal';
 import { useI18n } from '@/lib/i18n';
 import { BRAND } from '@/lib/brand';
 import { reportError } from '@/lib/errorLogger';
@@ -99,6 +102,12 @@ export default function RegisterPage() {
   // The brand panel is one 3D scene — the pointer orbits it exactly like
   // the landing hero, so the two pages feel like one product.
   useSceneCamera(true);
+
+  // …and the landing's entrance: every block below is a `[data-reveal]`, so
+  // it rises as it is reached, while the heading's words follow one after
+  // another out of their masks. The promise that nothing stays hidden is the
+  // hook's, not this page's — see components/usePageReveal.ts.
+  usePageReveal();
 
   // Spotlight: the form card lights up under the cursor while fields are
   // filled in, echoing the landing's body cards without rotating a form.
@@ -280,6 +289,9 @@ export default function RegisterPage() {
             (useSceneCamera orbits .scene-3d) while the panel itself keeps
             overflow-hidden for the blurred aurora lobes. */}
         <div className="scene-3d scene-3d--fill">
+        {/* The same six tools the landing hero traces, at the depth the flow
+            field sits — the panel is the auth pages' copy of the stage. */}
+        <BarberLineArt />
         <div className="aurora" aria-hidden="true">
           <span />
           <span />
@@ -289,7 +301,7 @@ export default function RegisterPage() {
         <div className="grid-floor" aria-hidden="true" />
         </div>
 
-        <Link href="/" className="relative flex items-center gap-2.5">
+        <Link href="/" data-reveal className="relative flex items-center gap-2.5">
           <span className="brand-mark w-9 h-9 rounded-xl bg-gradient-to-br from-blue-400 to-blue-600 flex items-center justify-center shadow-lg">
             <IconScissors width={17} height={17} />
           </span>
@@ -298,7 +310,7 @@ export default function RegisterPage() {
           </span>
         </Link>
 
-        <div className="relative">
+        <div className="relative" data-reveal style={{ '--reveal-delay': '120ms' } as React.CSSProperties}>
           <h2 className="font-display text-4xl font-bold leading-tight tracking-tight">
             {t('register.brandTitle1')}
             <br />
@@ -324,20 +336,29 @@ export default function RegisterPage() {
           </div>
         </div>
 
-        <p className="relative text-xs text-gray-500">
+        <p className="relative text-xs text-gray-500" data-reveal style={{ '--reveal-delay': '260ms' } as React.CSSProperties}>
           © {new Date().getFullYear()} {BRAND.name} — {t('register.footer')}
         </p>
       </div>
 
       {/* ---------- RIGHT FORM PANEL ---------- */}
-      <div className="flex-1 flex items-center justify-center px-5 py-12">
-        <div className="w-full max-w-md animate-fade-up">
-          <Link href="/login" className={`text-sm text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 flex items-center gap-1.5 mb-6 ${isRTL ? 'flex-row-reverse' : ''}`}>
+      {/* `relative` is what bounds the faint copy of the line art: `.lineart`
+          is absolutely positioned, so it fills this panel and clips itself to
+          it. On a phone this panel is the whole page — the brand panel above
+          is `hidden` below lg — so this is the only copy a phone runs. */}
+      <div className="flex-1 flex items-center justify-center px-5 py-12 relative">
+        <BarberLineArt className="auth-art" />
+        {/* The entrance replaces the one-shot `animate-fade-up` this column
+            used to carry: same rise, but staggered block by block so the
+            heading lands before the form and the sign-in link last. `z-10`
+            keeps the column above the absolutely positioned backdrop. */}
+        <div className="w-full max-w-md relative z-10">
+          <Link href="/login" data-reveal className={`text-sm text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 flex items-center gap-1.5 mb-6 ${isRTL ? 'flex-row-reverse' : ''}`}>
             ← {t('common.back')}
           </Link>
 
           {/* Mobile brand */}
-          <div className="lg:hidden flex items-center justify-center gap-2.5 mb-6">
+          <div className="lg:hidden flex items-center justify-center gap-2.5 mb-6" data-reveal>
             <span className="brand-mark w-9 h-9 rounded-xl bg-gradient-to-br from-blue-500 to-blue-700 flex items-center justify-center text-white">
               <IconScissors width={17} height={17} />
             </span>
@@ -346,14 +367,18 @@ export default function RegisterPage() {
             </span>
           </div>
 
-          <div className={`text-center lg:text-left ${isRTL ? 'lg:text-right' : ''}`}>
+          <div
+            className={`text-center lg:text-left ${isRTL ? 'lg:text-right' : ''}`}
+            data-reveal
+            style={{ '--reveal-delay': '80ms' } as React.CSSProperties}
+          >
             <h1 className="font-display text-4xl font-bold tracking-tight text-gray-950 dark:text-gray-50">
-              {t('auth.createAccount')}
+              <KineticWords text={t('auth.createAccount')} />
             </h1>
             <p className="mt-2 text-gray-500 dark:text-gray-400">{t('register.subtitle')}</p>
           </div>
 
-          <div className="card-beam-wrap">
+          <div className="card-beam-wrap" data-reveal style={{ '--reveal-delay': '160ms' } as React.CSSProperties}>
           <div ref={formCardRef} className="card border-beam spot-card p-7 sm:p-8">
             {error && (
               <div className="mb-5 p-3.5 bg-red-50 dark:bg-red-950/50 border border-red-100 dark:border-red-900/50 rounded-xl text-red-600 dark:text-red-400 text-sm whitespace-pre-line flex gap-2.5">
@@ -558,7 +583,11 @@ export default function RegisterPage() {
           </div>
           </div>
 
-          <p className={`mt-6 text-center text-sm text-gray-500 dark:text-gray-400 ${isRTL ? 'text-right' : ''}`}>
+          <p
+            className={`mt-6 text-center text-sm text-gray-500 dark:text-gray-400 ${isRTL ? 'text-right' : ''}`}
+            data-reveal
+            style={{ '--reveal-delay': '260ms' } as React.CSSProperties}
+          >
             {t('auth.alreadyHave')}{' '}
             <Link href="/login" className="font-semibold text-blue-700 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-300">
               {t('auth.signIn')}
