@@ -87,13 +87,16 @@ const ART: Record<PropName, string> = {
     'M50 22 v16',
     'M58 24 v14',
   ].join(' '),
+  // A hair dryer, redrawn. The old shape was a horn that widened away from
+  // the hand, with three ticks radiating off the wide end — a megaphone. A
+  // dryer is the opposite silhouette: a fat barrel with a clearly narrower
+  // nozzle, and the grip hanging under the middle of it. The air now leaves
+  // along the barrel's axis instead of fanning out, so nothing reads as sound.
   dryer: [
-    'M26 44 l30 -14 a6 6 0 0 1 8 5 l2 22 a6 6 0 0 1 -8 5 l-30 -14 a4 4 0 0 1 0 -4 z',
-    'M66 34 l14 -6 a4 4 0 0 1 5 3 l1 8 a4 4 0 0 1 -5 3 l-14 -4',
-    'M34 52 v14 a6 6 0 0 0 6 6 h4',
-    'M14 40 l6 -6',
-    'M10 50 l8 -2',
-    'M14 60 l6 -2',
+    'M12 38 a2 2 0 0 1 2 -2 h8 l4 -6 h38 a9 9 0 0 1 9 9 v6 a9 9 0 0 1 -9 9 h-38 l-4 -6 h-8 a2 2 0 0 1 -2 -2 z',
+    'M46 54 L48 76 Q48 82 54 82 Q60 82 60 76 L62 54',
+    'M2 38 h7',
+    'M5 46 h4',
   ].join(' '),
 };
 
