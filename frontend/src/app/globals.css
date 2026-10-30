@@ -2115,21 +2115,22 @@ html.light .flow-field::after {
   stroke-linejoin: round;
   /* NO `vector-effect: non-scaling-stroke` HERE — and this is load-bearing.
 
-     The draw-in is a single dash as long as the path (`--len`, measured with
-     getTotalLength() in USER units). `non-scaling-stroke` moves the stroke
-     geometry into the outer, SCREEN coordinate system, dash pattern included.
-     So the dash was being compared against a path that had been scaled by the
-     icon's own size: at 106px the 182.9-unit pole was 194 screen units long
-     but its dash was still 182.9, leaving a 10-unit hole in the outline at the
-     seam — the two icons wider than their 100-unit box (the pole and the
-     scissors) drew as broken shapes, while the four smaller ones were fine.
+     The draw-in is a single dash as long as the path. Every path declares
+     `pathLength="1"` (BarberLineArt), so that dash is `1` in USER units and
+     no getTotalLength() call is needed on mount. `non-scaling-stroke` moves
+     the stroke geometry into the outer, SCREEN coordinate system, dash
+     pattern included — the dash would then be compared against a path scaled
+     by the icon's own size, which is exactly how the two icons wider than
+     their 100-unit box (the pole and the scissors) came to draw as broken
+     shapes: a 182.9-unit measured dash against a 194-screen-unit outline left
+     a 10-unit hole at the seam.
 
      Without it, dash lengths and path geometry share the user coordinate
      system, so the dash covers exactly the path at every size. Stroke weight
      now scales with the box (2.2 units, roughly 1.7–2.3px across the six),
      which is how the art was drawn. */
-  stroke-dasharray: var(--len, 400px);
-  stroke-dashoffset: var(--len, 400px);
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
   animation: art-trace var(--dur, 13s) cubic-bezier(0.55, 0, 0.45, 1) var(--delay, 0s) infinite;
 }
 
@@ -2172,12 +2173,12 @@ html.light .flow-field::after {
 }
 
 @keyframes art-trace {
-  0%   { stroke-dashoffset: var(--len, 400px); opacity: 0; }
+  0%   { stroke-dashoffset: 1; opacity: 0; }
   6%   { opacity: 1; }
   34%  { stroke-dashoffset: 0; opacity: 1; }
   68%  { stroke-dashoffset: 0; opacity: 1; }
-  92%  { stroke-dashoffset: calc(var(--len, 400px) * -1); opacity: 0; }
-  100% { stroke-dashoffset: calc(var(--len, 400px) * -1); opacity: 0; }
+  92%  { stroke-dashoffset: -1; opacity: 0; }
+  100% { stroke-dashoffset: -1; opacity: 0; }
 }
 
 @keyframes art-float {
@@ -2200,23 +2201,33 @@ html.light .flow-field::after {
   }
 }
 
-/* ── Auth pages — the same tools traced FAINTLY BEHIND THE FORM.
+/* ── Auth pages — the same tools traced FAINTLY BEHIND THE FORM, phones only.
 
-   The brand panel carries a full-strength copy: it is the auth pages' stand-in
-   for the hero stage, and it wears the stage's own ink. A phone never sees
-   that panel — below lg the form column IS the page — so the sign-in and
-   register screens used to be a flat wash of grey with no drawing at all.
+   A phone never sees the brand panel — below lg the form column IS the page —
+   so the sign-in and register screens used to be a flat wash of grey with no
+   drawing at all. This copy is what gives them the hero's living backdrop:
+   the six tools in the hero's own ink at a fraction of its strength, strong
+   enough to read as the same hand-drawn illustration, weak enough that it
+   never competes with a field someone is typing into. The light ground takes
+   the hero's light-theme ink, the dark ground its cream.
 
-   This second copy sits behind the card, in the hero's own ink at a fraction
-   of its strength: strong enough to read as the same hand-drawn illustration,
-   weak enough that it never competes with a field someone is typing into. The
-   light ground takes the hero's light-theme ink, the dark ground its cream. */
+   It is deliberately absent from desktop. There the card is centred in a panel
+   with no room beside it — a 1024 screen leaves 55px a gutter, and at wider
+   sizes the scatter still ended up behind the card or across the sign-in link
+   — so the drawing stops at lg and the desktop panels keep their aurora, flow
+   field and floor grid instead. */
 .auth-art {
   --art-ink: rgb(20 17 13 / 0.16);
 }
 
 html.dark .auth-art {
   --art-ink: rgb(255 245 225 / 0.13);
+}
+
+@media (min-width: 1024px) {
+  .auth-art {
+    display: none;
+  }
 }
 
 /* ── Border beam — a conic highlight chasing the live card's edge.

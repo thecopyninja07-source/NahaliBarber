@@ -2,14 +2,17 @@
 
 /**
  * BarberLineArt — the living backdrop of the landing hero, drawn rather
- * than simulated.
+ * than simulated. On phones it also sits behind the sign-in and register
+ * forms, at a fraction of the hero's strength (`.auth-art`).
  *
  * Six monoline barber tools (pole, scissors, brush, comb, razor, dryer)
  * are hand-drawn as plain paths in a 100×100 box. Each stroke measures
  * itself and then draws on, holds, unwinds and starts again on its own
  * clock — so the stage is never empty and the marks never fall into
- * lockstep. All of it is CSS `stroke-dashoffset`: there is no canvas and
- * no per-frame JavaScript, only a one-time length measurement.
+ * lockstep. All of it is CSS `stroke-dashoffset`: there is no canvas, no
+ * per-frame JavaScript and no measurement — each path declares
+ * `pathLength="1"`, so the stylesheet can draw it without asking the DOM how
+ * long it is.
  *
  * Three gates keep it honest, and they are not the same gate. Off screen, the
  * strokes stop — a CSS animation still ticks otherwise, with nobody looking —
@@ -125,17 +128,13 @@ export default function BarberLineArt({ className = '' }: { className?: string }
     const root = rootRef.current;
     if (!root) return;
 
-    // Measure once. A stroke can only draw itself if it knows its own
-    // length, and getTotalLength() needs a laid-out element.
+    // No measurement. Every path carries `pathLength="1"`, so the stylesheet
+    // can draw it with a dash of exactly 1 and the browser does the scaling.
+    // Each stroke used to be measured with getTotalLength() on mount, which
+    // forces layout for a number the markup can declare for free. Only the
+    // clocks are set here, and they need no layout at all.
     Array.from(root.querySelectorAll<SVGSVGElement>('svg')).forEach((svg, i) => {
       Array.from(svg.querySelectorAll<SVGPathElement>('path')).forEach((path, j) => {
-        let len = 400;
-        try {
-          len = path.getTotalLength();
-        } catch {
-          /* Not rendered yet — the CSS fallback covers this frame. */
-        }
-        path.style.setProperty('--len', `${Math.max(len, 1).toFixed(1)}px`);
         // Within one tool the strokes assemble part by part; across tools
         // the clocks are offset so the stage is never empty and never in
         // lockstep. Negative delays start each one mid-flight.
@@ -204,6 +203,12 @@ export default function BarberLineArt({ className = '' }: { className?: string }
 
     const proveStalled = () => {
       if (provedStatic || document.hidden) return;
+      // A copy that is not on stage has nothing to prove: its strokes are
+      // already resolved (data-paused), and walking every SVG subtree to read
+      // an animation clock that cannot be stuck is pure cost. This is the
+      // auth panel's art at lg and up — display:none, but still mounted — and
+      // the hero while it is scrolled away.
+      if (!onScreen) return;
       const before = clock();
       // Nothing running to read: the strokes are resolved because the hero is
       // away, or motion is off altogether. Neither says anything about the
@@ -236,9 +241,8 @@ export default function BarberLineArt({ className = '' }: { className?: string }
     document.addEventListener('visibilitychange', onVisibility);
 
     sync();
-    // The strokes only exist once the measurements above have been applied, so
-    // the first reading waits for them; the second catches a page that was
-    // still starting up at the first.
+    // The first reading waits for the stylesheet to be in place; the second
+    // catches a page that was still starting up at the first.
     const firstLook = window.setTimeout(proveStalled, 600);
     const secondLook = window.setTimeout(proveStalled, 2200);
     looks.add(firstLook);
@@ -276,7 +280,7 @@ export default function BarberLineArt({ className = '' }: { className?: string }
             } as CSSProperties
           }
         >
-          <path d={ART[name]} />
+          <path d={ART[name]} pathLength={1} />
         </svg>
       ))}
     </div>

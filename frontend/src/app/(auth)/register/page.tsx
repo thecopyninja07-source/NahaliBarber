@@ -14,6 +14,7 @@ import useSceneCamera from '@/components/useSceneCamera';
 import CursorGlow from '@/components/CursorGlow';
 import KineticWords from '@/components/KineticWords';
 import usePageReveal from '@/components/usePageReveal';
+import useWideLayout from '@/components/useWideLayout';
 import { useI18n } from '@/lib/i18n';
 import { BRAND } from '@/lib/brand';
 import { reportError } from '@/lib/errorLogger';
@@ -93,15 +94,25 @@ export default function RegisterPage() {
   const nameRef = useRef<HTMLInputElement>(null);
   const formCardRef = useRef<HTMLDivElement>(null);
 
+  // The panel's scene only exists where the panel does (lg+). On a phone the
+  // brand panel is `display:none`, but React would still mount its flow-field
+  // canvas, aurora and grid — a decorative scene nobody can see, at the exact
+  // moment the page is trying to arrive. It now mounts only at lg+, where it
+  // is on screen.
+  const wide = useWideLayout();
+
   useEffect(() => {
-    if (nameRef.current) {
-      nameRef.current.focus();
-    }
+    // Focusing on a phone opens the on-screen keyboard while the page is still
+    // arriving: the viewport resizes and the browser runs a scroll/layout pass
+    // in the middle of the entrance. Desktop keeps the focus it always had.
+    if (!window.matchMedia('(pointer: fine)').matches) return;
+    nameRef.current?.focus();
   }, []);
 
   // The brand panel is one 3D scene — the pointer orbits it exactly like
-  // the landing hero, so the two pages feel like one product.
-  useSceneCamera(true);
+  // the landing hero, so the two pages feel like one product. It is armed
+  // with the scene: on a phone there is no scene, and `wide` stays false.
+  useSceneCamera(wide);
 
   // …and the landing's entrance: every block below is a `[data-reveal]`, so
   // it rises as it is reached, while the heading's words follow one after
@@ -287,19 +298,21 @@ export default function RegisterPage() {
       <div className="panel-deep hidden lg:flex w-[45%] relative overflow-hidden text-white flex-col justify-between p-12">
         {/* The whole panel is one 3D scene: this wrapper carries the camera
             (useSceneCamera orbits .scene-3d) while the panel itself keeps
-            overflow-hidden for the blurred aurora lobes. */}
-        <div className="scene-3d scene-3d--fill">
-        {/* The same six tools the landing hero traces, at the depth the flow
-            field sits — the panel is the auth pages' copy of the stage. */}
-        <BarberLineArt />
-        <div className="aurora" aria-hidden="true">
-          <span />
-          <span />
-          <span />
-        </div>
-        <FlowField onDark />
-        <div className="grid-floor" aria-hidden="true" />
-        </div>
+            overflow-hidden for the blurred aurora lobes. The wrapper is
+            absolutely positioned, so mounting it late cannot move a pixel —
+            which is why it can wait for `wide` instead of being rendered
+            invisible on every phone. */}
+        {wide && (
+          <div className="scene-3d scene-3d--fill">
+            <div className="aurora" aria-hidden="true">
+              <span />
+              <span />
+              <span />
+            </div>
+            <FlowField onDark />
+            <div className="grid-floor" aria-hidden="true" />
+          </div>
+        )}
 
         <Link href="/" data-reveal className="relative flex items-center gap-2.5">
           <span className="brand-mark w-9 h-9 rounded-xl bg-gradient-to-br from-blue-400 to-blue-600 flex items-center justify-center shadow-lg">
@@ -342,10 +355,10 @@ export default function RegisterPage() {
       </div>
 
       {/* ---------- RIGHT FORM PANEL ---------- */}
-      {/* `relative` is what bounds the faint copy of the line art: `.lineart`
-          is absolutely positioned, so it fills this panel and clips itself to
-          it. On a phone this panel is the whole page — the brand panel above
-          is `hidden` below lg — so this is the only copy a phone runs. */}
+      {/* `relative` is what bounds the line art: `.lineart` is absolutely
+          positioned, so it fills this panel and clips itself to it. Below lg
+          this panel is the whole page — the brand panel above is `hidden` — so
+          this is the only copy, and globals.css hides it from lg up. */}
       <div className="flex-1 flex items-center justify-center px-5 py-12 relative">
         <BarberLineArt className="auth-art" />
         {/* The entrance replaces the one-shot `animate-fade-up` this column
