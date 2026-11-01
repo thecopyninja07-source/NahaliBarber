@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>The six animated tools — Nahali Coiff</title>
+<style>
+  :root {
+    --cream: #faf9f6;
+    --card: #fffdf9;
+    --ink: #1c1a16;
+    --muted: #8a8378;
+    --line: #e7e2d8;
+    --gold: #b8924e;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 44px 28px 64px;
+    background: var(--cream);
+    color: var(--ink);
+    font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  header { max-width: 1040px; margin: 0 auto 34px; }
+  h1 {
+    font-family: Georgia, "Times New Roman", serif;
+    font-size: 34px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    margin: 0 0 8px;
+  }
+  .sub { color: var(--muted); font-size: 14px; line-height: 1.6; max-width: 62ch; margin: 0; }
+  .sub code { font-size: 12.5px; color: var(--gold); }
+
+  .grid {
+    max-width: 1040px;
+    margin: 0 auto;
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 18px;
+  }
+  @media (max-width: 860px) { .grid { grid-template-columns: repeat(2, 1fr); } }
+  @media (max-width: 520px) { .grid { grid-template-columns: 1fr; } }
+
+  figure {
+    margin: 0;
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 18px;
+    padding: 22px 18px 16px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+  }
+  figure svg { width: 100%; max-width: 210px; height: auto; display: block; }
+  figure svg path {
+    fill: none;
+    stroke: var(--ink);
+    stroke-width: 2.2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    opacity: 0.82;
+  }
+  figcaption {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    margin-top: 8px;
+  }
+  .name { font-size: 14px; font-weight: 600; letter-spacing: 0.01em; }
+  .meta { font-size: 11.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+  /* the same six at the size they actually render on a phone */
+  .actual {
+    max-width: 1040px;
+    margin: 40px auto 0;
+    padding-top: 26px;
+    border-top: 1px solid var(--line);
+  }
+  .actual h2 {
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin: 0 0 16px;
+  }
+  .row { display: flex; align-items: center; gap: 22px; flex-wrap: wrap; }
+  .row svg path {
+    fill: none;
+    stroke: rgba(20, 17, 13, 0.16);
+    stroke-width: 2.2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .row .lbl { font-size: 11px; color: var(--muted); margin-top: 2px; text-align: center; }
+  .row > div { display: flex; flex-direction: column; align-items: center; }
+</style>
+</head>
+<body>
+<header>
+  <h1>The six animated tools</h1>
+  <p class="sub">
+    Every tool is <strong>one <code>&lt;path&gt;</code></strong> in a 100×100 box, with
+    <code>pathLength="1"</code> so CSS can draw it stroke by stroke without measuring.
+    Six tools = six <code>art-trace</code> + six <code>art-float</code> animations on phones.
+  </p>
+</header>
+
+<div class="grid">
+  <figure>
+    <svg viewBox="0 0 100 100" role="img" aria-label="Barber pole">
+      <path pathLength="1" d="M40 16 h20 a3 3 0 0 1 3 3 v62 a3 3 0 0 1 -3 3 h-20 a3 3 0 0 1 -3 -3 v-62 a3 3 0 0 1 3 -3 z M28 24 h44 M28 76 h44 M43 26 L57 40 M43 48 L57 62 M43 70 L55 80" />
+    </svg>
+    <figcaption><span class="name">Pole</span><span class="meta">106px · −7°</span></figcaption>
+  </figure>
+
+  <figure>
+    <svg viewBox="0 0 100 100" role="img" aria-label="Scissors">
+      <path pathLength="1" d="M26 32 L60 60 M26 68 L60 40 M60 40 L72 34 M60 60 L72 66 M78 30 a7 7 0 1 1 -0.01 0 M78 70 a7 7 0 1 1 -0.01 0 M44 50 a3 3 0 1 1 -0.01 0" />
+    </svg>
+    <figcaption><span class="name">Scissors</span><span class="meta">104px · +6°</span></figcaption>
+  </figure>
+
+  <figure>
+    <svg viewBox="0 0 100 100" role="img" aria-label="Shaving brush">
+      <path pathLength="1" d="M32 24 a6 6 0 0 1 6 -6 h24 a6 6 0 0 1 6 6 v18 l-6 8 h-24 l-6 -8 z M36 50 h28 v7 a2 2 0 0 1 -2 2 h-24 a2 2 0 0 1 -2 -2 z M41 59 h18 v22 a5 5 0 0 1 -5 5 h-8 a5 5 0 0 1 -5 -5 z M42 24 v14 M50 22 v16 M58 24 v14" />
+    </svg>
+    <figcaption><span class="name">Brush</span><span class="meta">88px · −5°</span></figcaption>
+  </figure>
+
+  <figure>
+    <svg viewBox="0 0 100 100" role="img" aria-label="Comb">
+      <path pathLength="1" d="M18 40 h64 a5 5 0 0 1 0 10 h-64 a5 5 0 0 1 0 -10 z M26 50 v22 M36 50 v22 M46 50 v22 M56 50 v22 M66 50 v22 M76 50 v22" />
+    </svg>
+    <figcaption><span class="name">Comb</span><span class="meta">84px · +5°</span></figcaption>
+  </figure>
+
+  <figure>
+    <svg viewBox="0 0 100 100" role="img" aria-label="Straight razor">
+      <path pathLength="1" d="M20 44 h34 l10 -6 v24 l-10 -6 h-34 a4 4 0 0 1 0 -12 z M64 44 l16 -8 a4 4 0 0 1 4 3 l2 12 a4 4 0 0 1 -4 4 l-18 -1 M78 62 a3 3 0 1 1 -0.01 0" />
+    </svg>
+    <figcaption><span class="name">Razor</span><span class="meta">88px · +8°</span></figcaption>
+  </figure>
+
+  <figure>
+    <svg viewBox="0 0 100 100" role="img" aria-label="Hair dryer">
+      <path pathLength="1" d="M12 38 a2 2 0 0 1 2 -2 h8 l4 -6 h38 a9 9 0 0 1 9 9 v6 a9 9 0 0 1 -9 9 h-38 l-4 -6 h-8 a2 2 0 0 1 -2 -2 z M46 54 L48 76 Q48 82 54 82 Q60 82 60 76 L62 54 M2 38 h7 M5 46 h4" />
+    </svg>
+    <figcaption><span class="name">Dryer</span><span class="meta">78px · −6°</span></figcaption>
+  </figure>
+</div>
+
+<div class="actual">
+  <h2>Same six, at the strength phones see them</h2>
+  <div class="row">
+    <div><svg width="106" height="106" viewBox="0 0 100 100"><path d="M40 16 h20 a3 3 0 0 1 3 3 v62 a3 3 0 0 1 -3 3 h-20 a3 3 0 0 1 -3 -3 v-62 a3 3 0 0 1 3 -3 z M28 24 h44 M28 76 h44 M43 26 L57 40 M43 48 L57 62 M43 70 L55 80" /></svg><span class="lbl">pole</span></div>
+    <div><svg width="104" height="104" viewBox="0 0 100 100"><path d="M26 32 L60 60 M26 68 L60 40 M60 40 L72 34 M60 60 L72 66 M78 30 a7 7 0 1 1 -0.01 0 M78 70 a7 7 0 1 1 -0.01 0 M44 50 a3 3 0 1 1 -0.01 0" /></svg><span class="lbl">scissors</span></div>
+    <div><svg width="88" height="88" viewBox="0 0 100 100"><path d="M32 24 a6 6 0 0 1 6 -6 h24 a6 6 0 0 1 6 6 v18 l-6 8 h-24 l-6 -8 z M36 50 h28 v7 a2 2 0 0 1 -2 2 h-24 a2 2 0 0 1 -2 -2 z M41 59 h18 v22 a5 5 0 0 1 -5 5 h-8 a5 5 0 0 1 -5 -5 z M42 24 v14 M50 22 v16 M58 24 v14" /></svg><span class="lbl">brush</span></div>
+    <div><svg width="84" height="84" viewBox="0 0 100 100"><path d="M18 40 h64 a5 5 0 0 1 0 10 h-64 a5 5 0 0 1 0 -10 z M26 50 v22 M36 50 v22 M46 50 v22 M56 50 v22 M66 50 v22 M76 50 v22" /></svg><span class="lbl">comb</span></div>
+    <div><svg width="88" height="88" viewBox="0 0 100 100"><path d="M20 44 h34 l10 -6 v24 l-10 -6 h-34 a4 4 0 0 1 0 -12 z M64 44 l16 -8 a4 4 0 0 1 4 3 l2 12 a4 4 0 0 1 -4 4 l-18 -1 M78 62 a3 3 0 1 1 -0.01 0" /></svg><span class="lbl">razor</span></div>
+    <div><svg width="78" height="78" viewBox="0 0 100 100"><path d="M12 38 a2 2 0 0 1 2 -2 h8 l4 -6 h38 a9 9 0 0 1 9 9 v6 a9 9 0 0 1 -9 9 h-38 l-4 -6 h-8 a2 2 0 0 1 -2 -2 z M46 54 L48 76 Q48 82 54 82 Q60 82 60 76 L62 54 M2 38 h7 M5 46 h4" /></svg><span class="lbl">dryer</span></div>
+  </div>
+</div>
+</body>
+</html>

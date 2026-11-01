@@ -1,0 +1,323 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Service icons — Nahali Coiff</title>
+<style>
+  :root {
+    --cream: #faf9f6;
+    --card: #fffdf9;
+    --ink: #1c1a16;
+    --muted: #8a8378;
+    --line: #e7e2d8;
+    --gold: #b8924e;
+    --blue: #2563eb;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 44px 28px 72px;
+    background: var(--cream);
+    color: var(--ink);
+    font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  header { max-width: 1040px; margin: 0 auto 28px; }
+  h1 {
+    font-family: Georgia, "Times New Roman", serif;
+    font-size: 33px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    margin: 0 0 10px;
+  }
+  .sub { color: var(--muted); font-size: 13.5px; line-height: 1.65; max-width: 76ch; margin: 0 0 8px; }
+  .sub code { font-size: 12px; color: var(--gold); }
+  .sub:last-child { margin-bottom: 0; }
+  b { color: var(--ink); }
+
+  .band { max-width: 1040px; margin: 0 auto 26px; }
+  .band h2 {
+    font-size: 10.5px;
+    font-weight: 700;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin: 0 0 12px;
+  }
+
+  /* the service card, as the landing renders it */
+  .row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+  @media (max-width: 900px) { .row { grid-template-columns: repeat(2, 1fr); } }
+  @media (max-width: 500px) { .row { grid-template-columns: 1fr; } }
+
+  .svc {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    padding: 16px 16px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+  }
+  .svc .tile {
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: #f1ede2;
+    color: var(--ink);
+  }
+  .svc .tile svg { width: 20px; height: 20px; }
+  .svc .title { font-size: 13.5px; font-weight: 650; letter-spacing: -0.01em; }
+  .svc .desc { font-size: 11.5px; line-height: 1.5; color: var(--muted); margin: 0; min-height: 34px; }
+  .svc .foot { display: flex; align-items: baseline; gap: 6px; font-size: 11px; color: var(--muted); margin-top: 2px; }
+  .svc .price { font-size: 13px; font-weight: 650; color: var(--ink); }
+
+  .row.old .tile { background: #efe9ea; color: #8a6f74; }
+
+  /* the candidate grid */
+  .grid {
+    max-width: 1040px;
+    margin: 0 auto;
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 12px;
+  }
+  @media (max-width: 900px) { .grid { grid-template-columns: repeat(2, 1fr); } }
+  @media (max-width: 500px) { .grid { grid-template-columns: 1fr; } }
+
+  figure {
+    margin: 0;
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    padding: 16px 14px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .big { display: flex; align-items: center; justify-content: center; gap: 18px; }
+  .big svg { display: block; color: var(--ink); }
+  .sizes { display: flex; align-items: center; gap: 12px; color: #6b655b; }
+  .sizes span { font-size: 9px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+  .pair { display: inline-flex; align-items: center; gap: 2px; }
+  figcaption { font-size: 13px; font-weight: 650; }
+  .meta { font-size: 10.5px; color: var(--muted); margin: -6px 0 0; }
+  .note { font-size: 11.5px; line-height: 1.55; color: #4a453d; margin: 0; }
+
+  .badge {
+    align-self: flex-start;
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    padding: 2px 6px;
+    border-radius: 999px;
+    border: 1px solid currentColor;
+  }
+  .badge.svc { color: #4b7a52; }
+  .badge.extra { color: #4a6480; }
+
+  .footer {
+    max-width: 1040px;
+    margin: 30px auto 0;
+    padding: 18px 20px;
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    background: var(--card);
+  }
+  .footer h2 { font-family: Georgia, serif; font-size: 18px; margin: 0 0 8px; }
+  .footer p { font-size: 12.5px; line-height: 1.65; color: #4a453d; margin: 0 0 8px; }
+  .footer p:last-child { margin-bottom: 0; }
+
+  .rule { max-width: 1040px; margin: 30px auto; border: 0; border-top: 1px solid var(--line); }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Service icons, on the app's own grid</h1>
+  <p class="sub">
+    These are not hero drawings. They are 24×24, 1.7 stroke, round caps — the exact language of
+    <code>icons.tsx</code> — so they drop into <code>&lt;IconHaircut /&gt;</code> and render at 20px
+    wherever the app already renders an icon.
+  </p>
+  <p class="sub">
+    <b>Why this set:</b> the landing's four services currently borrow generic glyphs — a sparkle for
+    a hot towel shave, an award for a beard trim, and the same scissors for both haircut and the
+    haircut-and-beard combo. Nothing here is added to the app; this is a sheet to choose from.
+  </p>
+</header>
+
+<section class="band">
+  <h2>Today — what the landing ships</h2>
+  <div class="row old" id="row-old"></div>
+</section>
+
+<section class="band">
+  <h2>Proposed — same four cards, barber glyphs</h2>
+  <div class="row" id="row-new"></div>
+</section>
+
+<hr class="rule" />
+
+<section class="band">
+  <h2>The drawings, at 44px and at the sizes the app uses</h2>
+  <div class="grid" id="grid"></div>
+</section>
+
+<section class="footer">
+  <h2>Read this before choosing</h2>
+  <p>
+    <b>Haircut → clipper, not scissors.</b> <code>IconScissors</code> is already the brand mark in
+    the nav and the footer, so reusing it inside a service card makes the service look like the logo
+    twice on the same screen. A clipper also says "barber" where scissors say "tailor".
+  </p>
+  <p>
+    <b>Beard is the one shape that must not be a face.</b> A jaw outline plus a moustache notch reads
+    as a beard at 20px; adding eyes or a nose turns it into an avatar, which the users list already
+    uses for people.
+  </p>
+  <p>
+    <b>The combo is a pair, not a glyph.</b> Crossed tools and clipper-plus-beard both turned to
+    mush below 24px. Two icons in one tile is what a bundle actually is, and it stays legible at
+    15px — the size the booking chips use.
+  </p>
+</section>
+
+<script>
+const SCISSORS_MARKUP = '<circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M20 4 8.12 15.88M14.47 14.48 20 20M8.12 8.12 12 12"/>';
+const BEARD_D = 'M5.6 7.4c0 6.3 2.9 10.6 6.4 10.6s6.4-4.3 6.4-10.6c-1.9 1.4-4 2.1-6.4 2.1s-4.5-.7-6.4-2.1z M10.4 11.2c.5.4 1 .6 1.6.6s1.1-.2 1.6-.6';
+
+/* the four landing services, in order */
+const SERVICES = [
+  { title: 'Haircut', desc: 'You say the length. We take it from there.', price: '20', min: 30, icon: 'clipper' },
+  { title: 'Hot towel shave', desc: 'Hot towel first, then the razor.', price: '15', min: 20, icon: 'razor' },
+  { title: 'Beard trim', desc: 'Lines cleaned up, length left where you want it.', price: '12', min: 20, icon: 'beard' },
+  { title: 'Haircut & beard', desc: 'Both, in one sitting.', price: '30', min: 40, icon: 'combo' },
+];
+
+/* what icons.tsx renders for those four today */
+const OLD = {
+  clipper: SCISSORS_MARKUP,
+  razor: '<path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3L12 3z"/><path d="M5 3v4M3 5h4M19 17v4M17 19h4"/>',
+  beard: '<circle cx="12" cy="8" r="6"/><path d="M15.5 13 17 22l-5-3-5 3 1.5-9"/>',
+  combo: SCISSORS_MARKUP,
+};
+
+const ICONS = {
+  clipper: {
+    name: 'Clipper',
+    kind: 'service',
+    note: 'Blade teeth proud of the housing, switch, cord. Reads as a machine at 20px and carries the shop better than scissors, which the app already uses as its logo.',
+    d: 'M8 10.4h8v6.1a2.5 2.5 0 0 1-2.5 2.5h-3A2.5 2.5 0 0 1 8 16.5z M7.4 10.4V8.2h9.2v2.2 M8.8 8.2V6.9 M11 8.2V6.9 M13 8.2V6.9 M15.2 8.2V6.9 M12 19v1.3c0 .8-.6 1.4-1.4 1.4',
+  },
+  razor: {
+    name: 'Razor',
+    kind: 'service',
+    note: 'Blade, handle, two steam marks. The steam is what makes it the hot-towel shave rather than any shave, and at 20px it is still two readable ticks.',
+    d: 'M3.4 16.4l8.6-8.6 3 3-8.6 8.6z M14.2 10.2l3.4-3.4a1.7 1.7 0 0 1 2.4 2.4l-3.4 3.4 M5 5.6c1.1-.5 1.1-1.9 0-2.4 M8.2 4.8c1.1-.5 1.1-1.9 0-2.4',
+  },
+  beard: {
+    name: 'Beard',
+    kind: 'service',
+    note: 'A beard on its own, no head: a jaw that closes with a concave top edge, plus the moustache. The first pass was jaw + full top line and read as a shield; closing the shape is what fixed it.',
+    d: BEARD_D,
+  },
+  combo: {
+    name: 'Combo',
+    kind: 'service',
+    pair: [
+      { markup: SCISSORS_MARKUP },
+      { d: BEARD_D },
+    ],
+    note: 'Two icons in one tile instead of one glyph. Every single-glyph version I drew — crossed tools, clipper plus beard — turned to mush at 20px, and a bundle is honestly two things, so it shows two.',
+  },
+  mirror: {
+    name: 'Mirror',
+    kind: 'extra',
+    note: 'Double rim and handle. Useful the moment the app has a gallery or a "your cut" review screen, and the circle is unlike anything else in the set.',
+    d: 'M12 3.8a5.2 5.2 0 1 1 -0.01 0 M12 6.2a2.8 2.8 0 1 1 -0.01 0 M10.6 14v3.6a1.4 1.4 0 0 0 2.8 0V14',
+  },
+  chair: {
+    name: 'Chair',
+    kind: 'extra',
+    note: 'Back, seat, column, base. The room, drawn small. It survives 20px better than the 100-box version because there are no arms to merge into the seat.',
+    d: 'M8.6 3.4h6.8a2 2 0 0 1 2 2v7.2H6.6V5.4a2 2 0 0 1 2-2z M5.4 12.6h13.2v3H5.4z M12 15.6v3.6 M7.4 19.2h9.2',
+  },
+  towel: {
+    name: 'Hot towel',
+    kind: 'extra',
+    note: 'A rolled towel: capsule, spiral end, one fold. At 20px the spiral is two arcs — enough to read as a roll, not enough to read as a towel on its own.',
+    d: 'M4 9.6h9a4.2 4.2 0 0 1 0 8.4H4a4.2 4.2 0 0 1 0-8.4z M13 11.6a2.2 2.2 0 0 1 0 4.4 M8.2 9.6v8.4',
+  },
+  tin: {
+    name: 'Pomade tin',
+    kind: 'extra',
+    note: 'Lid, body, seam. For a products section, not for a service. The seam is the whole drawing — without it this is a can.',
+    d: 'M5 9v5.6c0 1.3 3.1 2.4 7 2.4s7-1.1 7-2.4V9 M5 9c0 1.3 3.1 2.4 7 2.4s7-1.1 7-2.4 M5 11.6c0 1.3 3.1 2.4 7 2.4s7-1.1 7-2.4',
+  },
+};
+
+const svg = (d, size, extras = '') =>
+  '<svg viewBox="0 0 24 24" width="' + size + '" height="' + size + '" fill="none" stroke="currentColor" ' +
+  'stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" ' + extras + '><path d="' + d + '"/></svg>';
+
+const svgMarkup = (markup, size) =>
+  '<svg viewBox="0 0 24 24" width="' + size + '" height="' + size + '" fill="none" stroke="currentColor" ' +
+  'stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">' + markup + '</svg>';
+
+/* one icon, or a pair sharing the tile */
+function iconHtml(icon, size) {
+  if (!icon.pair) return svg(icon.d, size);
+  const inner = Math.round(size * 0.56);
+  return '<span class="pair">' + icon.pair.map((p) =>
+    p.markup ? svgMarkup(p.markup, inner) : svg(p.d, inner)
+  ).join('') + '</span>';
+}
+
+/* ---------- the two service rows ---------- */
+const oldRow = document.getElementById('row-old');
+const newRow = document.getElementById('row-new');
+
+SERVICES.forEach((s) => {
+  const el = document.createElement('article');
+  el.className = 'svc';
+  el.innerHTML =
+    '<div class="tile">' + svgMarkup(OLD[s.icon], 20) + '</div>' +
+    '<div class="title">' + s.title + '</div>' +
+    '<p class="desc">' + s.desc + '</p>' +
+    '<div class="foot"><span class="price">' + s.price + ' DH</span><span>· ' + s.min + ' min</span></div>';
+  oldRow.appendChild(el);
+
+  const el2 = document.createElement('article');
+  el2.className = 'svc';
+  el2.innerHTML =
+    '<div class="tile">' + iconHtml(ICONS[s.icon], 20) + '</div>' +
+    '<div class="title">' + s.title + '</div>' +
+    '<p class="desc">' + s.desc + '</p>' +
+    '<div class="foot"><span class="price">' + s.price + ' DH</span><span>· ' + s.min + ' min</span></div>';
+  newRow.appendChild(el2);
+});
+
+/* ---------- the candidate grid ---------- */
+const grid = document.getElementById('grid');
+Object.entries(ICONS).forEach(([key, icon]) => {
+  const fig = document.createElement('figure');
+  fig.innerHTML =
+    '<div class="big">' +
+      iconHtml(icon, 44) +
+      '<div class="sizes">' + iconHtml(icon, 20) + iconHtml(icon, 15) + '</div>' +
+    '</div>' +
+    '<figcaption>' + icon.name + '</figcaption>' +
+    '<p class="meta">' + (icon.kind === 'service' ? 'service icon' : 'extra, no slot yet') + '</p>' +
+    '<span class="badge ' + icon.kind + '">' + (icon.kind === 'service' ? 'for a service' : 'spare') + '</span>' +
+    '<p class="note">' + icon.note + '</p>';
+  grid.appendChild(fig);
+});
+</script>
+</body>
+</html>

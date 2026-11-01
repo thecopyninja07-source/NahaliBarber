@@ -1,0 +1,280 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Directions for the animated set — Nahali Coiff</title>
+<style>
+  :root {
+    --cream: #faf9f6;
+    --card: #fffdf9;
+    --ink: #1c1a16;
+    --muted: #8a8378;
+    --line: #e7e2d8;
+    --gold: #b8924e;
+    --good: #4b7a52;
+    --warn: #a06a2c;
+    --bad: #9a4a3c;
+    --cool: #4a6480;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 44px 28px 72px;
+    background: var(--cream);
+    color: var(--ink);
+    font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  header { max-width: 1040px; margin: 0 auto 26px; }
+  h1 {
+    font-family: Georgia, "Times New Roman", serif;
+    font-size: 33px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    margin: 0 0 10px;
+  }
+  .sub { color: var(--muted); font-size: 13.5px; line-height: 1.65; max-width: 76ch; margin: 0 0 8px; }
+  .sub code { font-size: 12px; color: var(--gold); }
+  .sub:last-child { margin-bottom: 0; }
+  b { color: var(--ink); }
+
+  .cards { max-width: 1040px; margin: 22px auto 0; display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px; }
+  @media (max-width: 780px) { .cards { grid-template-columns: 1fr; } }
+
+  .break {
+    grid-column: 1 / -1;
+    display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap;
+    margin: 14px 2px 0; padding-top: 18px; border-top: 1px solid var(--line);
+  }
+  .break h2 { font-family: Georgia, serif; font-size: 18px; margin: 0; letter-spacing: -0.01em; }
+  .break p { margin: 0; color: var(--muted); font-size: 12.5px; max-width: 62ch; }
+
+  .card {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 18px;
+    padding: 18px 20px 20px;
+    display: grid;
+    grid-template-columns: 158px 1fr;
+    gap: 18px;
+    align-items: start;
+  }
+  @media (max-width: 520px) { .card { grid-template-columns: 1fr; } }
+
+  .stage {
+    position: relative;
+    height: 158px;
+    border-radius: 12px;
+    background:
+      radial-gradient(120% 90% at 30% 20%, rgba(184, 146, 78, 0.07), transparent 70%),
+      linear-gradient(160deg, #f7f4ec, #f2eee4);
+    display: flex; align-items: center; justify-content: center;
+  }
+  .stage svg { width: 118px; height: 118px; display: block; }
+  .at-size { position: absolute; right: 6px; bottom: 4px; display: flex; flex-direction: column; align-items: center; gap: 1px; }
+  .at-size svg { width: 40px; height: 40px; }
+  .at-size span { font-size: 8.5px; letter-spacing: 0.08em; color: var(--muted); text-transform: uppercase; }
+  .at-size path { animation: none; stroke-dashoffset: 0; stroke: rgba(20, 17, 13, 0.3); }
+
+  svg path {
+    fill: none;
+    stroke: var(--ink);
+    stroke-width: 2.2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    stroke-dasharray: 1;
+    stroke-dashoffset: 1;
+    animation: trace var(--dur, 11s) cubic-bezier(0.55, 0, 0.45, 1) var(--delay, 0s) infinite;
+  }
+  svg path.ghost { animation: none; stroke-dashoffset: 0; opacity: 0.4; }
+  @keyframes trace {
+    0%   { stroke-dashoffset: 1; opacity: 0; }
+    6%   { opacity: 1; }
+    34%  { stroke-dashoffset: 0; opacity: 1; }
+    68%  { stroke-dashoffset: 0; opacity: 1; }
+    92%  { stroke-dashoffset: -1; opacity: 0; }
+    100% { stroke-dashoffset: -1; opacity: 0; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    svg path { animation: none; stroke-dashoffset: 0; }
+  }
+
+  .body { display: flex; flex-direction: column; gap: 7px; min-width: 0; }
+  .topline { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; }
+  .name { font-size: 16px; font-weight: 650; letter-spacing: -0.01em; }
+  .badge {
+    font-size: 9.5px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase;
+    padding: 3px 7px; border-radius: 999px; border: 1px solid currentColor; opacity: 0.9;
+  }
+  .badge.good { color: var(--good); }
+  .badge.warn { color: var(--warn); }
+  .badge.bad { color: var(--bad); }
+  .badge.cool { color: var(--cool); }
+  .meta { font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .note { font-size: 13px; line-height: 1.6; color: #4a453d; margin: 0; }
+
+  .footer {
+    max-width: 1040px; margin: 30px auto 0; padding: 20px 22px;
+    border: 1px solid var(--line); border-radius: 16px; background: var(--card);
+  }
+  .footer h2 { font-family: Georgia, serif; font-size: 19px; margin: 0 0 10px; }
+  .footer p { font-size: 13px; line-height: 1.65; color: #4a453d; margin: 0 0 10px; }
+  .footer p:last-child { margin-bottom: 0; }
+  .footer b { color: var(--ink); }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Three directions for the animated set</h1>
+  <p class="sub">
+    I have been sending you <b>more objects</b>, and that is probably why they don't feel usable: a
+    clipper, a tin, a chair and a price board are all the same kind of thing, sitting at the same
+    distance, saying "here is a prop". The set can go three ways instead. Same rules as the hero —
+    one <code>&lt;path&gt;</code>, 100×100, <code>pathLength="1"</code>, so any of these traces with the
+    existing keyframes.
+  </p>
+  <p class="sub">
+    Nothing is added to the app. Judge them as <b>directions</b>, not as final drawings — each one
+    changes what the section is about.
+  </p>
+</header>
+
+<main class="cards" id="cards"></main>
+
+<section class="footer">
+  <h2>How to choose</h2>
+  <p>
+    <b>Motion</b> is the safest and the most useful for a trace animation: lather, steam and splash
+    are made of the same long curves the stroke already draws well, and they stay quiet behind text.
+    The risk is that none of them is a barber tool, so the set stops explaining the trade.
+  </p>
+  <p>
+    <b>Character</b> makes the section about the customer instead of the equipment. A beard or a
+    moustache is unmistakable and warm, and it fills the one thing the six tools can't: a person.
+    The risk is that a silhouette with no face reads as a mask if it is the only one on the stage.
+  </p>
+  <p>
+    <b>Emblem</b> turns the backdrop into a mark rather than a scatter — a ring with the tools
+    inside reads as a shop sign, and one strong mark animates better than six small ones. The risk
+    is that it competes with the logo instead of supporting it, and a badge is the closest thing
+    here to a second logo.
+  </p>
+  <p>
+    My pick: <b>motion, with one character shape</b>. Lather and steam behind the copy, one beard or
+    moustache as the heartbeat, and the six tools stay as they are. Tell me which direction reads as
+    yours and I'll draw the full set in it.
+  </p>
+</section>
+
+<script>
+const CARDS = [
+  {
+    name: 'Splash',
+    dir: 'Direction 1 — motion',
+    dirNote: 'Shapes whose whole point is that they move. They trace beautifully because they are long curves, not assemblies of little parts.',
+    verdict: 'good',
+    label: 'strong for the trace',
+    meta: '8 segments · aftershave + splash',
+    note: 'A bottle with the splash coming off it. The three streaks fan outward and retract, so the stage has one thing that is visibly <i>happening</i> rather than six things sitting still. My first pass stacked them vertically and it read as a crown; the fan is what makes it a splash.',
+    d: [
+      'M38 56 h24 v20 a9 9 0 0 1 -9 9 h-6 a9 9 0 0 1 -9 -9 z',
+      'M44 56 v-8 h12 v8',
+      'M42 48 h16 v-7 h-16 z',
+      'M42 31 c-4 -5 -7 -11 -8 -18',
+      'M50 24 v-14',
+      'M58 31 c4 -5 7 -11 8 -18',
+      'M30 7 a2.5 2.5 0 1 1 -0.01 0',
+      'M70 7 a2.5 2.5 0 1 1 -0.01 0',
+    ].join(' '),
+  },
+  {
+    name: 'Steam',
+    dir: null,
+    verdict: 'good',
+    label: 'strong for the trace',
+    meta: '3 segments · nothing but motion',
+    note: 'Three rising waves. The cheapest thing on any of these sheets — three strokes — and the most alive, because a wave that draws upward reads as heat even at half opacity. It belongs behind the hot-towel copy.',
+    d: [
+      'M30 76 c-6 -8 6 -12 0 -20 c-6 -8 6 -12 0 -20',
+      'M50 82 c-6 -8 6 -12 0 -20 c-6 -8 6 -12 0 -20',
+      'M70 76 c-6 -8 6 -12 0 -20 c-6 -8 6 -12 0 -20',
+    ].join(' '),
+  },
+  {
+    name: 'Beard',
+    dir: 'Direction 2 — character',
+    dirNote: 'The set has six instruments and nobody holding them. These put the customer on the stage without drawing a face.',
+    verdict: 'good',
+    label: 'reads at 78px',
+    meta: '2 segments · a beard, no head',
+    note: 'A jaw that closes into a beard, with the moustache above it. Two passes got here: a full top edge read as a shield, and a shallow crescent still did. Raising the sideburns and dropping the centre by nine units is what finally makes it a beard.',
+    d: [
+      'M26 28 c0 16 8 30 24 44 c16 -14 24 -28 24 -44 c-6 6 -14 9 -24 9 s-18 -3 -24 -9 z',
+      'M26 28 v-6',
+      'M74 28 v-6',
+      'M40 38 c3 5 6 7 10 7 s7 -2 10 -7',
+    ].join(' '),
+  },
+  {
+    name: 'Moustache',
+    dir: null,
+    verdict: 'cool',
+    label: 'the wildcard',
+    meta: '1 segment · already drawn',
+    note: 'This is the one from the earlier sheet that worked: thick centre, upswept tips, one stroke. It is the only drawing that is a person rather than a prop, and at 78px it still reads as a moustache instead of two loops.',
+    d: 'M50 44 C45 40 38 38.5 33 40 C26 42 21 38 19 34 C24 42 27 48 32 51 C38 54 45 54 50 54 C55 54 62 54 68 51 C73 48 76 42 81 34 C79 38 74 42 67 40 C62 38.5 55 40 50 44 Z',
+  },
+  {
+    name: 'Badge',
+    dir: 'Direction 3 — emblem',
+    dirNote: 'One mark instead of seven props. This is the direction that makes the backdrop a sign — and the one most likely to fight the logo.',
+    verdict: 'warn',
+    label: 'bold, can clutter',
+    meta: '5 segments · a circle and scissors',
+    note: 'A ring with the scissors inside, sized to sit centred behind the headline. The circle is the part that works: it draws as one continuous 42-unit sweep, and it holds the tools together where a scatter disperses. Crossed tools on their own read as a rake at 78px, so they were cut.',
+    d: [
+      'M50 8 a42 42 0 1 1 -0.01 0',
+      'M40 72 a5 5 0 1 1 -0.01 0',
+      'M60 72 a5 5 0 1 1 -0.01 0',
+      'M44 68 L62 36',
+      'M56 68 L38 36',
+    ].join(' '),
+  },
+];
+
+const cards = document.getElementById('cards');
+
+CARDS.forEach((c, i) => {
+  if (c.dir) {
+    const b = document.createElement('div');
+    b.className = 'break';
+    b.innerHTML = '<h2>' + c.dir + '</h2><p>' + c.dirNote + '</p>';
+    cards.appendChild(b);
+  }
+
+  const card = document.createElement('article');
+  card.className = 'card';
+  card.innerHTML =
+    '<div class="stage">' +
+      '<svg viewBox="0 0 100 100" role="img" aria-label="' + c.name + '" style="--dur:' + (11 + (i % 3) * 1.3) + 's;--delay:' + (-i * 1.6) + 's">' +
+        '<path class="ghost" pathLength="1" d="' + c.d + '" />' +
+        '<path pathLength="1" d="' + c.d + '" />' +
+      '</svg>' +
+      '<div class="at-size">' +
+        '<svg viewBox="0 0 100 100" aria-hidden="true"><path pathLength="1" d="' + c.d + '" /></svg>' +
+        '<span>78px</span>' +
+      '</div>' +
+    '</div>' +
+    '<div class="body">' +
+      '<div class="topline"><span class="name">' + c.name + '</span>' +
+        '<span class="badge ' + c.verdict + '">' + c.label + '</span></div>' +
+      '<div class="meta">' + c.meta + '</div>' +
+      '<p class="note">' + c.note + '</p>' +
+    '</div>';
+  cards.appendChild(card);
+});
+</script>
+</body>
+</html>

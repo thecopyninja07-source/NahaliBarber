@@ -1,0 +1,537 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Candidate tools — Nahali Coiff</title>
+<style>
+  :root {
+    --cream: #faf9f6;
+    --card: #fffdf9;
+    --ink: #1c1a16;
+    --muted: #8a8378;
+    --line: #e7e2d8;
+    --gold: #b8924e;
+    --good: #4b7a52;
+    --warn: #a06a2c;
+    --bad: #9a4a3c;
+    --cool: #4a6480;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 44px 28px 72px;
+    background: var(--cream);
+    color: var(--ink);
+    font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  header { max-width: 1080px; margin: 0 auto 30px; }
+  h1 {
+    font-family: Georgia, "Times New Roman", serif;
+    font-size: 34px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    margin: 0 0 10px;
+  }
+  .sub { color: var(--muted); font-size: 14px; line-height: 1.65; max-width: 74ch; margin: 0 0 8px; }
+  .sub code { font-size: 12.5px; color: var(--gold); }
+  .sub:last-child { margin-bottom: 0; }
+
+  /* today's six, for comparison */
+  .have {
+    max-width: 1080px;
+    margin: 26px auto 0;
+    padding: 16px 18px;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    background: rgba(255, 253, 249, 0.6);
+    display: flex;
+    align-items: center;
+    gap: 20px;
+    flex-wrap: wrap;
+  }
+  .have h2 {
+    font-size: 10.5px;
+    font-weight: 600;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin: 0;
+    width: 100%;
+  }
+  .have .row { display: flex; align-items: flex-end; gap: 18px; flex-wrap: wrap; }
+  .have .row > div { display: flex; flex-direction: column; align-items: center; }
+  .have svg path {
+    fill: none;
+    stroke: rgba(20, 17, 13, 0.34);
+    stroke-width: 2.2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .have .lbl { font-size: 10.5px; color: var(--muted); margin-top: 3px; }
+
+  .cards {
+    max-width: 1080px;
+    margin: 22px auto 0;
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 16px;
+  }
+  @media (max-width: 820px) { .cards { grid-template-columns: 1fr; } }
+
+  .card {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 18px;
+    padding: 18px 20px 20px;
+    display: grid;
+    grid-template-columns: 158px 1fr;
+    gap: 18px;
+    align-items: start;
+  }
+  @media (max-width: 520px) { .card { grid-template-columns: 1fr; } }
+
+  .stage {
+    position: relative;
+    height: 158px;
+    border-radius: 12px;
+    background:
+      radial-gradient(120% 90% at 30% 20%, rgba(184, 146, 78, 0.07), transparent 70%),
+      linear-gradient(160deg, #f7f4ec, #f2eee4);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .stage svg { width: 118px; height: 118px; display: block; }
+  .at-size {
+    position: absolute;
+    right: 6px;
+    bottom: 4px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 1px;
+  }
+  .at-size svg { width: 40px; height: 40px; }
+  .at-size span { font-size: 8.5px; letter-spacing: 0.08em; color: var(--muted); text-transform: uppercase; }
+
+  /* The small copy is the real test: finished, and at the ink a phone's auth
+     pages use, so it is judged as a shape rather than caught mid-trace. */
+  .at-size path {
+    animation: none;
+    stroke-dashoffset: 0;
+    stroke: rgba(20, 17, 13, 0.3);
+  }
+
+  svg path {
+    fill: none;
+    stroke: var(--ink);
+    stroke-width: 2.2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    stroke-dasharray: 1;
+    stroke-dashoffset: 1;
+    animation: trace var(--dur, 11s) cubic-bezier(0.55, 0, 0.45, 1) var(--delay, 0s) infinite;
+  }
+  /* A held trace is a half-drawn tool, which is the one thing the real stage
+     never shows either. The finished drawing sits underneath at low ink, so a
+     screenshot — or a glance — always reads the whole shape. */
+  svg path.ghost {
+    animation: none;
+    stroke-dashoffset: 0;
+    opacity: 0.4;
+  }
+  @keyframes trace {
+    0%   { stroke-dashoffset: 1; opacity: 0; }
+    6%   { opacity: 1; }
+    34%  { stroke-dashoffset: 0; opacity: 1; }
+    68%  { stroke-dashoffset: 0; opacity: 1; }
+    92%  { stroke-dashoffset: -1; opacity: 0; }
+    100% { stroke-dashoffset: -1; opacity: 0; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    svg path { animation: none; stroke-dashoffset: 0; opacity: 0.86; }
+  }
+
+  .body { display: flex; flex-direction: column; gap: 7px; min-width: 0; }
+  .topline { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; }
+  .num {
+    font-size: 10.5px;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0.06em;
+  }
+  .name { font-size: 16px; font-weight: 650; letter-spacing: -0.01em; }
+  .badge {
+    font-size: 9.5px;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    padding: 3px 7px;
+    border-radius: 999px;
+    border: 1px solid currentColor;
+    opacity: 0.9;
+  }
+  .badge.strong { color: var(--good); }
+  .badge.good { color: var(--warn); }
+  .badge.wild { color: var(--cool); }
+  .badge.risky { color: var(--bad); }
+  .meta { font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .note { font-size: 13px; line-height: 1.6; color: #4a453d; margin: 0; }
+  .note b { color: var(--ink); font-weight: 600; }
+
+  .footer {
+    max-width: 1080px;
+    margin: 30px auto 0;
+    padding: 20px 22px;
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    background: var(--card);
+  }
+  .footer h2 {
+    font-family: Georgia, "Times New Roman", serif;
+    font-size: 19px;
+    margin: 0 0 10px;
+  }
+  .footer p { font-size: 13px; line-height: 1.65; color: #4a453d; margin: 0 0 10px; }
+  .footer p:last-child { margin-bottom: 0; }
+  .footer b { color: var(--ink); }
+
+  .group-break {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: baseline;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin: 12px 2px 0;
+    padding-top: 18px;
+    border-top: 1px solid var(--line);
+  }
+  .group-break h2 {
+    font-family: Georgia, "Times New Roman", serif;
+    font-size: 18px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    margin: 0;
+  }
+  .group-break p { margin: 0; color: var(--muted); font-size: 12.5px; }
+  .pick { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 8px; }
+  .pick li { font-size: 13px; line-height: 1.55; color: #4a453d; }
+  .pick strong { color: var(--ink); }
+  .pick .why { color: var(--muted); }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Candidates for the seventh tool</h1>
+  <p class="sub">
+    Fifteen drawings in the same language as the current six: one <code>&lt;path&gt;</code> in a
+    100×100 box, <code>pathLength="1"</code>, no fill, 2.2 stroke, so each one traces itself with
+    the existing <code>art-trace</code> keyframes and costs exactly one more trace and one more
+    float on a phone. Two batches: the first is drawn from what the shop uses, the second from
+    what the shop contains.
+  </p>
+  <p class="sub">
+    <b>Nothing here is in the app.</b> This file is a drawing sheet only — <code>BarberLineArt</code>,
+    <code>globals.css</code> and the hero's <code>PLACEMENT</code> are untouched.
+  </p>
+</header>
+
+<section class="have">
+  <h2>Today's six — the set these would join</h2>
+  <div class="row" id="have-row"></div>
+</section>
+
+<main class="cards" id="cards"></main>
+
+<section class="footer">
+  <h2>What I'd actually pick</h2>
+  <ul class="pick">
+    <li><strong>Clipper</strong> — <span class="why">the only one that closes a real gap: a six-tool barber set with a dryer but no clipper is missing the tool most of the job is done with.</span></li>
+    <li><strong>Hand mirror</strong> — <span class="why">the safest addition. A circle reads at any size and from any distance, and the set has no round silhouette at all.</span></li>
+    <li><strong>Safety razor</strong> — <span class="why">the best of the second batch, and a genuinely different object from the straight razor: the T-head at 40px says "shave" on its own.</span></li>
+    <li><strong>Razor blade</strong> — <span class="why">the cheapest. Four segments, and it gives the razor a companion without repeating it.</span></li>
+  </ul>
+  <p>
+    <b>The real cost is placement, not animation.</b> <code>PLACEMENT</code> is tuned so no tool's
+    box leaves the stage on a narrow phone, and the hero already uses both edges and its centre.
+    A seventh box either replaces one of the six, or the whole scatter is re-tuned — adding is
+    cheap on the CPU (12 → 14 animations) and expensive in composition.
+  </p>
+  <p>
+    <b>If it replaces something:</b> the dryer is the newest and the least load-bearing of the six,
+    and a clipper would carry the same "electric tool" idea with a clearer silhouette. The pole is
+    the other candidate — it is the only vertical in the set, which is exactly why it anchors the
+    layout, so I would not remove it.
+  </p>
+</section>
+
+<script>
+const HAVE = [
+  { name: 'pole', size: 58, d: 'M40 16 h20 a3 3 0 0 1 3 3 v62 a3 3 0 0 1 -3 3 h-20 a3 3 0 0 1 -3 -3 v-62 a3 3 0 0 1 3 -3 z M28 24 h44 M28 76 h44 M43 26 L57 40 M43 48 L57 62 M43 70 L55 80' },
+  { name: 'scissors', size: 58, d: 'M26 32 L60 60 M26 68 L60 40 M60 40 L72 34 M60 60 L72 66 M78 30 a7 7 0 1 1 -0.01 0 M78 70 a7 7 0 1 1 -0.01 0 M44 50 a3 3 0 1 1 -0.01 0' },
+  { name: 'brush', size: 58, d: 'M32 24 a6 6 0 0 1 6 -6 h24 a6 6 0 0 1 6 6 v18 l-6 8 h-24 l-6 -8 z M36 50 h28 v7 a2 2 0 0 1 -2 2 h-24 a2 2 0 0 1 -2 -2 z M41 59 h18 v22 a5 5 0 0 1 -5 5 h-8 a5 5 0 0 1 -5 -5 z M42 24 v14 M50 22 v16 M58 24 v14' },
+  { name: 'comb', size: 58, d: 'M18 40 h64 a5 5 0 0 1 0 10 h-64 a5 5 0 0 1 0 -10 z M26 50 v22 M36 50 v22 M46 50 v22 M56 50 v22 M66 50 v22 M76 50 v22' },
+  { name: 'razor', size: 58, d: 'M20 44 h34 l10 -6 v24 l-10 -6 h-34 a4 4 0 0 1 0 -12 z M64 44 l16 -8 a4 4 0 0 1 4 3 l2 12 a4 4 0 0 1 -4 4 l-18 -1 M78 62 a3 3 0 1 1 -0.01 0' },
+  { name: 'dryer', size: 58, d: 'M12 38 a2 2 0 0 1 2 -2 h8 l4 -6 h38 a9 9 0 0 1 9 9 v6 a9 9 0 0 1 -9 9 h-38 l-4 -6 h-8 a2 2 0 0 1 -2 -2 z M46 54 L48 76 Q48 82 54 82 Q60 82 60 76 L62 54 M2 38 h7 M5 46 h4' },
+];
+
+const CANDIDATES = [
+  {
+    name: 'Clipper',
+    verdict: 'strong',
+    verdictLabel: 'strong fit',
+    tag: 'missing tool',
+    strokes: 10,
+    note: 'Toothed blade standing proud of a tapered body, switch, cord. The teeth sit <b>outside</b> the housing rather than inside it — that one fact is what separates a clipper from a striped battery. The comb is the only other toothed edge in the set, and at 78px they stay apart: the comb\'s teeth are long and open, the clipper\'s short and capped. <b>The one genuine gap in a barber set.</b>',
+    d: [
+      'M35 10 v6', 'M42 10 v6', 'M49 10 v6', 'M56 10 v6', 'M63 10 v6',
+      'M30 16 h40 l-3 12 h-34 z',
+      'M32 28 h36 v40 a9 9 0 0 1 -9 9 h-18 a9 9 0 0 1 -9 -9 z',
+      'M41 40 h18 a2 2 0 0 1 0 4 h-18 a2 2 0 0 1 0 -4 z',
+      'M50 77 v6 c0 5 -3 7 -7 7',
+    ].join(' '),
+  },
+  {
+    name: 'Hand mirror',
+    verdict: 'strong',
+    verdictLabel: 'strong fit',
+    tag: 'new silhouette',
+    strokes: 3,
+    note: 'Double rim and a straight handle. The set has no circle in it at all, so this separates from every other tool at any size — <b>the safest addition here</b>. Reads at 40px, which nothing else on this sheet does except the blade.',
+    d: [
+      'M50 14 a26 26 0 1 1 -0.01 0',
+      'M50 22 a18 18 0 1 1 -0.01 0',
+      'M45 64 v15 a5 5 0 0 0 5 5 a5 5 0 0 0 5 -5 v-15',
+    ].join(' '),
+  },
+  {
+    name: 'Razor blade',
+    verdict: 'strong',
+    verdictLabel: 'cheapest strong',
+    tag: 'pairs with razor',
+    strokes: 4,
+    note: 'A double-edge blade: rounded ends, a notch in each long edge, one centre slot. <b>Four segments and it survives 40px.</b> It does not duplicate the straight razor — one is the instrument, the other the consumable — and the two could sit on opposite sides of the stage.',
+    d: [
+      'M14 40 h72 a8 8 0 0 1 0 20 h-72 a8 8 0 0 1 0 -20 z',
+      'M42 40 v5 h16 v-5',
+      'M42 60 v-5 h16 v5',
+      'M40 47 h20 a3 3 0 0 1 0 6 h-20 a3 3 0 0 1 0 -6 z',
+    ].join(' '),
+  },
+  {
+    name: 'Spray bottle',
+    verdict: 'good',
+    verdictLabel: 'good fit',
+    tag: 'tonic / aftershave',
+    strokes: 6,
+    note: 'Trigger head, nozzle, label band. <b>The nozzle is what saves it</b>: without that horizontal line it reads as a generic bottle. Pairs naturally with the dryer as the set\'s second "product" object, though a phone at 78px loses the trigger before it loses anything else.',
+    d: [
+      'M34 42 h32 v30 a10 10 0 0 1 -10 10 h-12 a10 10 0 0 1 -10 -10 z',
+      'M42 42 v-6 h16 v6',
+      'M38 36 h24 v-11 h-24 z',
+      'M38 30 h-9',
+      'M38 37 c-6 0 -8 4 -7 9',
+      'M40 60 h20',
+    ].join(' '),
+  },
+  {
+    name: 'Pomade tin',
+    verdict: 'good',
+    verdictLabel: 'good, needs context',
+    tag: 'product',
+    strokes: 5,
+    note: 'Squat cylinder, lid seam, bottom curve. It reads as a tin at hero size, but monoline cans are ambiguous — <b>the lid seam is doing all the work</b>, and at 78px it can drift toward "can of something" without a label line. Charming if the set wants one product object; the spray bottle is the safer product.',
+    d: [
+      'M22 40 c0 -4 12.5 -7 28 -7 c15.5 0 28 3 28 7 c0 4 -12.5 7 -28 7 c-15.5 0 -28 -3 -28 -7 z',
+      'M22 40 v20',
+      'M78 40 v20',
+      'M22 60 c0 4 12.5 7 28 7 c15.5 0 28 -3 28 -7',
+      'M22 50 c0 4 12.5 7 28 7 c15.5 0 28 -3 28 -7',
+    ].join(' '),
+  },
+  {
+    name: 'Barber chair',
+    verdict: 'good',
+    verdictLabel: 'iconic but heavy',
+    tag: 'the room',
+    strokes: 7,
+    note: 'Backrest, headrest, seat, both arms, column, disc base — <b>the most expensive drawing here</b>. It is the most recognisable object in the shop, but at 78px the arms and the column start to merge into the seat, and the whole thing reads as an armchair until the base resolves.',
+    d: [
+      'M38 14 h24 a7 7 0 0 1 7 7 v33 h-38 v-33 a7 7 0 0 1 7 -7 z',
+      'M42 14 v-5 h16 v5',
+      'M24 54 h52 v9 a4 4 0 0 1 -4 4 h-44 a4 4 0 0 1 -4 -4 z',
+      'M24 47 h12 v7',
+      'M76 47 h-12 v7',
+      'M50 67 v14',
+      'M34 84 a16 4 0 1 1 32 0 a16 4 0 1 1 -32 0',
+    ].join(' '),
+  },
+  {
+    name: 'Moustache',
+    verdict: 'wild',
+    verdictLabel: 'wildcard',
+    tag: 'not a tool',
+    strokes: 1,
+    note: 'A handlebar: thick centre, upswept pointed tips, a shallow notch where the philtrum is. Instantly legible, and the only drawing here that would soften the industrial tone of the set. But it is <b>the only non-object on the stage</b> — it either becomes the set\'s signature or the one thing that makes the other six look like a diagram. One segment, so it is free to try.',
+    d: 'M50 44 C45 40 38 38.5 33 40 C26 42 21 38 19 34 C24 42 27 48 32 51 C38 54 45 54 50 54 C55 54 62 54 68 51 C73 48 76 42 81 34 C79 38 74 42 67 40 C62 38.5 55 40 50 44 Z',
+  },
+  {
+    name: 'Hot towel',
+    verdict: 'wild',
+    verdictLabel: 'reads, but off-brief',
+    tag: 'the ritual',
+    strokes: 4,
+    note: 'A towel over a rail with two steam marks. Reads as cloth at any size because the top edge is a bar and the bottom edge is soft — <b>the price is that it is a scene, not an object</b>, so it sits at a different level of abstraction from six tools. Best used sparingly, or not at all.',
+    d: [
+      'M18 26 h64',
+      'M30 26 h40 v22 c0 9 -8 14 -20 14 c-12 0 -20 -5 -20 -14 z',
+      'M40 16 c0 -3 3 -3 3 -7',
+      'M55 16 c0 -3 3 -3 3 -7',
+    ].join(' '),
+  },
+
+  /* ── second batch ─────────────────────────────────────────────── */
+  {
+    name: 'Safety razor',
+    verdict: 'strong',
+    verdictLabel: 'strong fit',
+    tag: 'the other razor',
+    strokes: 3,
+    group: 'Second batch — what the shop contains',
+    groupNote: 'Tools first, then the room. Same rules; the question is whether it belongs on a stage where six instruments already sit.',
+    note: 'A T-head safety razor: guard, blade edge, handle. The set\'s razor is a blade on a stick; this is the machine that holds one, and the T is unmistakable at 40px. <b>The strongest thing on the second sheet.</b>',
+    d: [
+      'M46 47 v27 a4 4 0 0 0 8 0 v-27',
+      'M30 34 h40 a3 3 0 0 1 3 3 v3 a3 3 0 0 1 -3 3 h-40 a3 3 0 0 1 -3 -3 v-3 a3 3 0 0 1 3 -3 z',
+      'M18 45 h64',
+    ].join(' '),
+  },
+  {
+    name: 'Bobby pin',
+    verdict: 'good',
+    verdictLabel: 'good fit',
+    tag: 'hair, not shaving',
+    strokes: 2,
+    note: 'Two arms, one bend, open at the top. The cheapest hair tool on either sheet, and the only one that reads as something small and precise. At 78px it holds — though beside a paper clip it would be the paper clip.',
+    d: [
+      'M30 32 v32 a8 8 0 0 0 8 8 h24 a8 8 0 0 0 8 -8 v-32',
+      'M42 32 v26 c0 4 3 6 6 6 h12 c3 0 6 -2 6 -6 v-26',
+    ].join(' '),
+  },
+  {
+    name: 'Lather bowl',
+    verdict: 'good',
+    verdictLabel: 'good fit',
+    tag: 'the lather',
+    strokes: 3,
+    note: 'A bowl with a foaming top. The lather is a bumpy edge, not a smooth mound — a smooth one plus two bubbles turns the whole drawing into a face, which is exactly what the first pass did. Warm and unmistakably shaving, but it is kit rather than an instrument, so it asks the towel\'s question.',
+    d: [
+      'M18 46 c0 4 14 7 32 7 c18 0 32 -3 32 -7',
+      'M18 46 c0 15 14 26 32 26 c18 0 32 -11 32 -26 z',
+      'M30 46 c0 -6 4 -9 8 -8 c1 -5 7 -7 11 -4 c4 -3 9 -1 10 3 c4 1 6 4 6 9',
+    ].join(' '),
+  },
+  {
+    name: 'Dropper bottle',
+    verdict: 'good',
+    verdictLabel: 'good, but weak',
+    tag: 'beard oil',
+    strokes: 5,
+    note: 'A bottle stepped at the neck with a dropper bulb on top. It says "product" without repeating the spray — but it is the weakest read here: at 78px the bulb is three pixels and the whole thing is just a bottle again.',
+    d: [
+      'M36 46 h28 v28 a10 10 0 0 1 -10 10 h-8 a10 10 0 0 1 -10 -10 z',
+      'M42 46 v-6 h16 v6',
+      'M44 40 v-6 h12 v6',
+      'M46 34 a4 4 0 0 1 8 0',
+      'M42 62 h16',
+    ].join(' '),
+  },
+  {
+    name: 'Barber cape',
+    verdict: 'risky',
+    verdictLabel: 'risky',
+    tag: 'the garment',
+    strokes: 2,
+    note: 'A collar arc and a cloth that flares to a curved hem — no shoulders, so it stops reading as a T-shirt. It still says garment rather than instrument, which is the real objection: on a stage of tools a garment suggests a person who is missing.',
+    d: [
+      'M40 24 a10 10 0 0 0 20 0',
+      'M40 24 c-14 6 -20 20 -26 38 c14 6 32 6 36 6 c4 0 22 0 36 -6 c-6 -18 -12 -32 -26 -38',
+    ].join(' '),
+  },
+  {
+    name: 'Hair curl',
+    verdict: 'wild',
+    verdictLabel: 'wildcard',
+    tag: 'hair itself',
+    strokes: 1,
+    note: 'One lock of hair, drawn as a single curl. The only drawing that is neither tool nor room, and at 78px it holds together better than the moustache does — but it can pass for a ribbon or a spring without the rest of the set around it.',
+    d: 'M36 28 c20 -6 36 6 32 22 c-3 12 -18 16 -24 7 c-5 -8 3 -16 10 -11 c5 4 3 10 -2 12',
+  },
+  {
+    name: 'Price board',
+    verdict: 'wild',
+    verdictLabel: 'a scene',
+    tag: 'the shop',
+    strokes: 5,
+    note: 'A hanging price board. The only drawing here that carries a story rather than an object, and the four lines make it the busiest thing on the stage. Good as a one-off accent; wrong as a seventh tool.',
+    d: [
+      'M30 24 h40 a6 6 0 0 1 6 6 v54 a6 6 0 0 1 -6 6 h-40 a6 6 0 0 1 -6 -6 v-54 a6 6 0 0 1 6 -6 z',
+      'M50 24 v-8 h10',
+      'M34 42 h32',
+      'M34 54 h22',
+      'M34 66 h28',
+    ].join(' '),
+  },
+];
+
+/* ── today's six ─────────────────────────────────────────────── */
+const haveRow = document.getElementById('have-row');
+HAVE.forEach((tool) => {
+  const cell = document.createElement('div');
+  cell.innerHTML =
+    '<svg width="' + tool.size + '" height="' + tool.size + '" viewBox="0 0 100 100" aria-hidden="true">' +
+    '<path d="' + tool.d + '" /></svg>' +
+    '<span class="lbl">' + tool.name + '</span>';
+  haveRow.appendChild(cell);
+});
+
+/* ── candidates ──────────────────────────────────────────────── */
+const cards = document.getElementById('cards');
+CANDIDATES.forEach((tool, i) => {
+  if (tool.group) {
+    const divider = document.createElement('div');
+    divider.className = 'group-break';
+    divider.innerHTML = '<h2>' + tool.group + '</h2><p>' + tool.groupNote + '</p>';
+    cards.appendChild(divider);
+  }
+
+  const card = document.createElement('article');
+  card.className = 'card';
+  card.innerHTML =
+    '<div class="stage">' +
+      '<svg viewBox="0 0 100 100" role="img" aria-label="' + tool.name + '" style="--dur:' + (11 + (i % 3) * 1.4) + 's;--delay:' + (-i * 1.7) + 's">' +
+        '<path class="ghost" pathLength="1" d="' + tool.d + '" />' +
+        '<path pathLength="1" d="' + tool.d + '" />' +
+      '</svg>' +
+      '<div class="at-size">' +
+        '<svg viewBox="0 0 100 100" aria-hidden="true"><path pathLength="1" d="' + tool.d + '" /></svg>' +
+        '<span>78px</span>' +
+      '</div>' +
+    '</div>' +
+    '<div class="body">' +
+      '<div class="topline">' +
+        '<span class="num">' + String(i + 1).padStart(2, '0') + '</span>' +
+        '<span class="name">' + tool.name + '</span>' +
+        '<span class="badge ' + tool.verdict + '">' + tool.verdictLabel + '</span>' +
+      '</div>' +
+      '<div class="meta">' + tool.strokes + ' segment' + (tool.strokes === 1 ? '' : 's') + ' · ' + tool.tag + '</div>' +
+      '<p class="note">' + tool.note + '</p>' +
+    '</div>';
+  cards.appendChild(card);
+});
+</script>
+</body>
+</html>

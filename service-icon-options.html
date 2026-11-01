@@ -1,0 +1,293 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Service icons — options</title>
+<style>
+  :root {
+    --cream: #faf9f6; --card: #fffdf9; --ink: #1c1a16; --muted: #8a8378;
+    --line: #e7e2d8; --gold: #b8924e; --gold-soft: #f1ede2;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 44px 28px 72px; background: var(--cream); color: var(--ink);
+    font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  header, .band, .footer { max-width: 1040px; margin: 0 auto; }
+  header { margin-bottom: 30px; }
+  h1 { font-family: Georgia, "Times New Roman", serif; font-size: 33px; font-weight: 700; letter-spacing: -0.02em; margin: 0 0 10px; }
+  .sub { color: var(--muted); font-size: 13.5px; line-height: 1.65; max-width: 78ch; margin: 0 0 8px; }
+  .sub b { color: var(--ink); }
+  .sub code { font-size: 12px; color: var(--gold); }
+  .band { margin-bottom: 30px; }
+  .band > h2 {
+    font-size: 10.5px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase;
+    color: var(--muted); margin: 0 0 6px; display: flex; align-items: baseline; gap: 8px;
+  }
+  .band > .lede { font-size: 12px; color: var(--muted); margin: 0 0 14px; }
+  .svc-name { font-family: Georgia, serif; font-size: 19px; font-weight: 700; letter-spacing: -0.01em; color: var(--ink); text-transform: none; }
+  .row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+  @media (max-width: 780px) { .row { grid-template-columns: 1fr; } }
+
+  /* the real card, so the icon is judged in place */
+  .cards { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+  @media (max-width: 900px) { .cards { grid-template-columns: repeat(2, 1fr); } }
+  @media (max-width: 500px) { .cards { grid-template-columns: 1fr; } }
+  .card {
+    background: var(--card); border: 1px solid var(--line); border-radius: 16px;
+    padding: 16px 16px 14px; display: flex; flex-direction: column; gap: 9px;
+  }
+  .card .tile {
+    width: 48px; height: 48px; border-radius: 16px; display: flex; align-items: center; justify-content: center;
+    background: linear-gradient(135deg, #f6e7c6, #ecd6a4); color: #8a6a2a;
+  }
+  .card .title { font-size: 14px; font-weight: 650; letter-spacing: -0.01em; }
+  .card .desc { font-size: 11.5px; line-height: 1.5; color: var(--muted); margin: 0; min-height: 34px; }
+  .card .foot { display: flex; align-items: baseline; justify-content: space-between; font-size: 11px; color: var(--muted); margin-top: 2px; padding-top: 8px; border-top: 1px solid #f0ece3; }
+  .card .price { font-size: 14px; font-weight: 700; color: var(--ink); }
+  .card.old .tile { background: #efe9ea; color: #8a6f74; }
+
+  /* option tile */
+  figure {
+    margin: 0; background: var(--card); border: 1px solid var(--line); border-radius: 16px;
+    padding: 14px; display: flex; flex-direction: column; gap: 10px; position: relative;
+  }
+  figure.pick { border-color: #c9a961; box-shadow: 0 0 0 1px #c9a961 inset; }
+  .top { display: flex; align-items: center; gap: 14px; }
+  .mini {
+    width: 48px; height: 48px; border-radius: 16px; flex: none; display: flex; align-items: center; justify-content: center;
+    background: linear-gradient(135deg, #f6e7c6, #ecd6a4); color: #8a6a2a;
+  }
+  .bare { display: flex; align-items: center; gap: 10px; color: var(--ink); }
+  .bare .lbl { font-size: 8.5px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+  .pair { display: inline-flex; align-items: center; gap: 1px; }
+  figcaption { font-size: 13px; font-weight: 650; }
+  .note { font-size: 11.5px; line-height: 1.55; color: #4a453d; margin: 0; }
+  .tag {
+    position: absolute; top: 12px; right: 12px; font-size: 8.5px; font-weight: 700;
+    letter-spacing: 0.09em; text-transform: uppercase; padding: 2px 6px; border-radius: 999px;
+    border: 1px solid currentColor;
+  }
+  .tag.pick { color: #6f7f3f; }
+  .tag.no { color: #a8756f; }
+  .tag.maybe { color: #8a7a52; }
+
+  .footer { padding: 18px 20px; border: 1px solid var(--line); border-radius: 16px; background: var(--card); }
+  .footer h2 { font-family: Georgia, serif; font-size: 18px; margin: 0 0 8px; }
+  .footer p { font-size: 12.5px; line-height: 1.65; color: #4a453d; margin: 0 0 8px; }
+  .footer p:last-child { margin-bottom: 0; }
+  .footer b { color: var(--ink); }
+  .rule { max-width: 1040px; margin: 26px auto; border: 0; border-top: 1px solid var(--line); }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Service icons — three candidates each</h1>
+  <p class="sub">
+    Drawn in the app's own language: <b>24×24 viewBox, 1.7 stroke, round caps</b>, the same as
+    <code>icons.tsx</code>. Every option is shown <b>at 22px inside the 48px gold tile</b> the
+    service cards use, because that is the only size that decides anything.
+  </p>
+  <p class="sub">
+    <b>What the landing ships today:</b> scissors for the haircut, a <b>sparkle</b> for the hot
+    towel shave, an <b>award</b> for the beard trim, and the same scissors again for the combo.
+    Two of the four describe nothing, and the fourth repeats the first.
+  </p>
+</header>
+
+<section class="band">
+  <h2>Today</h2>
+  <div class="cards" id="old"></div>
+</section>
+
+<hr class="rule" />
+
+<div id="groups"></div>
+
+<hr class="rule" />
+
+<section class="band">
+  <h2>The set I would ship</h2>
+  <p class="lede">Clipper, razor + steam, beard, and the clipper-and-beard pair — one object per card, except the bundle, which is honestly two.</p>
+  <div class="cards" id="picked"></div>
+</section>
+
+<section class="footer">
+  <h2>Why this set</h2>
+  <p><b>Haircut must not be scissors.</b> <code>IconScissors</code> is the brand mark in the nav, the
+  footer and both auth screens. Reusing it inside a service card makes the service read as the logo a
+  second time; a clipper also says barber rather than tailor.</p>
+  <p><b>The shave needs its steam.</b> A bare blade at 22px is a diagonal with a stick behind it. Two
+  short ticks above the blade turn the same drawing into “hot towel shave” and cost nothing.</p>
+  <p><b>Beard is the one shape that must not be a face.</b> A jaw that closes with a concave top edge
+  reads as a beard. Add eyes, a nose or a head outline and it becomes an avatar — which the reviews and
+  the user list already use for people.</p>
+  <p><b>A combo is a pair.</b> Crossed tools and clipper-over-beard both turn to mush under 24px. Two
+  icons in one tile is what a bundle actually is, and it stays legible at 15px — the size the booking
+  chips use.</p>
+  <p><b>What I would not use:</b> the towel alone (it is the hot part, not the shave), the comb (it
+  says grooming, not haircut) and scissors-plus-beard for the combo (two blades in one tile read as one
+  messy mark at 22px).</p>
+</section>
+
+<script>
+const ICONS = {
+  clipper: {
+    name: 'Clipper',
+    d: 'M8 10.4h8v6.1a2.5 2.5 0 0 1-2.5 2.5h-3A2.5 2.5 0 0 1 8 16.5z M7.4 10.4V8.2h9.2v2.2 M8.8 8.2V6.9 M11 8.2V6.9 M13 8.2V6.9 M15.2 8.2V6.9 M12 19v1.3c0 .8-.6 1.4-1.4 1.4',
+  },
+  scissors: {
+    name: 'Scissors',
+    markup: '<circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M20 4 8.12 15.88M14.47 14.48 20 20M8.12 8.12 12 12"/>',
+  },
+  comb: {
+    name: 'Comb',
+    d: 'M4 8.4h16a2.1 2.1 0 0 1 0 4.2H4a2.1 2.1 0 0 1 0-4.2z M6.2 12.6v6.2 M9.4 12.6v6.2 M12.6 12.6v6.2 M15.8 12.6v6.2 M19 12.6v6.2',
+  },
+  razor: {
+    name: 'Razor + steam',
+    d: 'M3.4 16.4l8.6-8.6 3 3-8.6 8.6z M14.2 10.2l3.4-3.4a1.7 1.7 0 0 1 2.4 2.4l-3.4 3.4 M5 5.6c1.1-.5 1.1-1.9 0-2.4 M8.2 4.8c1.1-.5 1.1-1.9 0-2.4',
+  },
+  towel: {
+    name: 'Hot towel',
+    d: 'M4 9.6h9a4.2 4.2 0 0 1 0 8.4H4a4.2 4.2 0 0 1 0-8.4z M13 11.6a2.2 2.2 0 0 1 0 4.4 M8.2 9.6v8.4',
+  },
+  brush: {
+    name: 'Shaving brush',
+    d: 'M7.4 10.6a4.6 4.6 0 0 1 9.2 0v1.3H7.4z M7 11.9h10v2.2H7z M9.2 14.1h5.6v4.2a2.8 2.8 0 0 1-5.6 0z M10 8.3v2.2 M12 7.7v2.8 M14 8.3v2.2',
+  },
+  beard: {
+    name: 'Beard',
+    d: 'M5.6 7.4c0 6.3 2.9 10.6 6.4 10.6s6.4-4.3 6.4-10.6c-1.9 1.4-4 2.1-6.4 2.1s-4.5-.7-6.4-2.1z M8.2 10.4c1 1.7 2.3 2.5 3.8 2.5s2.8-.8 3.8-2.5',
+  },
+  sparkle: {
+    name: 'Sparkle (today)',
+    d: 'm12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3L12 3z M5 3v4 M3 5h4 M19 17v4 M17 19h4',
+  },
+  award: {
+    name: 'Award (today)',
+    d: 'M12 2a6 6 0 1 1 -0.01 0 M15.5 13 17 22l-5-3-5 3 1.5-9',
+  },
+};
+
+function svg(icon, size) {
+  const body = icon.markup ? icon.markup : `<path d="${icon.d}"/>`;
+  return `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor"
+    stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
+}
+
+function inner(icon, size) {
+  return Array.isArray(icon)
+    ? `<span class="pair">${icon.map(i => svg(ICONS[i], size * 0.78)).join('')}</span>`
+    : svg(ICONS[icon], size);
+}
+
+function tile(icon, size = 22) {
+  return `<span class="mini">${inner(icon, size)}</span>`;
+}
+
+function bare(icon, size = 34) {
+  const inner = Array.isArray(icon)
+    ? `<span class="pair">${icon.map(i => svg(ICONS[i], size * 0.8)).join('')}</span>`
+    : svg(ICONS[icon], size);
+  return `<span class="bare">${inner}<span class="lbl">${size}px</span></span>`;
+}
+
+const SERVICES = [
+  { title: 'Haircut', desc: 'You say the length. We take it from there.', price: '20 DT', min: '30 min', old: 'scissors' },
+  { title: 'Hot towel shave', desc: 'Hot towel first, then the razor.', price: '15 DT', min: '20 min', old: 'sparkle' },
+  { title: 'Beard trim', desc: 'Lines cleaned up, length left where you want it.', price: '12 DT', min: '20 min', old: 'award' },
+  { title: 'Haircut & beard', desc: 'Both, in one sitting.', price: '30 DT', min: '40 min', old: 'scissors' },
+];
+
+const GROUPS = [
+  {
+    service: 'Haircut',
+    lede: 'The haircut is the one card that must not borrow the logo.',
+    options: [
+      { icon: 'clipper', tag: 'pick', tagText: 'Pick', title: 'Clipper',
+        note: 'Teeth proud of the housing, switch, cord. Reads as a machine at 22px and says barber, not tailor. Unique in the set — nothing else in the app uses it.' },
+      { icon: 'scissors', tag: 'no', tagText: 'Today', title: 'Scissors',
+        note: 'What ships now. It is also the brand mark in the nav, the footer and both auth screens, so the card reads as the logo a second time.' },
+      { icon: 'comb', tag: 'maybe', tagText: 'Weak', title: 'Comb',
+        note: 'Says grooming rather than haircut, and its teeth are the same marks as the clipper blade at this size — two cards would look related when they are not.' },
+    ],
+  },
+  {
+    service: 'Hot towel shave',
+    lede: 'The card has to say shave and hot at the same time; the sparkle says neither.',
+    options: [
+      { icon: 'razor', tag: 'pick', tagText: 'Pick', title: 'Razor + steam',
+        note: 'Blade on a diagonal, handle, two steam ticks. The steam is what makes it the hot-towel shave instead of any shave, and at 22px it is still two readable ticks.' },
+      { icon: 'towel', tag: 'maybe', tagText: 'Close', title: 'Hot towel',
+        note: 'The hot part, drawn honestly: a rolled towel with its spiral end. Loses the shave — next to the beard card it reads as another grooming object.' },
+      { icon: 'brush', tag: 'no', tagText: 'No', title: 'Shaving brush',
+        note: 'The lather is the shave\u2019s signature, but three bristle ticks inside a 9px dome fill in and the whole thing turns into a mushroom at 22px.' },
+    ],
+  },
+  {
+    service: 'Beard trim',
+    lede: 'One shape, and it must not become a face.',
+    options: [
+      { icon: 'beard', tag: 'pick', tagText: 'Pick', title: 'Beard',
+        note: 'Jaw closing into a concave top edge, plus the moustache. No head, no eyes — that is the line between a beard and an avatar, and the avatar is already the reviews\' initial.' },
+      { icon: 'scissors', tag: 'no', tagText: 'No', title: 'Scissors + beard',
+        note: 'Says trim literally, but two objects inside 22px halves each one: the beard becomes a blob and the scissors becomes an X.' },
+      { icon: 'award', tag: 'no', tagText: 'Today', title: 'Award',
+        note: 'What ships now. It describes a loyalty badge, not a beard — the same glyph the features section uses for the loyalty card.' },
+    ],
+  },
+  {
+    service: 'Haircut & beard',
+    lede: 'A bundle is two things; the icon can say so or turn to mush.',
+    options: [
+      { icon: ['clipper', 'beard'], tag: 'pick', tagText: 'Pick', title: 'Clipper + beard',
+        note: 'Two icons in one tile, at 78% each. Stays legible down to 15px — the size the booking chips use — and it mirrors the two cards it combines.' },
+      { icon: ['scissors', 'beard'], tag: 'maybe', tagText: 'Close', title: 'Scissors + beard',
+        note: 'Same construction, but the scissors inside a pair collides with the brand mark again, and two round handles next to a beard reads busier than two straight tools.' },
+      { icon: 'scissors', tag: 'no', tagText: 'Today', title: 'Scissors only',
+        note: 'What ships now: one tool for two services, and the same tool as the haircut card — so the bundle is indistinguishable from the single cut until you read the price.' },
+    ],
+  },
+];
+
+document.getElementById('old').innerHTML = SERVICES.map(s => `
+  <div class="card old">
+    <span class="tile">${svg(ICONS[s.old], 22)}</span>
+    <div class="title">${s.title}</div>
+    <p class="desc">${s.desc}</p>
+    <div class="foot"><span class="price">${s.price}</span><span>${s.min}</span></div>
+  </div>`).join('');
+
+document.getElementById('groups').innerHTML = GROUPS.map(g => `
+  <section class="band">
+    <h2><span class="svc-name">${g.service}</span></h2>
+    <p class="lede">${g.lede}</p>
+    <div class="row">
+      ${g.options.map(o => `
+        <figure class="${o.tag === 'pick' ? 'pick' : ''}">
+          <span class="tag ${o.tag}">${o.tagText}</span>
+          <div class="top">
+            ${tile(o.icon)}
+            ${bare(o.icon, 34)}
+          </div>
+          <figcaption>${o.title}</figcaption>
+          <p class="note">${o.note}</p>
+        </figure>`).join('')}
+    </div>
+  </section>`).join('');
+
+const PICKED = ['clipper', 'razor', 'beard', ['clipper', 'beard']];
+document.getElementById('picked').innerHTML = SERVICES.map((s, i) => `
+  <div class="card">
+    <span class="tile">${inner(PICKED[i], 22)}</span>
+    <div class="title">${s.title}</div>
+    <p class="desc">${s.desc}</p>
+    <div class="foot"><span class="price">${s.price}</span><span>${s.min}</span></div>
+  </div>`).join('');
+</script>
+</body>
+</html>

@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Top 20 — Nahali Coiff</title>
+<style>
+  :root {
+    --cream: #faf9f6;
+    --card: #fffdf9;
+    --ink: #1c1a16;
+    --muted: #8a8378;
+    --line: #e7e2d8;
+    --gold: #b8924e;
+    --good: #4b7a52;
+    --warn: #a06a2c;
+    --cool: #4a6480;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 44px 28px 72px;
+    background: var(--cream);
+    color: var(--ink);
+    font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  header { max-width: 1120px; margin: 0 auto 24px; }
+  h1 {
+    font-family: Georgia, "Times New Roman", serif;
+    font-size: 34px; font-weight: 700; letter-spacing: -0.02em; margin: 0 0 10px;
+  }
+  .sub { color: var(--muted); font-size: 13.5px; line-height: 1.65; max-width: 80ch; margin: 0 0 8px; }
+  .sub code { font-size: 12px; color: var(--gold); }
+  .sub:last-child { margin-bottom: 0; }
+  b { color: var(--ink); }
+
+  .tiers { max-width: 1120px; margin: 0 auto; display: grid; gap: 26px; }
+  .tier h2 {
+    font-size: 10.5px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase;
+    color: var(--muted); margin: 0 0 4px;
+  }
+  .tier p { margin: 0 0 12px; font-size: 12.5px; color: var(--muted); max-width: 70ch; }
+
+  .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+  @media (max-width: 980px) { .grid { grid-template-columns: repeat(3, 1fr); } }
+  @media (max-width: 720px) { .grid { grid-template-columns: repeat(2, 1fr); } }
+  @media (max-width: 460px) { .grid { grid-template-columns: 1fr; } }
+
+  .card {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 15px;
+    padding: 14px 14px 13px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .card.top { border-color: #d9c9a8; box-shadow: 0 1px 0 #efe6d4 inset; }
+  .head { display: flex; align-items: baseline; gap: 7px; }
+  .rank {
+    font-size: 10.5px; font-weight: 700; color: var(--gold);
+    font-variant-numeric: tabular-nums; letter-spacing: 0.04em;
+  }
+  .name { font-size: 14px; font-weight: 650; letter-spacing: -0.01em; }
+  .art {
+    height: 96px; display: flex; align-items: center; justify-content: center;
+    color: var(--ink);
+  }
+  .art svg { display: block; }
+  .verdict {
+    align-self: flex-start; font-size: 8.5px; font-weight: 700; letter-spacing: 0.1em;
+    text-transform: uppercase; padding: 2px 6px; border-radius: 999px;
+    border: 1px solid currentColor; opacity: 0.9;
+  }
+  .verdict.core { color: var(--good); }
+  .verdict.strong { color: var(--warn); }
+  .verdict.situ { color: var(--cool); }
+  .note { font-size: 11.5px; line-height: 1.5; color: #4a453d; margin: 0; }
+
+  .footer { max-width: 1120px; margin: 30px auto 0; padding: 18px 20px; border: 1px solid var(--line); border-radius: 16px; background: var(--card); }
+  .footer h2 { font-family: Georgia, serif; font-size: 18px; margin: 0 0 8px; }
+  .footer p { font-size: 12.5px; line-height: 1.65; color: #4a453d; margin: 0 0 8px; }
+  .footer p:last-child { margin-bottom: 0; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Top 20, ranked</h1>
+  <p class="sub">
+    Everything drawn across the last three sheets, ranked by the only three things that matter for
+    this stage: <b>does it read at 78px</b>, <b>does it trace as a few long strokes</b>, and <b>does it
+    say something the other tools don't</b>. Five are new here — lather swirl, flat iron, curling
+    iron, strop, hair strands.
+  </p>
+  <p class="sub">
+    Static on purpose: twenty traces at once would fight each other and hide the drawings. All are
+    one <code>&lt;path&gt;</code> in a 100×100 box with <code>pathLength="1"</code>, so any of them drops
+    into the hero as-is. Nothing is added to the app.
+  </p>
+</header>
+
+<div class="tiers" id="tiers"></div>
+
+<section class="footer">
+  <h2>How the tiers work</h2>
+  <p>
+    <b>Core (1–6)</b> is what I would ship: two character shapes and four tools that each close a gap.
+    The set never has to explain itself — a moustache, a mirror, a beard, a safety razor, a clipper
+    and steam are all recognisable at arm's length in a dark room.
+  </p>
+  <p>
+    <b>Strong (7–12)</b> are the ones I would add if the stage has room: the blade and the splash are
+    cheap and lively, the spray and the chair give the set a shop, the badge is the only option that
+    could replace the scatter entirely.
+  </p>
+  <p>
+    <b>Situational (13–20)</b> are good drawings with a narrow use: a product section, a service
+    tile, an empty state, or a section that needs one more moving thing. Four from the earlier
+    sheets didn't make the twenty at all — the dropper bottle (reads as any bottle), the cape
+    (reads as a T-shirt), the hair curl (reads as a spring) and the price board (reads as a
+    clipboard).
+  </p>
+  <p>
+    My own next step would be: <b>moustache, mirror, beard, safety razor, clipper, steam</b> — and
+    then stop. Seven or eight shapes is the most this stage can hold before the copy loses the fight.
+  </p>
+</section>
+
+<script>
+const TIERS = [
+  {
+    name: 'Core — what I would ship',
+    note: 'Each one either gives the set a person or closes a real gap. All read at arm\'s length.',
+    kind: 'core',
+    items: [
+      { name: 'Moustache', d: 'M50 44 C45 40 38 38.5 33 40 C26 42 21 38 19 34 C24 42 27 48 32 51 C38 54 45 54 50 54 C55 54 62 54 68 51 C73 48 76 42 81 34 C79 38 74 42 67 40 C62 38.5 55 40 50 44 Z', note: 'One stroke, thick centre, upswept tips. The whole character of the set in a single path.' },
+      { name: 'Hand mirror', d: 'M50 14 a26 26 0 1 1 -0.01 0 M50 22 a18 18 0 1 1 -0.01 0 M45 64 v15 a5 5 0 0 0 5 5 a5 5 0 0 0 5 -5 v-15', note: 'The only circle in the set. Reads at 40px, which almost nothing else here does.' },
+      { name: 'Beard', d: 'M26 28 c0 16 8 30 24 44 c16 -14 24 -28 24 -44 c-6 6 -14 9 -24 9 s-18 -3 -24 -9 z M26 28 v-6 M74 28 v-6 M40 38 c3 5 6 7 10 7 s7 -2 10 -7', note: 'Jaw, sideburns, moustache. No face, so it reads as a beard rather than an avatar.' },
+      { name: 'Safety razor', d: 'M46 47 v27 a4 4 0 0 0 8 0 v-27 M30 34 h40 a3 3 0 0 1 3 3 v3 a3 3 0 0 1 -3 3 h-40 a3 3 0 0 1 -3 -3 v-3 a3 3 0 0 1 3 -3 z M18 45 h64', note: 'The T head is a different object from the straight razor, and 40px is enough to say so.' },
+      { name: 'Clipper', d: 'M35 10 v6 M42 10 v6 M49 10 v6 M56 10 v6 M63 10 v6 M30 16 h40 l-3 12 h-34 z M32 28 h36 v40 a9 9 0 0 1 -9 9 h-18 a9 9 0 0 1 -9 -9 z M41 40 h18 a2 2 0 0 1 0 4 h-18 a2 2 0 0 1 0 -4 z M50 77 v6 c0 5 -3 7 -7 7', note: 'The tool a six-tool barber set is actually missing. Teeth outside the housing, or it is a battery.' },
+      { name: 'Steam', d: 'M30 76 c-6 -8 6 -12 0 -20 c-6 -8 6 -12 0 -20 M50 82 c-6 -8 6 -12 0 -20 c-6 -8 6 -12 0 -20 M70 76 c-6 -8 6 -12 0 -20 c-6 -8 6 -12 0 -20', note: 'Three waves. The cheapest drawing here and the one that makes the stage feel alive.' },
+    ],
+  },
+  {
+    name: 'Strong — if the stage has room',
+    note: 'Good drawings with a clear job. None of them is load-bearing on its own.',
+    kind: 'strong',
+    items: [
+      { name: 'Razor blade', d: 'M14 40 h72 a8 8 0 0 1 0 20 h-72 a8 8 0 0 1 0 -20 z M42 40 v5 h16 v-5 M42 60 v-5 h16 v5 M40 47 h20 a3 3 0 0 1 0 6 h-20 a3 3 0 0 1 0 -6 z', note: 'Four segments, survives 40px, pairs with the razor instead of repeating it.' },
+      { name: 'Splash', d: 'M38 56 h24 v20 a9 9 0 0 1 -9 9 h-6 a9 9 0 0 1 -9 -9 z M44 56 v-8 h12 v8 M42 48 h16 v-7 h-16 z M42 31 c-4 -5 -7 -11 -8 -18 M50 24 v-14 M58 31 c4 -5 7 -11 8 -18 M30 7 a2.5 2.5 0 1 1 -0.01 0 M70 7 a2.5 2.5 0 1 1 -0.01 0', note: 'A fan that draws outward and retracts. The only shape here that implies a sound.' },
+      { name: 'Spray bottle', d: 'M34 42 h32 v30 a10 10 0 0 1 -10 10 h-12 a10 10 0 0 1 -10 -10 z M42 42 v-6 h16 v6 M38 36 h24 v-11 h-24 z M38 30 h-9 M38 37 c-6 0 -8 4 -7 9 M40 60 h20', note: 'Trigger and nozzle give it a silhouette; at 78px the trigger is the first thing lost.' },
+      { name: 'Barber chair', d: 'M38 14 h24 a7 7 0 0 1 7 7 v33 h-38 v-33 a7 7 0 0 1 7 -7 z M42 14 v-5 h16 v5 M24 54 h52 v9 a4 4 0 0 1 -4 4 h-44 a4 4 0 0 1 -4 -4 z M24 47 h12 v7 M76 47 h-12 v7 M50 67 v14 M34 84 a16 4 0 1 1 32 0 a16 4 0 1 1 -32 0', note: 'The most recognisable object in the shop and the most expensive drawing — arms merge at 78px.' },
+      { name: 'Badge', d: 'M50 8 a42 42 0 1 1 -0.01 0 M40 72 a5 5 0 1 1 -0.01 0 M60 72 a5 5 0 1 1 -0.01 0 M44 68 L62 36 M56 68 L38 36', note: 'One mark instead of seven. The circle is a single 42-unit sweep, which traces beautifully.' },
+      { name: 'Hot towel', d: 'M18 26 h64 M30 26 h40 v22 c0 9 -8 14 -20 14 c-12 0 -20 -5 -20 -14 z M40 16 c0 -3 3 -3 3 -7 M55 16 c0 -3 3 -3 3 -7', note: 'Bar, cloth, steam. A scene rather than a tool, but it is the most barber-shop image here.' },
+    ],
+  },
+  {
+    name: 'Situational — one job each',
+    note: 'Narrow, and that is fine: a product section, a service tile, an empty state.',
+    kind: 'situ',
+    items: [
+      { name: 'Pomade tin', d: 'M22 40 c0 -4 12.5 -7 28 -7 c15.5 0 28 3 28 7 c0 4 -12.5 7 -28 7 c-15.5 0 -28 -3 -28 -7 z M22 40 v20 M78 40 v20 M22 60 c0 4 12.5 7 28 7 c15.5 0 28 -3 28 -7 M22 50 c0 4 12.5 7 28 7 c15.5 0 28 -3 28 -7', note: 'Reads as a tin; without the lid seam it is a can of beans.' },
+      { name: 'Lather bowl', d: 'M18 46 c0 4 14 7 32 7 c18 0 32 -3 32 -7 M18 46 c0 15 14 26 32 26 c18 0 32 -11 32 -26 z M30 46 c0 -6 4 -9 8 -8 c1 -5 7 -7 11 -4 c4 -3 9 -1 10 3 c4 1 6 4 6 9', note: 'The foam has to be a bumpy edge — a smooth mound plus bubbles becomes a face.' },
+      { name: 'Bobby pin', d: 'M30 32 v32 a8 8 0 0 0 8 8 h24 a8 8 0 0 0 8 -8 v-32 M42 32 v26 c0 4 3 6 6 6 h12 c3 0 6 -2 6 -6 v-26', note: 'The only small, precise hair tool in the set. Beside a paper clip it is a paper clip.' },
+      { name: 'Lather swirl', d: 'M50 58 c-6 -3 -8 -10 -3 -15 c6 -6 17 -1 17 9 c0 12 -13 19 -23 14 c-12 -6 -12 -23 0 -30 c11 -6 26 0 30 12 M34 28 a3 3 0 1 1 -0.01 0 M66 24 a2 2 0 1 1 -0.01 0', note: 'Pure motion, no object. New here, and the closest thing to lather that stays abstract.' },
+      { name: 'Flat iron', d: 'M24 44 h44 a7 7 0 0 1 7 7 v2 a7 7 0 0 1 -7 7 h-44 a7 7 0 0 1 -7 -7 v-2 a7 7 0 0 1 7 -7 z M30 62 h40 a6 6 0 0 1 6 6 a6 6 0 0 1 -6 6 h-40 a6 6 0 0 1 -6 -6 a6 6 0 0 1 6 -6 z M17 52 h-4 a4 4 0 0 0 0 8 h4 M76 68 c8 2 10 8 8 14', note: 'New here. Two plates and a hinge; reads as a straightener or a stapler, nothing in between.' },
+      { name: 'Curling iron', d: 'M20 72 h20 a7 7 0 0 0 0 -14 h-20 a7 7 0 0 0 0 14 z M40 68 l26 -26 M46 74 l26 -26 M52 58 l20 -20 M20 72 c-6 4 -6 10 0 12', note: 'New here. A wand at 45° — the diagonal is what keeps it from looking like a flashlight.' },
+      { name: 'Strop', d: 'M18 36 c22 -8 44 -8 62 0 v12 c-18 8 -40 8 -62 0 z M80 38 h8 M92 41 a3 3 0 1 1 -0.01 0', note: 'New here. A long leather strap with a ring; reads as a belt unless the razor sits beside it.' },
+      { name: 'Hair strands', d: 'M32 20 c4 14 -6 22 -2 34 c3 9 0 16 -4 22 M50 18 c4 14 -4 24 0 36 c3 9 1 16 -2 22 M68 22 c4 12 -4 20 0 30 c3 8 0 14 -3 18', note: 'New here. Three falling waves — hair or rain, depending on what is next to it.' },
+    ],
+  },
+];
+
+const root = document.getElementById('tiers');
+let n = 0;
+
+TIERS.forEach((tier) => {
+  const section = document.createElement('section');
+  section.className = 'tier';
+  section.innerHTML = '<h2>' + tier.name + '</h2><p>' + tier.note + '</p>';
+
+  const grid = document.createElement('div');
+  grid.className = 'grid';
+
+  tier.items.forEach((item) => {
+    n += 1;
+    const card = document.createElement('article');
+    card.className = 'card' + (n <= 6 ? ' top' : '');
+    card.innerHTML =
+      '<div class="head"><span class="rank">' + String(n).padStart(2, '0') + '</span>' +
+        '<span class="name">' + item.name + '</span></div>' +
+      '<div class="art"><svg viewBox="0 0 100 100" width="92" height="92" fill="none" stroke="currentColor" ' +
+        'stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="' + item.d + '"/></svg></div>' +
+      '<span class="verdict ' + tier.kind + '">' + tier.kind + '</span>' +
+      '<p class="note">' + item.note + '</p>';
+    grid.appendChild(card);
+  });
+
+  section.appendChild(grid);
+  root.appendChild(section);
+});
+</script>
+</body>
+</html>
