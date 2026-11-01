@@ -2206,10 +2206,14 @@ html.light .flow-field::after {
    A phone never sees the brand panel — below lg the form column IS the page —
    so the sign-in and register screens used to be a flat wash of grey with no
    drawing at all. This copy is what gives them the hero's living backdrop:
-   the six tools in the hero's own ink at a fraction of its strength, strong
-   enough to read as the same hand-drawn illustration, weak enough that it
-   never competes with a field someone is typing into. The light ground takes
-   the hero's light-theme ink, the dark ground its cream.
+   the tools in the hero's own ink at a fraction of its strength, strong enough
+   to read as the same hand-drawn illustration, weak enough that it never
+   competes with a field someone is typing into. The light ground takes the
+   hero's light-theme ink, the dark ground its cream.
+
+   Which tools, and where, is BarberLineArt's `auth` (nine, over the two bands
+   the sign-in card leaves open) and `auth-tall` (four, above the taller
+   register card) — the placements differ because the two pages do.
 
    It is deliberately absent from desktop. There the card is centred in a panel
    with no room beside it — a 1024 screen leaves 55px a gutter, and at wider

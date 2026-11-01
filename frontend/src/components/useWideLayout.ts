@@ -20,7 +20,15 @@ export default function useWideLayout(minWidth = 1024): boolean {
     const sync = () => setWide(mq.matches);
     sync();
     mq.addEventListener('change', sync);
-    return () => mq.removeEventListener('change', sync);
+    // Some embedded and emulated viewports update `matches` without ever
+    // dispatching the media-query change, which would leave a rotated tablet
+    // on the composition it loaded with. A resize read is one boolean, so
+    // both paths are cheap enough to keep.
+    window.addEventListener('resize', sync);
+    return () => {
+      mq.removeEventListener('change', sync);
+      window.removeEventListener('resize', sync);
+    };
   }, [minWidth]);
 
   return wide;

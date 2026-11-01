@@ -266,7 +266,7 @@ export default function LoginPage() {
           this panel is the whole page — the brand panel above is `hidden` — so
           this is the only copy, and globals.css hides it from lg up. */}
       <div className="flex-1 flex items-center justify-center px-5 py-12 relative">
-        <BarberLineArt className="auth-art" />
+        <BarberLineArt className="auth-art" variant="auth" />
         {/* The entrance replaces the one-shot `animate-fade-up` this column
             used to carry: same rise, but staggered block by block so the
             heading lands before the form and the sign-up link last. `z-10`

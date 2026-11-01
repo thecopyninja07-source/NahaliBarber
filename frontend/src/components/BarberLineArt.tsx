@@ -5,8 +5,11 @@
  * than simulated. On phones it also sits behind the sign-in and register
  * forms, at a fraction of the hero's strength (`.auth-art`).
  *
- * Six monoline barber tools (pole, scissors, brush, comb, razor, dryer)
- * are hand-drawn as plain paths in a 100×100 box. Each stroke measures
+ * Monoline barber tools (pole, scissors, brush, comb, razor, dryer) are
+ * hand-drawn as plain paths in a 100×100 box. The hero scatters six around
+ * the copy column on desktop and frames the two open bands with five on a
+ * phone; the auth variant adds three more (clipper, chair, spray) and lays
+ * them out against whatever its card leaves open. Each stroke measures
  * itself and then draws on, holds, unwinds and starts again on its own
  * clock — so the stage is never empty and the marks never fall into
  * lockstep. All of it is CSS `stroke-dashoffset`: there is no canvas, no
@@ -29,7 +32,18 @@
 
 import { useEffect, useRef, type CSSProperties } from 'react';
 
-type PropName = 'pole' | 'scissors' | 'brush' | 'comb' | 'razor' | 'dryer';
+import useWideLayout from '@/components/useWideLayout';
+
+type PropName =
+  | 'pole'
+  | 'scissors'
+  | 'brush'
+  | 'comb'
+  | 'razor'
+  | 'dryer'
+  | 'clipper'
+  | 'chair'
+  | 'spray';
 
 /* Original monoline art — every shape is a path in the same 100×100 box,
    so one renderer can place and draw them at any size.
@@ -101,10 +115,55 @@ const ART: Record<PropName, string> = {
     'M2 38 h7',
     'M5 46 h4',
   ].join(' '),
+  // ── Auth-only tools ───────────────────────────────────────────────
+  // The hero's six leave two gaps the sign-in screens kept coming back to:
+  // the trade's signature tool (a clipper, not a dryer), the object the whole
+  // shop is built around (the chair), and the thing that actually wets hair.
+  // Teeth sit OUTSIDE the housing — inside it they read as a battery.
+  clipper: [
+    'M35 10 v6',
+    'M42 10 v6',
+    'M49 10 v6',
+    'M56 10 v6',
+    'M63 10 v6',
+    'M30 16 h40 l-3 12 h-34 z',
+    'M32 28 h36 v40 a9 9 0 0 1 -9 9 h-18 a9 9 0 0 1 -9 -9 z',
+    'M41 40 h18 a2 2 0 0 1 0 4 h-18 a2 2 0 0 1 0 -4 z',
+    'M50 77 v6 c0 5 -3 7 -7 7',
+  ].join(' '),
+  // Back, seat, two arms, post, base. The arms are what say "chair" rather
+  // than "barber pole", so they are drawn as separate short returns.
+  chair: [
+    'M38 14 h24 a7 7 0 0 1 7 7 v33 h-38 v-33 a7 7 0 0 1 7 -7 z',
+    'M42 14 v-5 h16 v5',
+    'M24 54 h52 v9 a4 4 0 0 1 -4 4 h-44 a4 4 0 0 1 -4 -4 z',
+    'M24 47 h12 v7',
+    'M76 47 h-12 v7',
+    'M50 67 v14',
+    'M34 84 a16 4 0 1 1 32 0 a16 4 0 1 1 -32 0',
+  ].join(' '),
+  // Barrel, neck, cap, nozzle, trigger. The trigger is what separates it from
+  // the pump bottle the first pass looked like.
+  spray: [
+    'M34 42 h32 v30 a10 10 0 0 1 -10 10 h-12 a10 10 0 0 1 -10 -10 z',
+    'M42 42 v-6 h16 v6',
+    'M38 36 h24 v-11 h-24 z',
+    'M38 30 h-9',
+    'M38 37 c-6 0 -8 4 -7 9',
+    'M40 60 h20',
+  ].join(' '),
 };
 
-/* Weighted to the stage edges: the copy column and the centre keep their
-   middle ground, and the two centre tools stay the faintest.
+/* The stage is the hero's copy block, not the whole hero: on desktop the
+   panel is about 660px tall and the headline, badge and button fill its left
+   two-thirds. So the art is placed around that block, never through it — the
+   left column stays the reader's, and the drawings live in the corners and
+   the right-hand negative space where the aurora and floor grid already are.
+
+   Two things drove the current numbers. The old pole sat at 15%/9% and its
+   right edge crossed the "walk in or book ahead" badge; the old dryer sat at
+   41%/47%, which is inside the headline's bounding box. Both are now clear of
+   every text rectangle at 1440, measured from the live DOM.
 
    The percentages are a place to sit, not a licence to hang off the edge: on
    a narrow phone the tool that hugs 9% has half its box outside the stage, and
@@ -113,16 +172,79 @@ const ART: Record<PropName, string> = {
    which changes nothing at any width where the art already fitted. */
 const PLACEMENT: Array<[PropName, number, number, number, number]> = [
   // [tool, top %, left %, size px, tilt deg]
-  ['pole', 15, 9, 106, -7],
-  ['scissors', 17, 83, 104, 6],
-  ['brush', 64, 90, 88, -5],
-  ['comb', 88, 58, 84, 5],
-  ['razor', 78, 71, 88, 8],
-  ['dryer', 41, 47, 78, -6],
+  ['pole', 6, 4, 96, -7],
+  ['scissors', 17, 88, 104, 6],
+  ['dryer', 24, 64, 78, -6],
+  ['brush', 54, 89, 88, -5],
+  ['razor', 76, 74, 88, 8],
+  ['comb', 86, 5, 84, 5],
 ];
 
-export default function BarberLineArt({ className = '' }: { className?: string }) {
+/* Below lg the hero has no negative space to hang a scatter in: the copy is
+   full-width, and the strip between the header and the badge is too short to
+   hold a legible tool (a 52px drawing sits in it, and 52px is where these
+   shapes stop reading). An earlier pass put a pole and a pair of scissors up
+   there anyway; on a 430px screen the pole's diagonals crossed the wordmark
+   and the scissors hung off the bottom of the Get Started button.
+
+   So the phone composition is one band, under the button, where the hero is
+   genuinely empty in every language and at every width: the three tools are
+   set on slightly different baselines so the band reads as placed rather
+   than as a toolbar. The dryer stays off the phone entirely — it is the
+   heaviest drawing of the six, and it was the one that used to cut through
+   the headline. */
+const PHONE_PLACEMENT: Array<[PropName, number, number, number, number]> = [
+  ['comb', 92, 9, 66, 5],
+  ['scissors', 94, 50, 64, 6],
+  ['brush', 92, 89, 66, -5],
+];
+
+/* The auth stage is a different composition, not the hero with three more
+   tools bolted on. On a phone the form card covers the middle of the page —
+   roughly 38% to 68% of this column — so anything placed there is only ever
+   paid for, never seen. The nine tools are therefore split into the two bands
+   the card leaves open: above it (brand, heading, a wide margin) and below it
+   (the sign-up link and the footer). Nothing sits behind the card, which is
+   also why the auth set can afford three extra drawings: they are all in
+   visible space, not layered under a frosted panel. */
+const AUTH_PLACEMENT: Array<[PropName, number, number, number, number]> = [
+  ['pole', 9, 7, 96, -7],
+  ['scissors', 11, 90, 96, 6],
+  ['spray', 27, 6, 68, -4],
+  ['clipper', 25, 91, 70, 4],
+  ['brush', 74, 91, 84, -5],
+  ['chair', 76, 6, 76, -3],
+  ['comb', 87, 56, 84, 5],
+  ['razor', 93, 24, 80, 8],
+  ['dryer', 94, 78, 74, -6],
+];
+
+/* Register is the one auth screen with no second band: its form is twice the
+   height, so the card covers everything from about 26% down and the only open
+   space is the strip above it. Nine placements there would be eight drawings
+   nobody sees — the three new tools go in that strip instead, at sizes that
+   clear the Back link, the wordmark and the heading. */
+const AUTH_TALL_PLACEMENT: Array<[PropName, number, number, number, number]> = [
+  // Two columns of two, above the card: the Back link owns the top left, so
+  // the left column starts under it rather than behind it.
+  ['pole', 12, 6, 64, -7],
+  ['spray', 19, 4, 60, -4],
+  ['scissors', 6, 90, 64, 6],
+  ['clipper', 17, 92, 62, 4],
+];
+
+export default function BarberLineArt({
+  className = '',
+  variant = 'hero',
+}: {
+  className?: string;
+  variant?: 'hero' | 'auth' | 'auth-tall';
+}) {
   const rootRef = useRef<HTMLDivElement>(null);
+  // The hero's scatter is a desktop composition; below lg it becomes the
+  // two-band frame. Decoration only, so the phone answer is the first render
+  // and a desktop flips right after hydration (see useWideLayout).
+  const wide = useWideLayout(1024);
 
   useEffect(() => {
     const root = rootRef.current;
@@ -254,7 +376,10 @@ export default function BarberLineArt({ className = '' }: { className?: string }
       looks.forEach((id) => window.clearTimeout(id));
       looks.clear();
     };
-  }, []);
+    // Re-armed when the composition changes: a desktop swaps the five-tool
+    // frame for the six-tool scatter after hydration, and the two arrivals
+    // need their clocks set and the observer re-attached like the rest.
+  }, [wide, variant]);
 
   return (
     <div
@@ -264,7 +389,14 @@ export default function BarberLineArt({ className = '' }: { className?: string }
       data-static="false"
       aria-hidden="true"
     >
-      {PLACEMENT.map(([name, top, left, size, tilt]) => (
+      {(variant === 'auth'
+        ? AUTH_PLACEMENT
+        : variant === 'auth-tall'
+          ? AUTH_TALL_PLACEMENT
+          : wide
+            ? PLACEMENT
+            : PHONE_PLACEMENT
+      ).map(([name, top, left, size, tilt]) => (
         <svg
           key={name}
           viewBox="0 0 100 100"
