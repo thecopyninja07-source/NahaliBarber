@@ -5,7 +5,6 @@
 
 import Link from "next/link";
 import { useState, useEffect, useRef } from "react";
-import { useRouter } from "next/navigation";
 import LanguageSwitcher from "@/components/LanguageSwitcher";
 import ThemeToggle from "@/components/ThemeToggle";
 import InstallAppButton from "@/components/InstallAppButton";
@@ -15,7 +14,7 @@ import useSceneCamera from "@/components/useSceneCamera";
 import CursorGlow from "@/components/CursorGlow";
 import { useI18n } from "@/lib/i18n";
 import { formatMoney } from "@/lib/money";
-import { clearSessionCookie, SESSION_COOKIE } from "@/lib/sessionCookie";
+import { clearSessionCookie } from "@/lib/sessionCookie";
 import { BRAND } from "@/lib/brand";
 import {
   IconScissors,
@@ -143,26 +142,22 @@ function OpenStatus({ today }: { today: { enabled: boolean; open: string; close:
 
 export default function Home() {
   const { t, locale } = useI18n();
-  const router = useRouter();
   const [shopSettings, setShopSettings] = useState<ShopSettings | null>(null);
   const [heroVisible, setHeroVisible] = useState(true);
   const rootRef = useRef<HTMLDivElement>(null);
   const heroRef = useRef<HTMLElement>(null);
 
   // ============================================
-  // SESSION LIFECYCLE: remember-me erase + a rescue redirect
+  // SESSION LIFECYCLE: remember-me erase
   // ============================================
-  // The signed-in redirect is now decided by src/proxy.ts BEFORE this page is
-  // sent: the server reads the session cookie and answers with the dashboard.
-  // It used to run here, in an effect, which meant the whole landing page had
-  // to wait behind a spinner until React hydrated — the first thing a phone
-  // painted was a loading screen, not the hero.
+  // The landing page no longer redirects a signed-in visitor to a portal. That
+  // redirect turned a stale session into a trap: / sent them to a dashboard,
+  // the dashboard's 401 sent them to /login, and the logo sent them back to /.
+  // Signed-in visitors see the landing like everyone else and reach their
+  // dashboard from the header.
   //
-  // What is left is the launch-time cleanup for "remember me" off, and a
-  // fallback for the one case the server cannot see: a token in localStorage
-  // whose cookie mirror is gone (a browser that dropped cookies, or a session
-  // that predates the mirror). That fallback runs after the page is on screen,
-  // so it can never hold the hero back.
+  // What is left is the launch-time cleanup for "remember me" off. It runs
+  // after the page is on screen, so it can never hold the hero back.
   useEffect(() => {
     try {
       if (
@@ -174,27 +169,10 @@ export default function Home() {
         clearSessionCookie();
         localStorage.removeItem('user');
       }
-
-      const token = localStorage.getItem('token');
-      if (!token) return;
-      const mirrored = document.cookie
-        .split('; ')
-        .some((entry) => entry.startsWith(`${SESSION_COOKIE}=`));
-      if (mirrored) return; // proxy.ts already routed a signed-in visit
-
-      let role: string | undefined;
-      try {
-        role = (JSON.parse(localStorage.getItem('user') || 'null') as { role?: string } | null)?.role;
-      } catch {
-        // Unreadable user blob — fall through to the landing page.
-      }
-      if (role === 'client') router.replace('/client/dashboard');
-      else if (role === 'barber') router.replace('/barber/dashboard');
-      else if (role === 'owner') router.replace('/owner/dashboard');
     } catch {
       // Private mode or blocked storage: the landing page is still valid.
     }
-  }, [router]);
+  }, []);
 
   // ============================================
   // FETCH SHOP SETTINGS
