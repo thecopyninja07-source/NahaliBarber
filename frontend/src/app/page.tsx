@@ -23,6 +23,7 @@ import {
   IconMessage,
   IconShield,
   IconAward,
+  IconBeard,
   IconGift,
   IconSparkles,
   IconArrowRight,
@@ -57,7 +58,7 @@ interface ShopSettings {
 const services = [
   { icon: IconScissors, titleKey: "home.svcHaircut", descKey: "home.svcHaircutDesc", price: 20, minutes: 30 },
   { icon: IconSparkles, titleKey: "home.svcShave", descKey: "home.svcShaveDesc", price: 15, minutes: 20 },
-  { icon: IconAward, titleKey: "home.svcBeard", descKey: "home.svcBeardDesc", price: 12, minutes: 20 },
+  { icon: IconBeard, titleKey: "home.svcBeard", descKey: "home.svcBeardDesc", price: 12, minutes: 20 },
   { icon: IconScissors, titleKey: "home.svcCombo", descKey: "home.svcComboDesc", price: 30, minutes: 40 },
 ];
 

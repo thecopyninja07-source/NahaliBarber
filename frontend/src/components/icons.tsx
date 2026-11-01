@@ -196,6 +196,19 @@ export const IconAward = (p: IconProps) => (
   </svg>
 );
 
+// A beard, for the beard-trim service. The jaw is deliberately left OPEN at
+// the top: closing the outline across the cheeks turned the shape into a crest
+// or a shield at 22px, which read as a badge — and the badge is the loyalty
+// glyph. The moustache peaks under the nose and curls up at the tips; drawn the
+// other way round (lowest at the centre) it reads as a smile with no face.
+export const IconBeard = (p: IconProps) => (
+  <svg {...base(p)}>
+    <path d="M7 5.6C6.5 9.9 7.2 13.9 9.4 16.9C10.1 17.8 11 18.3 12 18.3C13 18.3 13.9 17.8 14.6 16.9C16.8 13.9 17.5 9.9 17 5.6" />
+    <path d="M12 8.7C11.5 10.2 10.6 11 9.4 11C8.3 11 7.5 10.5 7 9.6" />
+    <path d="M12 8.7C12.5 10.2 13.4 11 14.6 11C15.7 11 16.5 10.5 17 9.6" />
+  </svg>
+);
+
 export const IconMail = (p: IconProps) => (
   <svg {...base(p)}>
     <rect x="2" y="4" width="20" height="16" rx="2" />
