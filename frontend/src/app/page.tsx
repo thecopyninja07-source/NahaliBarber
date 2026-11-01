@@ -34,6 +34,14 @@ import {
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000';
 
+// Where a signed-in visitor's dashboard lives, by role. The header swaps its
+// Sign in link for this when the browser already holds a session.
+const DASHBOARD_HOME: Record<string, string> = {
+  client: '/client/dashboard',
+  barber: '/barber/dashboard',
+  owner: '/owner/dashboard',
+};
+
 // The settings endpoint stores each day as "HH:MM-HH:MM", or the literal
 // "closed" — not as { enabled, open, close } objects. Reading it as objects was
 // why the old hero could never display today's hours or its open state.
@@ -144,6 +152,7 @@ export default function Home() {
   const { t, locale } = useI18n();
   const [shopSettings, setShopSettings] = useState<ShopSettings | null>(null);
   const [heroVisible, setHeroVisible] = useState(true);
+  const [dashboardHref, setDashboardHref] = useState<string | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   const heroRef = useRef<HTMLElement>(null);
 
@@ -171,6 +180,15 @@ export default function Home() {
       }
     } catch {
       // Private mode or blocked storage: the landing page is still valid.
+    }
+    // The header's way into the app. The landing no longer redirects anyone,
+    // so a signed-in visitor needs a link rather than a forced bounce.
+    try {
+      const token = localStorage.getItem('token');
+      const role = (JSON.parse(localStorage.getItem('user') || 'null') as { role?: string } | null)?.role;
+      setDashboardHref(token && role ? DASHBOARD_HOME[role] ?? null : null);
+    } catch {
+      // Unreadable session: Sign in stays.
     }
   }, []);
 
@@ -701,9 +719,15 @@ export default function Home() {
           <div className="flex items-center gap-2 sm:gap-2.5">
             <ThemeToggle compact />
             <LanguageSwitcher compact />
-            <Link href="/login" className="btn-secondary !px-3.5 !py-2 hidden min-[420px]:inline-flex">
-              {t('home.signIn')}
-            </Link>
+            {dashboardHref ? (
+              <Link href={dashboardHref} className="btn-secondary !px-3.5 !py-2 hidden min-[420px]:inline-flex">
+                {t('nav.dashboard')}
+              </Link>
+            ) : (
+              <Link href="/login" className="btn-secondary !px-3.5 !py-2 hidden min-[420px]:inline-flex">
+                {t('home.signIn')}
+              </Link>
+            )}
             <Link href="/register" className="btn-primary !px-3.5 !py-2">
               {t('home.getStarted')}
             </Link>
