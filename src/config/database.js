@@ -97,6 +97,14 @@ async function runMigrations() {
       created_at TIMESTAMPTZ DEFAULT NOW()
     )`);
 
+    // This table is written by unauthenticated browsers (POST /api/v1/errors)
+    // and PostgREST exposes every table in `public` to Supabase's anon key.
+    // Without RLS that key could read the whole fault log: stacks, page URLs,
+    // user ids. The API only ever reaches this table through `pg` as the table
+    // owner, which RLS does not apply to, so the lock costs the app nothing —
+    // and no policies are needed, because nothing should query it over REST.
+    await client.query('ALTER TABLE client_errors ENABLE ROW LEVEL SECURITY');
+
     // What failed: 'client' (the page itself crashed) or 'api' (a request it
     // made came back 5xx/429 or never arrived). Lets the owner tell an app bug
     // from a backend outage at a glance.
