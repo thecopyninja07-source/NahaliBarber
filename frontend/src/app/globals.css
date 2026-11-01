@@ -2101,6 +2101,17 @@ html.light .flow-field::after {
   transform: translateZ(-90px);
 }
 
+/* A phone's stage keeps going below the copy: `.lineart` stops at the scene,
+   but the hero section includes the scroll cue, and that band is the only
+   extra room a phone has. Extending the panel over it lets the lower row of
+   tools sit beside the cue label instead of being squeezed under the button.
+   Scoped to the hero — the auth compositions keep their own box. */
+@media (max-width: 1023px) {
+  .lineart[data-variant='hero'] {
+    bottom: -90px;
+  }
+}
+
 .lineart svg {
   position: absolute;
   overflow: visible;

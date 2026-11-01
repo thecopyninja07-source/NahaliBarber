@@ -187,16 +187,21 @@ const PLACEMENT: Array<[PropName, number, number, number, number]> = [
    there anyway; on a 430px screen the pole's diagonals crossed the wordmark
    and the scissors hung off the bottom of the Get Started button.
 
-   So the phone composition is one band, under the button, where the hero is
-   genuinely empty in every language and at every width: the three tools are
-   set on slightly different baselines so the band reads as placed rather
-   than as a toolbar. The dryer stays off the phone entirely — it is the
-   heaviest drawing of the six, and it was the one that used to cut through
-   the headline. */
+   But the stage does not end with the copy — it runs to the bottom of the
+   scroll cue, and `.lineart` is extended over that band on phones (see
+   globals.css). That buys a second row. Five tools now sit in the space the
+   hero actually leaves: three under the button, two lower at the edges,
+   clear of the "scroll to explore" label and its dot. Sizes and baselines
+   vary so the band reads as placed by hand rather than as a toolbar.
+
+   The dryer stays off phones: it is the heaviest drawing of the six, and the
+   one that used to cut through the headline. */
 const PHONE_PLACEMENT: Array<[PropName, number, number, number, number]> = [
-  ['comb', 92, 9, 66, 5],
-  ['scissors', 94, 50, 64, 6],
-  ['brush', 92, 89, 66, -5],
+  ['comb', 80, 9, 62, 5],
+  ['scissors', 81, 48, 60, 6],
+  ['brush', 80, 91, 62, -5],
+  ['pole', 94, 12, 66, -7],
+  ['razor', 93, 88, 58, 8],
 ];
 
 /* The auth stage is a different composition, not the hero with three more
@@ -385,6 +390,7 @@ export default function BarberLineArt({
     <div
       ref={rootRef}
       className={`lineart ${className}`}
+      data-variant={variant}
       data-paused="false"
       data-static="false"
       aria-hidden="true"
