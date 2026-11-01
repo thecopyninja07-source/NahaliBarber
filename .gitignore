@@ -14,6 +14,10 @@ server.err
 .env*
 .freebuff/
 
+# The imported chat transcript: reference material for this machine, never
+# project content.
+.cloud-attachments/
+
 # What the workday simulator created, so a run can be undone with --cleanup.
 # It describes one machine's run and is never something to commit.
 scripts/.workday-manifest.json
