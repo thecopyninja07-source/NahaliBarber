@@ -73,6 +73,13 @@ const ar: Record<string, string> = {
   'notifications.allRead': 'كل شيء مقروء',
   'notifications.unread': 'غير مقروء',
   'notifications.markAllRead': 'تحديد الكل كمقروء',
+  // بطاقة التذكير في الصفحة الرئيسية (الخيار A: بطاقة وخط متقطع إلى الجرس)
+  'notifications.guide.kicker': 'أمر سريع',
+  'notifications.guide.title': 'لا تفوّت موعدك',
+  'notifications.guide.body': 'فعّل التذكيرات وسنذكّرك قبل الموعد بيوم — حتى لو كان التطبيق مغلقًا.',
+  'notifications.guide.cta': 'تفعيل التذكيرات',
+  'notifications.guide.later': 'ليس الآن',
+  'notifications.guide.fine': '5 ثوانٍ · يمكنك إيقافها في أي وقت',
 
   // push diagnostics — لماذا لا يمكن تفعيل الإشعارات، وما العمل
   'pushIssue.unsupported.title': 'هذا المتصفح لا يدعم الإشعارات',

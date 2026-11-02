@@ -18,7 +18,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { useI18n } from '@/lib/i18n';
 import { ensureServiceWorker } from '@/lib/pwa';
 import {
@@ -34,6 +34,11 @@ import { useRealtime } from '@/lib/useRealtime';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000';
 const API_BASE = `${API_URL}/api`;
+
+// The guide is a home-page ask: the three dashboards are where someone lands
+// after signing in, and where "did my reminder get set?" is on their mind.
+// Sign-in, booking, profile and the lists keep their own rhythm.
+const HOME_PATHS = new Set(['/client/dashboard', '/barber/dashboard', '/owner/dashboard']);
 
 type MsgType = 'success' | 'error' | 'info';
 
@@ -76,6 +81,18 @@ export default function PushNotificationManager() {
   const [hidden, setHidden] = useState(true);
   const clearTimer = useRef<number | null>(null);
   const hideTimer = useRef<number | null>(null);
+
+  // ── Home-page guide (option A) ────────────────────────────────────────
+  // A card beside the bell with a dashed line to it. It is an ask, not a
+  // one-time onboarding: it comes back on every visit to a home page while
+  // notifications are off. A dismissal silences only the current visit.
+  const pathname = usePathname();
+  const isHome = !!pathname && HOME_PATHS.has(pathname);
+  // Gates the guide until the subscription probe has actually run — without
+  // it, an already-subscribed user would see the card flash on load.
+  const [checked, setChecked] = useState(false);
+  const [guideOpen, setGuideOpen] = useState(false);
+  const guideDismissed = useRef(false);
 
   // ── In-app notification center state ──────────────────────────────────
   const [unread, setUnread] = useState(0);
@@ -177,6 +194,27 @@ export default function PushNotificationManager() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Each visit to a home page re-arms the guide. Navigating away closes it;
+  // coming back shows it again. Dismissing only silences THIS visit.
+  useEffect(() => {
+    guideDismissed.current = false;
+    setGuideOpen(false);
+  }, [pathname]);
+
+  useEffect(() => {
+    if (!isHome || !checked || isSubscribed || guideDismissed.current) {
+      setGuideOpen(false);
+      return;
+    }
+    let hasSession = false;
+    try {
+      hasSession = !!localStorage.getItem('token');
+    } catch {
+      hasSession = false;
+    }
+    setGuideOpen(hasSession);
+  }, [isHome, checked, isSubscribed, pathname]);
+
   // ⚡ Live badge: the instant a notification lands for THIS user, the unread
   // count refreshes (no polling). If the panel is open, the list refreshes too.
   const panelOpen = isSubscribed ? expanded : !hidden;
@@ -202,9 +240,17 @@ export default function PushNotificationManager() {
     { pollMs: 60000 }
   );
 
+  const dismissGuide = () => {
+    guideDismissed.current = true;
+    setGuideOpen(false);
+  };
+
   // Re-open the notification UI from the quiet bell: subscribed users get the
   // manage card, others get the enable card. Nothing can ever get stuck off.
   const showFromBell = () => {
+    // The bell and the guide are two doors to the same panel; opening the
+    // panel ends this visit's ask rather than stacking the two.
+    dismissGuide();
     setHidden(false);
     if (isSubscribed) setExpanded(true);
     refreshUnread();
@@ -237,41 +283,47 @@ export default function PushNotificationManager() {
   }, [isSubscribed, hidden, expanded]);
 
   const checkSupport = async () => {
-    if (pushApiAvailable()) {
-      try {
-        const registration = await ensureServiceWorker();
-        if (!registration) {
-          setIsSubscribed(false);
-          return;
-        }
-        const subscription = await registration.pushManager.getSubscription();
-        setIsSubscribed(!!subscription);
+    try {
+      if (pushApiAvailable()) {
+        try {
+          const registration = await ensureServiceWorker();
+          if (!registration) {
+            setIsSubscribed(false);
+            return;
+          }
+          const subscription = await registration.pushManager.getSubscription();
+          setIsSubscribed(!!subscription);
 
-        // Re-assert ownership: this browser's push endpoint belongs to the
-        // CURRENTLY logged-in account. The server moves the endpoint to this
-        // user (and removes it from any other account that previously used
-        // this browser) — so switching accounts on the same device can never
-        // leak another account's notifications onto this screen.
-        if (subscription) {
-          const token = localStorage.getItem('token');
-          if (token) {
-            try {
-              await fetch(`${API_BASE}/push/subscribe`, {
-                method: 'POST',
-                headers: {
-                  'Content-Type': 'application/json',
-                  Authorization: `Bearer ${token}`,
-                },
-                body: JSON.stringify({ subscription }),
-              });
-            } catch (error) {
-              console.error('Error re-asserting subscription:', error);
+          // Re-assert ownership: this browser's push endpoint belongs to the
+          // CURRENTLY logged-in account. The server moves the endpoint to this
+          // user (and removes it from any other account that previously used
+          // this browser) — so switching accounts on the same device can never
+          // leak another account's notifications onto this screen.
+          if (subscription) {
+            const token = localStorage.getItem('token');
+            if (token) {
+              try {
+                await fetch(`${API_BASE}/push/subscribe`, {
+                  method: 'POST',
+                  headers: {
+                    'Content-Type': 'application/json',
+                    Authorization: `Bearer ${token}`,
+                  },
+                  body: JSON.stringify({ subscription }),
+                });
+              } catch (error) {
+                console.error('Error re-asserting subscription:', error);
+              }
             }
           }
+        } catch (error) {
+          console.error('Error checking subscription:', error);
         }
-      } catch (error) {
-        console.error('Error checking subscription:', error);
       }
+    } finally {
+      // The probe is over either way. Until it runs, the guide stays hidden so
+      // a subscribed device never sees an "enable" card it does not need.
+      setChecked(true);
     }
   };
 
@@ -390,7 +442,19 @@ export default function PushNotificationManager() {
     }
   };
 
+  const enableFromGuide = async () => {
+    // The card's button is the shortest path: straight to the permission
+    // prompt. Blockers (iPhone not installed, blocked permission, in-app
+    // browser) open the panel with the reason and the fix instead, because no
+    // prompt can appear there.
+    dismissGuide();
+    await subscribeToPush();
+  };
+
   const unsubscribeFromPush = async () => {
+    // Turning notifications off is an answer, not an invitation to ask again
+    // the moment the bell comes back.
+    dismissGuide();
     setLoading(true);
     setMessage(null);
 
@@ -503,19 +567,93 @@ export default function PushNotificationManager() {
     </span>
   );
 
+  const guideSpinner = (
+    <span className="w-4 h-4 border-2 border-current border-t-transparent rounded-full animate-spin" />
+  );
+
   // Minimized state: a quiet bell keeps notifications manageable without any
   // status card or pill lingering on the page.
   if (hidden) {
     return (
-      <button
-        onClick={showFromBell}
-        title={t('notifications.title')}
-        aria-label={t('notifications.title')}
-        className="fixed top-[calc(env(safe-area-inset-top)+5rem)] md:top-24 end-5 z-40 w-10 h-10 rounded-full floating-surface flex items-center justify-center text-gray-500 hover:text-gold-700 hover:border-gold-300 transition-all duration-200 animate-pop"
-      >
-        🔔
-        {badge}
-      </button>
+      <>
+        {guideOpen && !isSubscribed && (
+          <>
+            {/* A scrim focuses the ask, but the bell itself stays above it so
+                the line's target is still the brightest thing on screen. */}
+            <button
+              type="button"
+              aria-label={t('notifications.dismiss')}
+              onClick={dismissGuide}
+              className="fixed inset-0 z-40 bg-black/30 cursor-default"
+            />
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="notification-guide-title"
+              className="fixed end-5 top-[calc(env(safe-area-inset-top)+9.5rem)] md:top-[10.5rem] z-50 w-[300px] max-w-[calc(100vw-2.5rem)] animate-fade-up"
+            >
+              {/* Dashed line up to the bell. `end-*` mirrors the whole guide
+                  for Arabic without a separate RTL layout. */}
+              <span
+                aria-hidden="true"
+                className="absolute -top-8 end-5 h-8 border-s border-dashed border-gold-400/70"
+              />
+              <span
+                aria-hidden="true"
+                className="absolute -top-[39px] end-[15px] h-0 w-0 border-x-[5px] border-x-transparent border-b-[7px] border-b-gold-400"
+              />
+              <div className="floating-surface rounded-2xl p-4 text-start">
+                <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-gold-700">
+                  {t('notifications.guide.kicker')}
+                </p>
+                <h3
+                  id="notification-guide-title"
+                  className="mt-1.5 font-display text-base font-bold leading-snug text-gray-900"
+                >
+                  {t('notifications.guide.title')}
+                </h3>
+                <p className="mt-1.5 text-xs leading-relaxed text-gray-500">
+                  {t('notifications.guide.body')}
+                </p>
+                <div className="mt-3.5 flex gap-2">
+                  <button
+                    onClick={enableFromGuide}
+                    disabled={loading}
+                    className="btn-primary flex-1 !py-2 text-xs"
+                  >
+                    {loading ? (
+                      <>
+                        {guideSpinner}
+                        {t('notifications.enabling')}
+                      </>
+                    ) : (
+                      t('notifications.guide.cta')
+                    )}
+                  </button>
+                  <button
+                    onClick={dismissGuide}
+                    className="btn-secondary !py-2 text-xs"
+                  >
+                    {t('notifications.guide.later')}
+                  </button>
+                </div>
+                <p className="mt-2 text-[10px] text-gray-400">{t('notifications.guide.fine')}</p>
+              </div>
+            </div>
+          </>
+        )}
+        <button
+          onClick={showFromBell}
+          title={t('notifications.title')}
+          aria-label={t('notifications.title')}
+          className={`fixed top-[calc(env(safe-area-inset-top)+5rem)] md:top-24 end-5 w-10 h-10 rounded-full floating-surface flex items-center justify-center text-gray-500 hover:text-gold-700 hover:border-gold-300 transition-all duration-200 animate-pop ${
+            guideOpen ? 'z-50 ring-2 ring-gold-400/70' : 'z-40'
+          }`}
+        >
+          🔔
+          {badge}
+        </button>
+      </>
     );
   }
 

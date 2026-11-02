@@ -66,6 +66,13 @@ const fr: Record<string, string> = {
   'notifications.allRead': 'Tout est à jour',
   'notifications.unread': 'non lus',
   'notifications.markAllRead': 'Tout marquer comme lu',
+  // Carte de rappel sur la page d'accueil (option A : carte + ligne vers la cloche)
+  'notifications.guide.kicker': 'Une petite chose',
+  'notifications.guide.title': 'Ne manquez pas votre coupe',
+  'notifications.guide.body': "Activez les rappels et nous vous préviendrons la veille — même si l'application est fermée.",
+  'notifications.guide.cta': 'Activer les rappels',
+  'notifications.guide.later': 'Plus tard',
+  'notifications.guide.fine': '5 secondes · Désactivable à tout moment',
 
   // push diagnostics — pourquoi les notifications ne s'activent pas, et quoi faire
   'pushIssue.unsupported.title': 'Ce navigateur ne peut pas afficher de notifications',

@@ -85,6 +85,13 @@ const en: Record<string, string> = {
   'notifications.allRead': 'All caught up',
   'notifications.unread': 'unread',
   'notifications.markAllRead': 'Mark all as read',
+  // Home-page guide card (option A: card + dashed line to the bell)
+  'notifications.guide.kicker': 'One quick thing',
+  'notifications.guide.title': "Don't miss your cut",
+  'notifications.guide.body': "Turn on reminders and we'll ping you the day before — even if the app is closed.",
+  'notifications.guide.cta': 'Turn on reminders',
+  'notifications.guide.later': 'Not now',
+  'notifications.guide.fine': 'Takes 5 seconds · Turn it off anytime',
 
   // push diagnostics — why notifications can't be enabled, and what to do
   'pushIssue.unsupported.title': 'This browser can\u2019t show notifications',
