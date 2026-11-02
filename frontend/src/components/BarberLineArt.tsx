@@ -7,8 +7,9 @@
  *
  * Monoline barber tools (pole, scissors, brush, comb, razor, dryer) are
  * hand-drawn as plain paths in a 100×100 box. The hero scatters six around
- * the copy column on desktop and fills the open band below the copy with five
- * on a phone; the auth variant adds three more (clipper, chair, spray) and lays
+ * the copy column on desktop and splits five between the open column beside
+ * the copy and the band below it on a phone; the auth variant adds three more
+ * (clipper, chair, spray) and lays
  * them out against whatever its card leaves open. Each stroke measures
  * itself and then draws on, holds, unwinds and starts again on its own
  * clock — so the stage is never empty and the marks never fall into
@@ -187,23 +188,24 @@ const PLACEMENT: Array<[PropName, number, number, number, number]> = [
    there anyway; on a 430px screen the pole's diagonals crossed the wordmark
    and the scissors hung off the bottom of the Get Started button.
 
-   But the stage does not end with the copy — it runs to the bottom of the
-   scroll cue, and `.lineart` is extended over that band on phones (see
-   globals.css). That buys the height for a real scatter instead of a row.
-   Five tools fall through the band in a zigzag: comb and brush high at the
-   edges, scissors between them and lower, razor under the brush, pole at the
-   bottom left. Heights, sizes and tilts all differ, so nothing lines up into
-   a toolbar, and every box stays clear of the "scroll to explore" label and
-   its dot.
+   But the hero is taller than its copy: the stage runs past the button to the
+   bottom of the scroll cue, and the copy is left-aligned, which leaves a real
+   column open to the right of the badge and headline. So the five tools are
+   split across the whole stage instead of pooled under the button: the pole
+   and scissors take that upper column, and the comb, brush and razor fill the
+   lower band (`lineart`, and its extension over the cue band, in
+   globals.css). Heights, sizes and tilts all differ, so nothing lines up into
+   a toolbar, and every box stays clear of the copy, the button, and the cue
+   label and dot.
 
    The dryer stays off phones: it is the heaviest drawing of the six, and the
    one that used to cut through the headline. */
 const PHONE_PLACEMENT: Array<[PropName, number, number, number, number]> = [
-  ['comb', 78.5, 9.5, 64, 8],
-  ['scissors', 83, 40, 58, 11],
-  ['brush', 78.5, 91, 60, -6],
+  ['pole', 17.5, 87, 58, -8],
+  ['scissors', 35.5, 80, 58, 9],
+  ['comb', 80.5, 9.5, 64, 8],
+  ['brush', 79.5, 91, 62, -6],
   ['razor', 90, 69, 54, 12],
-  ['pole', 94, 11, 68, -6],
 ];
 
 /* The auth stage is a different composition, not the hero with three more
