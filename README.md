@@ -6,6 +6,9 @@ It handles real-time appointment booking, a waiting list that offers freed slots
 automatically, walk-in customers, in-app messages, push notifications and loyalty points.
 The interface is available in English, French and Arabic.
 
+This repository is **public**. The screenshots below show public pages only and contain no
+client data.
+
 ---
 
 ## Screenshots
@@ -22,20 +25,9 @@ The interface is available in English, French and Arabic.
 
 ![Create account page](docs/screenshots/03-register.png)
 
-### Barber dashboard (light theme)
-
-![Barber dashboard](docs/screenshots/04-barber-dashboard.png)
-
-### Barber dashboard (dark theme)
-
-![Barber dashboard dark theme](docs/screenshots/05-barber-dashboard-dark.png)
-
-### Barber calendar
-
-![Barber calendar with appointments, days off and waiting list](docs/screenshots/06-barber-calendar.png)
-
-> The screenshots show seeded test data. The same pages are shown in the `screenshots/`
-> folder during the design work (landing options, icons, responsive checks).
+> Only public pages are shown here. Captures of the dashboard, calendar and client lists
+> were removed from the repository and from the git history because they showed real
+> client names and phone numbers from a test database.
 
 ---
 
@@ -127,8 +119,7 @@ NahaliBS/
 │   ├── NEW-SHOP-SETUP.md         # guide to rebrand and deploy for a new shop
 │   ├── OVERLAP-GUARD.md          # double-booking guard: migration, check and rollback
 │   ├── IPHONE-PUSH-CHECKLIST.md  # manual push test checklist for iOS
-│   └── screenshots/              # screenshots used in this README
-├── screenshots/                  # design references (landing, icons, responsive checks)
+│   └── screenshots/              # public-page screenshots used in this README
 ├── server.js                     # Express entry point
 ├── render.yaml                   # Render blueprint
 ├── .env.example                  # backend environment template
@@ -289,12 +280,13 @@ Every page, translation, meta tag and manifest imports from it. Details in
 
 ## Notes and limits
 
-- The screenshots use seeded test data, not real clients.
+- This repository is public. The README shows only public pages (landing, sign in,
+  create account); they contain no client data.
+- App captures from the design review showed real client names and phone numbers from a
+  test database. They were removed from the repository and from the git history.
 - Some placeholder wording remains in developer scripts: `your-shop-api.onrender.com`
   in `package.json` (`test:deployed` scripts) and `render.yaml` comments. Replace them
   with your own service name before deploying.
-- The calendar and dashboard screenshots show the Next.js development indicator (small
-  `N` badge); it is not part of the app UI.
 - Push notifications were verified on desktop Chrome. Run
   [docs/IPHONE-PUSH-CHECKLIST.md](docs/IPHONE-PUSH-CHECKLIST.md) on a real iPhone before
   launch.

@@ -5,6 +5,8 @@ node_modules/
 dist/
 build/
 uploads/
+# Local UI captures with client data must never be committed.
+/screenshots/
 .DS_Store
 Thumbs.db
 *.log
