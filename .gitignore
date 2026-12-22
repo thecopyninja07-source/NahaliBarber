@@ -12,6 +12,8 @@ package-lock.json
 server.err
 .vercel
 .env*
+# The template is safe to commit; it has no real values.
+!.env.example
 .freebuff/
 
 # The imported chat transcript: reference material for this machine, never
