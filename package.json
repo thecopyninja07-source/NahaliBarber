@@ -1,7 +1,7 @@
 {
-  "name": "your-shop-backend",
+  "name": "nahali-coiff-backend",
   "version": "1.0.0",
-  "description": "Your Shop booking system backend",
+  "description": "Nahali Coiff barber shop booking system backend",
   "main": "server.js",
   "engines": {
     "node": ">=18"
