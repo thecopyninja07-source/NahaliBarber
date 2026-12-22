@@ -289,7 +289,7 @@ Every page, translation, meta tag and manifest imports from it. Details in
 
 ## Notes and limits
 
-- The repository is private. The screenshots use seeded test data, not real clients.
+- The screenshots use seeded test data, not real clients.
 - Some placeholder wording remains in developer scripts: `your-shop-api.onrender.com`
   in `package.json` (`test:deployed` scripts) and `render.yaml` comments. Replace them
   with your own service name before deploying.
